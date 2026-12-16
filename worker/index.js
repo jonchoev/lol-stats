@@ -101,12 +101,17 @@ async function riot(env, host, path, retry = true) {
   throw new RiotError(502, `Riot's servers returned an error (${res.status}). Try again shortly.`);
 }
 
+// Arena and ARAM: Mayhem augments (ids match CommunityDragon's cherry-augments.json)
+const augmentsOf = (p) => [1, 2, 3, 4, 5, 6].map((i) => p[`playerAugment${i}`]).filter((a) => a > 0);
+const isArena = (info) => info.gameMode === 'CHERRY';
+
 function trimMatch(m, puuid, smite = null) {
   const info = m.info;
   const me = info.participants.find((p) => p.puuid === puuid);
-  const team = info.participants.filter((p) => p.teamId === me.teamId);
+  const arena = isArena(info);
+  const team = info.participants.filter((p) => (arena ? p.playerSubteamId === me.playerSubteamId : p.teamId === me.teamId));
   const teamKills = team.reduce((s, p) => s + p.kills, 0) || 1;
-  const mine = scoreMatch(info)[puuid];
+  const mine = arena ? {} : scoreMatch(info)[puuid];
   return {
     id: m.metadata.matchId,
     queueId: info.queueId,
@@ -122,9 +127,11 @@ function trimMatch(m, puuid, smite = null) {
     deaths: me.deaths,
     assists: me.assists,
     killParticipation: (me.kills + me.assists) / teamKills,
-    score: mine.score,
-    place: mine.place,
+    score: mine.score ?? null,
+    place: mine.place ?? null,
     badge: mine.badge ?? null,
+    augments: augmentsOf(me),
+    arenaPlace: arena ? me.subteamPlacement || me.placement || null : null,
     cs: me.totalMinionsKilled + me.neutralMinionsKilled,
     gold: me.goldEarned,
     damage: me.totalDamageDealtToChampions,
@@ -140,13 +147,14 @@ function trimMatch(m, puuid, smite = null) {
       tag: p.riotIdTagline,
       championId: p.championId,
       teamId: p.teamId,
+      ...(arena ? { subteam: p.playerSubteamId, placement: p.subteamPlacement || p.placement } : {}),
     })),
   };
 }
 
 async function loadMatches(env, region, puuid, ids) {
   const list = await Promise.all(ids.map((id) =>
-    cached(`match-v4/${id}/${puuid}`, MATCH_TTL, async () => {
+    cached(`match-v5/${id}/${puuid}`, MATCH_TTL, async () => {
       const m = await riot(env, region, `/lol/match/v5/matches/${id}`);
       if (!m) return null;
       // junglers: one extra call for the timeline, to see which Smite they picked
@@ -343,17 +351,49 @@ async function soloRank(env, platform, puuid) {
   });
 }
 
+// Arena: 8 duos (subteams) ranked 1st-8th. No timeline needed.
+function arenaAnalysis(m) {
+  const info = m.info;
+  const players = info.participants.map((p) => ({
+    puuid: p.puuid,
+    name: p.riotIdGameName,
+    tag: p.riotIdTagline,
+    subteam: p.playerSubteamId,
+    placement: p.subteamPlacement || p.placement,
+    championId: p.championId,
+    level: p.champLevel,
+    kills: p.kills,
+    deaths: p.deaths,
+    assists: p.assists,
+    damage: p.totalDamageDealtToChampions,
+    taken: p.totalDamageTaken,
+    healing: p.totalHeal,
+    shielding: p.totalDamageShieldedOnTeammates,
+    gold: p.goldEarned,
+    items: [p.item0, p.item1, p.item2, p.item3, p.item4, p.item5, p.item6],
+    augments: augmentsOf(p),
+    spells: [p.summoner1Id, p.summoner2Id],
+  }));
+  return {
+    id: m.metadata.matchId,
+    mode: 'arena',
+    queueId: info.queueId,
+    start: info.gameStartTimestamp,
+    duration: info.gameDuration,
+    players,
+  };
+}
+
 async function matchAnalysis(env, matchId, platform) {
   const region = PLATFORMS[platform];
   if (!region) throw new RiotError(400, 'Unknown region.');
   if (!/^[A-Z0-9]+_\d+$/.test(matchId)) throw new RiotError(400, 'Invalid match id.');
 
-  const base = await cached(`analysis-v5/${matchId}`, MATCH_TTL, async () => {
-    const [m, tl] = await Promise.all([
-      riot(env, region, `/lol/match/v5/matches/${matchId}`),
-      riot(env, region, `/lol/match/v5/matches/${matchId}/timeline`),
-    ]);
+  const base = await cached(`analysis-v6/${matchId}`, MATCH_TTL, async () => {
+    const m = await riot(env, region, `/lol/match/v5/matches/${matchId}`);
     if (!m) return null;
+    if (isArena(m.info)) return arenaAnalysis(m);
+    const tl = await riot(env, region, `/lol/match/v5/matches/${matchId}/timeline`);
     const info = m.info;
     const minutes = Math.max(1, info.gameDuration / 60);
     const teamKills = { 100: 0, 200: 0 };
@@ -387,6 +427,7 @@ async function matchAnalysis(env, matchId, platform) {
         spells: [p.summoner1Id, p.summoner2Id],
         keystone: p.perks?.styles?.[0]?.selections?.[0]?.perk ?? null,
         secondaryStyle: p.perks?.styles?.[1]?.style ?? null,
+        augments: augmentsOf(p),
         raw: rawStats(p, kp, minutes),
       };
     });
@@ -468,8 +509,10 @@ async function matchAnalysis(env, matchId, platform) {
   });
   if (!base) throw new RiotError(404, 'Match not found.');
 
-  // ranks change, so they are fetched (and cached briefly) separately
-  const ranks = await Promise.all(base.players.map((p) => soloRank(env, platform, p.puuid).catch(() => null)));
+  // ranks change, so they are fetched (and cached briefly) separately; Arena has no public rank
+  const ranks = base.mode === 'arena'
+    ? []
+    : await Promise.all(base.players.map((p) => soloRank(env, platform, p.puuid).catch(() => null)));
   return {
     ...base,
     platform,

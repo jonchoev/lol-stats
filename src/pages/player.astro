@@ -1,6 +1,8 @@
 ---
 import Base from '../layouts/Base.astro';
 import { getChampions, getItemNames, getRuneTrees, getSummonerSpells, getTier3Boots, latestVersion } from '../lib/ddragon';
+// Arena / ARAM: Mayhem augments from CommunityDragon (icons saved in public/augments/<id>.webp)
+import augments from '../data/augments.json';
 
 // Small lookup tables the browser needs to turn ids into names and icons.
 const [version, champions, items, trees, spells, tier3Boots] = await Promise.all([
@@ -18,6 +20,7 @@ const lookup = {
   spells: Object.fromEntries(spells.map((s) => [s.key, { name: s.name, img: s.image.full }])),
   runes,
   tier3Boots,
+  augments,
 };
 ---
 
@@ -320,20 +323,45 @@ const lookup = {
             </div>`).join('')}`;
   }
 
+  const RARITY: Record<string, string> = { silver: 'Silver', gold: 'Gold', prismatic: 'Prismatic' };
+  function augImg(id: number, size = 22) {
+    const a = L.augments[id];
+    if (!a) return '';
+    const name = `${a.name}${RARITY[a.rarity] ? ` (${RARITY[a.rarity]})` : ''}`;
+    return a.icon
+      ? `<img class="aug ${esc(a.rarity)}" src="/augments/${id}.webp" alt="${esc(a.name)}" data-tip="${esc(name)}" width="${size}" height="${size}" loading="lazy">`
+      : `<span class="aug ${esc(a.rarity)}" data-tip="${esc(name)}" style="width:${size}px;height:${size}px"></span>`;
+  }
+  const ordinal = (n: number) => `${n}${[, 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`;
+
+  // Arena match card: the 8 duos in finishing order, champion icons only
+  function arenaDuos(m: any, plat: string) {
+    const duos: Record<number, any[]> = {};
+    for (const p of m.players) (duos[p.subteam] ??= []).push(p);
+    const list = Object.values(duos).sort((a, b) => a[0].placement - b[0].placement);
+    return `<div class="arena-duos small">${list.map((d) => `
+      <div class="duo-line ${d.some((p: any) => p.name + '#' + p.tag === currentPlayer) ? 'mine' : ''}">
+        <span class="muted">${d[0].placement}</span>
+        ${d.map((p: any) => `<a href="/player?riotId=${encodeURIComponent(`${p.name}#${p.tag}`)}&platform=${esc(plat)}" title="${esc(p.name)}#${esc(p.tag)}">${champImg(p.championId, 18)}</a>`).join('')}
+      </div>`).join('')}</div>`;
+  }
+
   function renderMatchList(matches: any[], lpChanges: any, plat: string) {
     return `
           ${matches.length ? matches.map((m: any) => `
-            <article class="match ${m.remake ? 'remake' : m.win ? 'win' : 'loss'}" data-match="${esc(m.id)}" tabindex="0" role="button" aria-label="Open match details">
+            <article class="match ${m.remake ? 'remake' : (m.arenaPlace ? m.arenaPlace <= 4 : m.win) ? 'win' : 'loss'}" data-match="${esc(m.id)}" tabindex="0" role="button" aria-label="Open match details">
               <div class="meta">
                 <strong>${esc(QUEUES[m.queueId] ?? 'Other')}</strong>
                 <span class="muted small">${ago(m.start)}</span>
-                <span class="result">${m.remake ? 'Remake' : m.win ? 'Victory' : 'Defeat'}${lpTag(lpChanges?.[m.id])}</span>
+                <span class="result">${m.remake ? 'Remake' : m.arenaPlace ? `${ordinal(m.arenaPlace)} place` : m.win ? 'Victory' : 'Defeat'}${lpTag(lpChanges?.[m.id])}</span>
                 <span class="muted small">${dur(m.duration)}</span>
               </div>
               <div class="loadout">
                 <a href="/champions/${esc(champ(m.championId).id)}">${champImg(m.championId, 48)}</a>
                 <div class="col">${spellOrSmite(m.spells[0], m.smite)}${spellOrSmite(m.spells[1], m.smite)}</div>
-                <div class="col">${runeImg(m.keystone, 22)}${runeImg(m.secondaryStyle, 16)}</div>
+                ${m.augments?.length
+                  ? `<div class="aug-grid">${m.augments.map((a: number) => augImg(a, 18)).join('')}</div>`
+                  : `<div class="col">${runeImg(m.keystone, 22)}${runeImg(m.secondaryStyle, 16)}</div>`}
               </div>
               <div class="kda">
                 <div class="big">${m.kills} / <span class="deaths">${m.deaths}</span> / ${m.assists}</div>
@@ -350,12 +378,12 @@ const lookup = {
                 <div>Vision ${m.vision}</div>
               </div>
               <div class="items card-items">${cardSlots(m.items, m.roleItem, m.role, m.smite)}</div>
-              <div class="players small">
+              ${m.arenaPlace ? arenaDuos(m, plat) : `<div class="players small">
                 ${[100, 200].map((team) => `<div>${m.players.filter((p: any) => p.teamId === team).map((p: any) => `
                   <a href="/player?riotId=${encodeURIComponent(`${p.name}#${p.tag}`)}&platform=${esc(plat)}" title="${esc(p.name)}#${esc(p.tag)}">
                     ${champImg(p.championId, 16)}<span>${esc(p.name)}</span>
                   </a>`).join('')}</div>`).join('')}
-              </div>
+              </div>`}
             </article>`).join('') : '<p class="muted">No recent matches here.</p>'}`;
   }
 
@@ -800,6 +828,7 @@ const lookup = {
     const players = d.players.filter((p: any) => p.teamId === team.teamId);
     const minutes = Math.max(1, d.duration / 60);
     const maxDmg = Math.max(...d.players.map((p: any) => p.damage), 1);
+    const hasAug = d.players.some((p: any) => p.augments?.length);
     return `
       <section class="team ${team.win ? 'win' : 'loss'}">
         <h3><span class="swatch" style="background:${team.teamId === 100 ? BLUE : RED}"></span>
@@ -809,7 +838,7 @@ const lookup = {
             <th>Player</th><th>${ab('Score', 'Performance score out of 10, ranked 1st to 10th in this game')}</th><th>${ab('KDA')}</th>
             <th>${ab('KP')}</th><th>${ab('CS')}</th><th>${ab('Damage', 'Damage dealt to champions')}</th><th>Gold</th>
             <th>${ab('Vision', 'Vision score: wards placed and cleared, and enemies revealed')}</th><th>Items</th>
-            <th class="quest-col">${ab('Quest', 'Role quest reward')}</th>
+            ${hasAug ? '<th>Augments</th>' : `<th class="quest-col">${ab('Quest', 'Role quest reward')}</th>`}
           </tr></thead>
           <tbody>${players.map((p: any) => `
             <tr class="${p.name + '#' + p.tag === currentPlayer ? 'me' : ''}" data-pi="${d.players.indexOf(p)}">
@@ -833,7 +862,8 @@ const lookup = {
               <td>${fmtGold(p.gold)}</td>
               <td><div>${p.vision}</div><div class="muted small">${p.wards} wards</div></td>
               <td><div class="items">${p.items.slice(0, 6).map(itemImg).join('')}${itemImg(p.items[6])}</div></td>
-              <td class="quest-col">${roleSlot(p.role, p.roleItem, p.items, p.smite) || '<span class="empty"></span>'}</td>
+              ${hasAug ? `<td><div class="aug-row">${p.augments.map((a: number) => augImg(a, 24)).join('')}</div></td>`
+                : `<td class="quest-col">${roleSlot(p.role, p.roleItem, p.items, p.smite) || '<span class="empty"></span>'}</td>`}
             </tr>`).join('')}</tbody>
         </table></div>
       </section>`;
@@ -844,7 +874,40 @@ const lookup = {
     hextech: 'Hextech Dragon', chemtech: 'Chemtech Dragon', elder: 'Elder Dragon',
   };
 
+  function renderArena(d: any) {
+    title.textContent = `Arena · ${dur(d.duration)} · ${new Date(d.start).toLocaleDateString()}`;
+    const duos: Record<number, any[]> = {};
+    d.players.forEach((p: any, i: number) => (duos[p.subteam] ??= []).push({ ...p, i }));
+    const ordered = Object.values(duos).sort((a, b) => a[0].placement - b[0].placement);
+    const maxDmg = Math.max(...d.players.map((p: any) => p.damage), 1);
+    const row = (p: any) => `
+      <tr class="${p.name + '#' + p.tag === currentPlayer ? 'me' : ''}">
+        <td><div class="who">
+          ${champImg(p.championId, 32)}
+          <div class="col">${spellImg(p.spells[0])}${spellImg(p.spells[1])}</div>
+          <div><a href="/player?riotId=${encodeURIComponent(`${p.name}#${p.tag}`)}&platform=${esc(d.platform)}">${esc(p.name)}</a>
+            <div class="muted small">Level ${p.level}</div></div>
+        </div></td>
+        <td><div class="aug-row">${p.augments.map((a: number) => augImg(a, 26)).join('')}</div></td>
+        <td><div>${p.kills}/${p.deaths}/${p.assists}</div><div class="muted small">${((p.kills + p.assists) / Math.max(1, p.deaths)).toFixed(2)}</div></td>
+        <td><div>${p.damage.toLocaleString()}</div><div class="bar"><span style="width:${(p.damage / maxDmg) * 100}%"></span></div></td>
+        <td>${p.taken.toLocaleString()}</td>
+        <td><div>${p.healing.toLocaleString()}</div><div class="muted small">${p.shielding.toLocaleString()} shielded</div></td>
+        <td><div class="items">${p.items.slice(0, 6).map(itemImg).join('')}${itemImg(p.items[6])}</div></td>
+      </tr>`;
+    body.innerHTML = ordered.map((duo) => `
+      <section class="team duo ${duo[0].placement <= 4 ? 'win' : 'loss'}">
+        <h3><span class="place-big">${ordinal(duo[0].placement)}</span> <span class="muted">place</span></h3>
+        <div class="table-wrap"><table class="board">
+          <thead><tr><th>Player</th><th>Augments</th><th>${ab('KDA')}</th><th>${ab('Damage', 'Damage dealt to champions')}</th>
+            <th>${ab('Taken', 'Damage taken')}</th><th>Healing</th><th>Items</th></tr></thead>
+          <tbody>${duo.map(row).join('')}</tbody>
+        </table></div>
+      </section>`).join('') + `<p class="muted small">Riot's match data lists each player's augments, but not how much damage or how many procs each augment did.</p>`;
+  }
+
   function renderMatch(d: any) {
+    if (d.mode === 'arena') return renderArena(d);
     const [blue, red] = [100, 200].map((id) => d.teams.find((t: any) => t.teamId === id));
     title.textContent = `${QUEUES[d.queueId] ?? 'Match'} · ${dur(d.duration)} · ${new Date(d.start).toLocaleDateString()}`;
     const tile = (t: any) => `
@@ -1115,6 +1178,18 @@ const lookup = {
   .score { text-align: center; }
   .card-score { display: flex; align-items: center; gap: 0.4rem; color: var(--muted); }
   .card-score b { color: var(--text); }
+  .aug { border-radius: 4px; border: 1px solid var(--border); background: #0b0e14; display: inline-block; }
+  .aug.gold { border-color: #c8aa6e; }
+  .aug.prismatic { border-color: #b088f5; }
+  .aug.silver { border-color: #9aa3b2; }
+  .aug-grid { display: grid; grid-template-columns: repeat(3, 18px); gap: 2px; }
+  .aug-row { display: flex; gap: 3px; flex-wrap: wrap; max-width: 180px; }
+  .arena-duos { display: grid; grid-template-columns: repeat(2, auto); gap: 2px 0.75rem; justify-content: start; }
+  .duo-line { display: flex; align-items: center; gap: 3px; border-radius: 4px; padding: 0 3px; }
+  .duo-line span { width: 0.8rem; text-align: right; margin-right: 2px; }
+  .duo-line.mine { background: #c8aa6e26; }
+  .place-big { font-size: 1.05rem; font-weight: 700; }
+  .duo { margin-bottom: 0.9rem; }
   .badge { display: inline-block; font-size: 0.7rem; font-weight: 800; padding: 0.05rem 0.45rem; border-radius: 4px; letter-spacing: 0.04em; }
   .badge.mvp { background: var(--accent); color: var(--bg); }
   .badge.ace { background: #8f7bd6; color: var(--bg); }

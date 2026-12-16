@@ -506,6 +506,10 @@ const lookup = {
           <div class="muted">Level ${d.summoner.level} · ${esc(d.platform.toUpperCase())}</div>
         </div>
         <div class="ranks">${ranked}</div>
+        <div class="update-box">
+          <button class="update-btn" id="updateBtn" type="button">⟳ Update</button>
+          <span class="muted small" id="updatedAgo" data-at="${d.fetchedAt ?? Date.now()}">Updated just now</span>
+        </div>
       </section>`;
     if (fullView) {
       result.innerHTML = `${profile}
@@ -1290,14 +1294,17 @@ const lookup = {
   document.getElementById('closeDialog')!.addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
 
-  async function lookup(riotId: string, plat: string) {
+  async function lookup(riotId: string, plat: string, fresh = false) {
     currentPlatform = plat;
-    status.textContent = 'Loading…';
-    result.innerHTML = '';
+    if (!fresh) {
+      status.textContent = 'Loading…';
+      result.innerHTML = '';
+    }
     try {
-      const res = await fetch(`/api/player?riotId=${encodeURIComponent(riotId)}&platform=${encodeURIComponent(plat)}`);
+      const res = await fetch(`/api/player?riotId=${encodeURIComponent(riotId)}&platform=${encodeURIComponent(plat)}${fresh ? `&fresh=1&t=${Date.now()}` : ''}`);
       const data = await res.json();
       if (!res.ok) {
+        if (fresh) { updateFailed(data.error ?? 'Could not update. Try again in a minute.'); return; }
         status.textContent = data.error ?? 'Something went wrong.';
         return;
       }
@@ -1314,6 +1321,29 @@ const lookup = {
       status.textContent = 'Could not reach the server. Check your connection and try again.';
     }
   }
+
+  // "Update" in the profile bar: fetch fresh rank and match history (once a minute per player)
+  function updateFailed(msg: string) {
+    const btn = document.getElementById('updateBtn') as HTMLButtonElement | null;
+    const ago = document.getElementById('updatedAgo');
+    if (btn) { btn.disabled = false; btn.textContent = '⟳ Update'; }
+    if (ago) ago.textContent = msg;
+  }
+  result.addEventListener('click', async (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('#updateBtn');
+    if (!btn || !player) return;
+    btn.disabled = true;
+    btn.textContent = 'Updating…';
+    await lookup(`${player.account.gameName}#${player.account.tagLine}`, player.platform, true);
+    const ago = document.getElementById('updatedAgo');
+    if (ago && player && player.updated === false) ago.textContent = 'Already up to date (updated in the last minute)';
+  });
+  setInterval(() => {
+    const ago = document.getElementById('updatedAgo');
+    if (!ago || !ago.dataset.at || ago.textContent!.startsWith('Already')) return;
+    const min = Math.floor((Date.now() - Number(ago.dataset.at)) / 60000);
+    ago.textContent = min < 1 ? 'Updated just now' : `Updated ${min} min ago`;
+  }, 30000);
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -1351,6 +1381,12 @@ const lookup = {
   .search input { flex: 1 1 260px; }
   .search button { background: var(--accent); color: var(--bg); font-weight: 600; cursor: pointer; border-color: var(--accent); }
   .profile { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
+  .update-box { display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; margin-left: auto; }
+  .update-btn {
+    background: var(--accent); color: var(--bg); border: 0; border-radius: 8px; font-weight: 700;
+    padding: 0.5rem 1rem; cursor: pointer; font-size: 0.9rem;
+  }
+  .update-btn:disabled { opacity: 0.6; cursor: default; }
   .profile h2 { margin: 0; font-size: 1.5rem; }
   .profile .icon { border-radius: 12px; border: 2px solid var(--accent); }
   .ranks { display: flex; gap: 2rem; margin-left: auto; flex-wrap: wrap; }

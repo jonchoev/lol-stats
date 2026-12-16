@@ -43,10 +43,10 @@ class RiotError extends Error {
   }
 }
 
-async function cached(key, ttl, load) {
+async function cached(key, ttl, load, fresh = false) {
   const cache = typeof caches !== 'undefined' ? caches.default : null;
   const req = new Request(`https://cache.internal/${key}`);
-  if (cache) {
+  if (cache && !fresh) {
     const hit = await cache.match(req);
     if (hit) return hit.json();
   }
@@ -249,7 +249,18 @@ async function rankDetails(env, puuid, queue) {
   };
 }
 
-async function playerLookup(env, riotId, platform, ctx) {
+// "Update" button: skip the 2-minute profile cache, at most once a minute per player
+const UPDATE_COOLDOWN = 60;
+async function allowUpdate(puuid) {
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  if (!cache) return true;
+  const req = new Request(`https://cache.internal/updated/${puuid}`);
+  if (await cache.match(req)) return false;
+  await cache.put(req, new Response(String(Date.now()), { headers: { 'cache-control': `max-age=${UPDATE_COOLDOWN}` } }));
+  return true;
+}
+
+async function playerLookup(env, riotId, platform, ctx, wantFresh = false) {
   const region = PLATFORMS[platform];
   if (!region) throw new RiotError(400, 'Unknown region.');
   const [gameName, tagLine] = riotId.split('#').map((s) => s?.trim());
@@ -263,13 +274,14 @@ async function playerLookup(env, riotId, platform, ctx) {
   if (!account) throw new RiotError(404, `No player found for ${gameName}#${tagLine}.`);
   const { puuid } = account;
 
+  const fresh = wantFresh && (await allowUpdate(puuid));
   const [summoner, ranked, ids] = await Promise.all([
     cached(`summ/${platform}/${puuid}`, PROFILE_TTL, () =>
-      riot(env, platform, `/lol/summoner/v4/summoners/by-puuid/${puuid}`)),
+      riot(env, platform, `/lol/summoner/v4/summoners/by-puuid/${puuid}`), fresh),
     cached(`rank/${platform}/${puuid}`, PROFILE_TTL, () =>
-      riot(env, platform, `/lol/league/v4/entries/by-puuid/${puuid}`)),
+      riot(env, platform, `/lol/league/v4/entries/by-puuid/${puuid}`), fresh),
     cached(`ids/${region}/${puuid}`, PROFILE_TTL, () =>
-      riot(env, region, `/lol/match/v5/matches/by-puuid/${puuid}/ids?count=${MATCH_COUNT}`)),
+      riot(env, region, `/lol/match/v5/matches/by-puuid/${puuid}/ids?count=${MATCH_COUNT}`), fresh),
   ]);
   if (!summoner) {
     throw new RiotError(404, `${account.gameName}#${account.tagLine} hasn't played League on this region.`);
@@ -315,6 +327,8 @@ async function playerLookup(env, riotId, platform, ctx) {
   }
 
   return {
+    fetchedAt: Date.now(),
+    updated: fresh,
     season,
     lpTracking,
     lpChanges,
@@ -618,8 +632,9 @@ export default {
           url.searchParams.get('riotId') ?? '',
           (url.searchParams.get('platform') ?? 'na1').toLowerCase(),
           ctx,
+          url.searchParams.get('fresh') === '1',
         );
-        return json(data, 200, 60);
+        return json(data, 200, url.searchParams.get('fresh') === '1' ? 0 : 60);
       } catch (e) {
         if (e instanceof RiotError) return json({ error: e.message }, e.status);
         return json({ error: 'Something went wrong. Please try again.' }, 500);

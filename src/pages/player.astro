@@ -706,11 +706,7 @@ const lookup = {
         <div class="tip" hidden></div>
       </div>
       <p class="muted small">Objective icons and kill dots are colored by the team that took them; gray dots are executions
-        (deaths to towers, minions or monsters). Hover any of them for details.</p>
-      <details class="table-view"><summary class="muted small">Show as table</summary>
-        <table class="mini"><thead><tr><th>Minute</th><th>Blue gold</th><th>Red gold</th><th>Difference</th></tr></thead>
-        <tbody>${trend.map((t: any) => `<tr><td>${t.minute}</td><td>${t.blue.toLocaleString()}</td><td>${t.red.toLocaleString()}</td><td>${(t.blue - t.red > 0 ? '+' : '') + (t.blue - t.red).toLocaleString()}</td></tr>`).join('')}</tbody></table>
-      </details>`;
+        (deaths to towers, minions or monsters). Hover any of them for details.</p>`;
   }
 
   function eventTip(d: any, keys: string) {

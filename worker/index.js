@@ -3,6 +3,9 @@
 //
 // GET /api/player?riotId=Name%23TAG&platform=na1
 //   -> { account, summoner, ranked, matches[] } trimmed to what the page shows.
+//
+// GET /api/matches?puuid=...&platform=na1&filter=ranked | 420 | 450,2400 ...
+//   -> { matches[], lpChanges } for the match history filter tabs.
 
 import { recordSnapshot, markViewed, lpChangesFor, checkTracked, fetchGamesSince } from './lp.js';
 import { saveTrimmed, syncSeason, seasonStats } from './season.js';
@@ -58,11 +61,36 @@ async function cached(key, ttl, load) {
   return value;
 }
 
-async function riot(env, host, path) {
+// How much of the 2-minute app rate limit is still free, per host, from Riot's response headers.
+// Background work (season sync) only runs while there is room, so lookups stay fast.
+const headroom = {};
+function noteRate(host, res) {
+  const limit = res.headers.get('x-app-rate-limit');
+  const count = res.headers.get('x-app-rate-limit-count');
+  if (!limit || !count) return;
+  const long = (h) => h.split(',').map((x) => x.split(':').map(Number)).sort((a, b) => b[1] - a[1])[0];
+  headroom[host] = { free: long(limit)[0] - long(count)[0], at: Date.now() };
+}
+
+// riot() for background jobs: refuses (as 'budget') when fewer than 30 calls are left
+async function backgroundRiot(env, host, path) {
+  const h = headroom[host];
+  if (h && Date.now() - h.at < 120_000 && h.free < 30) throw new Error('budget');
+  return riot(env, host, path);
+}
+
+async function riot(env, host, path, retry = true) {
   const res = await fetch(`https://${host}.api.riotgames.com${path}`, {
     headers: { 'X-Riot-Token': env.RIOT_API_KEY },
   });
+  noteRate(host, res);
   if (res.ok) return res.json();
+  // a short wait means we only hit the per-second burst limit: wait it out once
+  const wait = Number(res.headers.get('retry-after'));
+  if (res.status === 429 && retry && wait > 0 && wait <= 3) {
+    await new Promise((r) => setTimeout(r, wait * 1000 + 100));
+    return riot(env, host, path, false);
+  }
   if (res.status === 404) return null;
   if (res.status === 429) {
     throw new RiotError(429, 'The site is busy right now. Please try again in a minute.');
@@ -116,6 +144,54 @@ function trimMatch(m, puuid, smite = null) {
   };
 }
 
+async function loadMatches(env, region, puuid, ids) {
+  const list = await Promise.all(ids.map((id) =>
+    cached(`match-v4/${id}/${puuid}`, MATCH_TTL, async () => {
+      const m = await riot(env, region, `/lol/match/v5/matches/${id}`);
+      if (!m) return null;
+      // junglers: one extra call for the timeline, to see which Smite they picked
+      const me = m.info.participants.find((p) => p.puuid === puuid);
+      let smite = null;
+      if (me?.teamPosition === 'JUNGLE' || me?.summoner1Id === 11 || me?.summoner2Id === 11) {
+        const tl = await riot(env, region, `/lol/match/v5/matches/${id}/timeline`).catch(() => null);
+        smite = smiteColors(tl)[me.participantId] ?? null;
+      }
+      return trimMatch(m, puuid, smite);
+    })));
+  return list.filter(Boolean);
+}
+
+// Queue groups for the match history filters. "ranked" uses Riot's type filter (one call);
+// the rest ask for each queue's ids and merge them, newest first.
+async function filteredMatches(env, puuid, platform, filter) {
+  const region = PLATFORMS[platform];
+  if (!region) throw new RiotError(400, 'Unknown region.');
+  if (!/^[\w-]{40,90}$/.test(puuid)) throw new RiotError(400, 'Invalid player.');
+  let lists;
+  if (filter === 'ranked') {
+    lists = [await cached(`ids-t/${region}/${puuid}/ranked`, PROFILE_TTL, () =>
+      riot(env, region, `/lol/match/v5/matches/by-puuid/${puuid}/ids?type=ranked&count=${MATCH_COUNT}`))];
+  } else {
+    const queues = filter.split(',').map(Number);
+    if (!queues.length || queues.length > 10 || queues.some((q) => !Number.isInteger(q) || q <= 0)) {
+      throw new RiotError(400, 'Invalid filter.');
+    }
+    lists = await Promise.all(queues.map((q) =>
+      cached(`ids-q/${region}/${puuid}/${q}`, PROFILE_TTL, () =>
+        riot(env, region, `/lol/match/v5/matches/by-puuid/${puuid}/ids?queue=${q}&count=${MATCH_COUNT}`))));
+  }
+  const num = (id) => Number(id.split('_')[1]);
+  const ids = [...new Set(lists.flatMap((l) => l ?? []))].sort((a, b) => num(b) - num(a)).slice(0, MATCH_COUNT);
+  const matches = (await loadMatches(env, region, puuid, ids)).sort((a, b) => b.start - a.start);
+  let lpChanges = {};
+  if (env.DB) {
+    try {
+      lpChanges = await lpChangesFor(env, puuid, matches.map((m) => m.id));
+    } catch {}
+  }
+  return { matches, lpChanges };
+}
+
 async function playerLookup(env, riotId, platform, ctx) {
   const region = PLATFORMS[platform];
   if (!region) throw new RiotError(400, 'Unknown region.');
@@ -142,24 +218,7 @@ async function playerLookup(env, riotId, platform, ctx) {
     throw new RiotError(404, `${account.gameName}#${account.tagLine} hasn't played League on this region.`);
   }
 
-  const matches = (
-    await Promise.all(
-      (ids ?? []).map((id) =>
-        cached(`match-v4/${id}/${puuid}`, MATCH_TTL, async () => {
-          const m = await riot(env, region, `/lol/match/v5/matches/${id}`);
-          if (!m) return null;
-          // junglers: one extra call for the timeline, to see which Smite they picked
-          const me = m.info.participants.find((p) => p.puuid === puuid);
-          let smite = null;
-          if (me?.teamPosition === 'JUNGLE' || me?.summoner1Id === 11 || me?.summoner2Id === 11) {
-            const tl = await riot(env, region, `/lol/match/v5/matches/${id}/timeline`).catch(() => null);
-            smite = smiteColors(tl)[me.participantId] ?? null;
-          }
-          return trimMatch(m, puuid, smite);
-        }),
-      ),
-    )
-  ).filter(Boolean);
+  const matches = await loadMatches(env, region, puuid, ids ?? []);
 
   // LP per game (needs the D1 database; the lookup still works without it)
   let lpChanges = {};
@@ -190,7 +249,7 @@ async function playerLookup(env, riotId, platform, ctx) {
       await saveTrimmed(env, puuid, matches);
       season = await seasonStats(env, puuid, ranked ?? []);
       if (season.done < season.total && ctx) {
-        ctx.waitUntil(syncSeason(env, riot, puuid, region, ranked ?? [], { left: 15 }).catch(() => {}));
+        ctx.waitUntil(syncSeason(env, backgroundRiot, puuid, region, ranked ?? [], { left: 15 }).catch(() => {}));
       }
     } catch (e) {
       console.error('Season stats failed', e);
@@ -201,6 +260,7 @@ async function playerLookup(env, riotId, platform, ctx) {
     season,
     lpTracking,
     lpChanges,
+    puuid,
     account: { gameName: account.gameName, tagLine: account.tagLine },
     platform,
     summoner: { level: summoner.summonerLevel, iconId: summoner.profileIconId },
@@ -442,7 +502,7 @@ export default {
           budget.left--;
           const entries = (await riot(env, t.platform, `/lol/league/v4/entries/by-puuid/${t.puuid}`)) ?? [];
           const stats = await seasonStats(env, t.puuid, entries);
-          if (stats.done < stats.total) await syncSeason(env, riot, t.puuid, PLATFORMS[t.platform], entries, budget);
+          if (stats.done < stats.total) await syncSeason(env, backgroundRiot, t.puuid, PLATFORMS[t.platform], entries, budget);
         } catch (e) {
           if (e?.status === 429 || e?.status === 503) break;
         }
@@ -459,6 +519,21 @@ export default {
           url.searchParams.get('riotId') ?? '',
           (url.searchParams.get('platform') ?? 'na1').toLowerCase(),
           ctx,
+        );
+        return json(data, 200, 60);
+      } catch (e) {
+        if (e instanceof RiotError) return json({ error: e.message }, e.status);
+        return json({ error: 'Something went wrong. Please try again.' }, 500);
+      }
+    }
+    if (url.pathname === '/api/matches') {
+      if (!env.RIOT_API_KEY) return json({ error: 'Player lookup is not set up yet.' }, 503);
+      try {
+        const data = await filteredMatches(
+          env,
+          url.searchParams.get('puuid') ?? '',
+          (url.searchParams.get('platform') ?? 'na1').toLowerCase(),
+          url.searchParams.get('filter') ?? '',
         );
         return json(data, 200, 60);
       } catch (e) {

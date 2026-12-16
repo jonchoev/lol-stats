@@ -50,8 +50,20 @@ const lookup = {
   const DD = 'https://ddragon.leagueoflegends.com/cdn';
   const QUEUES: Record<number, string> = {
     420: 'Ranked Solo/Duo', 440: 'Ranked Flex', 710: 'Ranked 5v5', 400: 'Normal Draft', 430: 'Normal Blind',
-    490: 'Quickplay', 450: 'ARAM', 1700: 'Arena', 1900: 'URF', 900: 'ARURF', 0: 'Custom',
+    490: 'Quickplay', 480: 'Swiftplay', 450: 'ARAM', 2400: 'ARAM: Mayhem', 1700: 'Arena', 1710: 'Arena',
+    700: 'Clash', 720: 'ARAM Clash', 1900: 'URF', 900: 'ARURF', 1020: 'One for All', 2300: 'Brawl',
+    4210: 'Doom Bots', 4220: 'Doom Bots', 0: 'Custom',
   };
+  // match history filters: [key, label, [[api filter, sub-tab label], ...]]
+  const HISTORY: [string, string, [string, string][]][] = [
+    ['all', 'All', []],
+    ['ranked', 'Ranked', [['ranked', 'All ranked'], ['420', 'Solo/Duo'], ['440', 'Flex'], ['710', '5v5']]],
+    ['normal', 'Normal', [['400,430,480,490', 'All normal'], ['400', 'Draft'], ['430', 'Blind'], ['490', 'Quickplay'], ['480', 'Swiftplay']]],
+    ['aram', 'ARAM', [['450,2400', 'All ARAM'], ['450', 'ARAM'], ['2400', 'ARAM: Mayhem']]],
+    ['arena', 'Arena', [['1700,1710', 'Arena']]],
+    ['clash', 'Clash', [['700,720', 'All Clash'], ['700', "Summoner's Rift"], ['720', 'ARAM']]],
+    ['modes', 'Game modes', [['900,1900,1020,2300,4210,4220', 'All modes'], ['900', 'ARURF'], ['1900', 'URF'], ['1020', 'One for All'], ['2300', 'Brawl'], ['4210,4220', 'Doom Bots']]],
+  ];
   const TIER_NAMES: Record<string, string> = {
     RANKED_SOLO_5x5: 'Ranked Solo/Duo', RANKED_FLEX_SR: 'Ranked Flex', RANKED_PREMADE_5x5: 'Ranked 5v5',
   };
@@ -158,6 +170,11 @@ const lookup = {
   let seasonTab = 'all';
   let seasonData: any = null;
 
+  // KDA colors: <1 red, >3 yellow, >4 green, >5 blue, >6 purple
+  function kdaClass(k: number) {
+    return k > 6 ? 'kda6' : k > 5 ? 'kda5' : k > 4 ? 'kda4' : k > 3 ? 'kda3' : k < 1 ? 'kda0' : '';
+  }
+
   function renderSeason(season: any) {
     seasonData = season;
     const merged: Record<number, any> = {};
@@ -185,7 +202,7 @@ const lookup = {
             <span class="who">${champImg(c.championId, 24)}<span class="name">${esc(champ(c.championId).name)}</span></span>
             <span>${c.games}</span>
             <span class="${c.wins / c.games >= 0.6 ? 'good' : ''}">${pct(c.wins / c.games)}</span>
-            <span data-tip="${(c.kills / c.games).toFixed(1)} / ${(c.deaths / c.games).toFixed(1)} / ${(c.assists / c.games).toFixed(1)} average">${kda.toFixed(2)}</span>
+            <span class="${kdaClass(kda)}" data-tip="${(c.kills / c.games).toFixed(1)} / ${(c.deaths / c.games).toFixed(1)} / ${(c.assists / c.games).toFixed(1)} average">${kda.toFixed(2)}</span>
             <span>${(c.cs / min).toFixed(1)}</span>
             <span>${Math.round(c.damage / min)}</span>
           </div>`;
@@ -218,8 +235,8 @@ const lookup = {
     }, 30_000);
   }
 
-  function render(d: any) {
-    const games = d.matches.filter((m: any) => !m.remake);
+  function renderRecent(matches: any[]) {
+    const games = matches.filter((m: any) => !m.remake);
     const wins = games.filter((m: any) => m.win).length;
     const byChamp: Record<number, { games: number; wins: number; k: number; d: number; a: number }> = {};
     for (const m of games) {
@@ -228,6 +245,107 @@ const lookup = {
     }
     const top = Object.entries(byChamp).sort((a, b) => b[1].games - a[1].games).slice(0, 5);
 
+    return `
+          <h2>Last ${games.length} games</h2>
+          <p class="big">${wins}${ab('W')} ${games.length - wins}${ab('L')} <span class="muted">· ${games.length ? pct(wins / games.length) : '–'}</span></p>
+          ${top.map(([id, c]) => `
+            <div class="champrow">
+              ${champImg(Number(id), 32)}
+              <span class="name">${esc(champ(Number(id)).name)}</span>
+              <span class="small">${pct(c.wins / c.games)} <span class="muted">· ${c.games}${ab('G')} · ${((c.k + c.a) / Math.max(1, c.d)).toFixed(2)} ${ab('KDA')}</span></span>
+            </div>`).join('')}`;
+  }
+
+  function renderMatchList(matches: any[], lpChanges: any, plat: string) {
+    return `
+          ${matches.length ? matches.map((m: any) => `
+            <article class="match ${m.remake ? 'remake' : m.win ? 'win' : 'loss'}" data-match="${esc(m.id)}" tabindex="0" role="button" aria-label="Open match details">
+              <div class="meta">
+                <strong>${esc(QUEUES[m.queueId] ?? 'Other')}</strong>
+                <span class="muted small">${ago(m.start)}</span>
+                <span class="result">${m.remake ? 'Remake' : m.win ? 'Victory' : 'Defeat'}${lpTag(lpChanges?.[m.id])}</span>
+                <span class="muted small">${dur(m.duration)}</span>
+              </div>
+              <div class="loadout">
+                <a href="/champions/${esc(champ(m.championId).id)}">${champImg(m.championId, 48)}</a>
+                <div class="col">${spellOrSmite(m.spells[0], m.smite)}${spellOrSmite(m.spells[1], m.smite)}</div>
+                <div class="col">${runeImg(m.keystone, 22)}${runeImg(m.secondaryStyle, 16)}</div>
+              </div>
+              <div class="kda">
+                <div class="big">${m.kills} / <span class="deaths">${m.deaths}</span> / ${m.assists}</div>
+                <div class="muted small">${((m.kills + m.assists) / Math.max(1, m.deaths)).toFixed(2)} ${ab('KDA')}</div>
+                <div class="muted small">${pct(m.killParticipation)} ${ab('KP')}</div>
+                ${m.score != null && !m.remake ? `<div class="card-score small">
+                  <span data-tip="Performance score out of 10, ranked 1st to 10th in this game">Score <b>${m.score.toFixed(1)}</b></span>
+                  ${m.badge ? `<span class="badge ${m.badge.toLowerCase()}" data-tip="${esc(TIPS[m.badge])}">${m.badge}</span>` : `<span class="place">${m.place}${['st', 'nd', 'rd'][m.place - 1] ?? 'th'}</span>`}
+                </div>` : ''}
+              </div>
+              <div class="stats muted small">
+                <div>${m.cs} ${ab('CS')} (${(m.cs / Math.max(1, m.duration / 60)).toFixed(1)}${ab('/m')})</div>
+                <div>${m.damage.toLocaleString()} ${ab('dmg')}</div>
+                <div>Vision ${m.vision}</div>
+              </div>
+              <div class="items card-items">${cardSlots(m.items, m.roleItem, m.role, m.smite)}</div>
+              <div class="players small">
+                ${[100, 200].map((team) => `<div>${m.players.filter((p: any) => p.teamId === team).map((p: any) => `
+                  <a href="/player?riotId=${encodeURIComponent(`${p.name}#${p.tag}`)}&platform=${esc(plat)}" title="${esc(p.name)}#${esc(p.tag)}">
+                    ${champImg(p.championId, 16)}<span>${esc(p.name)}</span>
+                  </a>`).join('')}</div>`).join('')}
+              </div>
+            </article>`).join('') : '<p class="muted">No recent matches here.</p>'}`;
+  }
+
+  // ---------- match history filter tabs ----------
+  let histGroup = 'all';
+  let histFilter = '';
+  let player: any = null; // the last /api/player response
+  function renderHistoryTabs() {
+    const group = HISTORY.find((g) => g[0] === histGroup)!;
+    const sub = group[2].length > 1 ? `<div class="tabs sub">${group[2].map(([f, label]) =>
+      `<button class="tab ${f === histFilter ? 'active' : ''}" data-hfilter="${f}">${esc(label)}</button>`).join('')}</div>` : '';
+    return `<div class="tabs">${HISTORY.map(([k, label]) =>
+      `<button class="tab ${k === histGroup ? 'active' : ''}" data-hgroup="${k}">${esc(label)}</button>`).join('')}</div>${sub}`;
+  }
+  async function showHistory(group: string, filter: string) {
+    histGroup = group;
+    histFilter = filter;
+    document.getElementById('histTabs')!.innerHTML = renderHistoryTabs();
+    const list = document.getElementById('matchList')!;
+    const recent = document.getElementById('recent')!;
+    if (group === 'all') {
+      list.innerHTML = renderMatchList(player.matches, player.lpChanges, player.platform);
+      recent.innerHTML = renderRecent(player.matches);
+      return;
+    }
+    list.innerHTML = '<p class="muted">Loading…</p>';
+    const want = `${group}|${filter}`;
+    try {
+      const res = await fetch(`/api/matches?puuid=${encodeURIComponent(player.puuid)}&platform=${encodeURIComponent(player.platform)}&filter=${encodeURIComponent(filter)}`);
+      const d = await res.json();
+      if (`${histGroup}|${histFilter}` !== want) return; // the user clicked another tab meanwhile
+      if (!res.ok) { list.innerHTML = `<p class="muted">${esc(d.error ?? 'Something went wrong.')}</p>`; return; }
+      list.innerHTML = renderMatchList(d.matches, d.lpChanges, player.platform);
+      recent.innerHTML = renderRecent(d.matches);
+    } catch {
+      if (`${histGroup}|${histFilter}` === want) list.innerHTML = '<p class="muted">Could not reach the server. Try again.</p>';
+    }
+  }
+  result.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const g = t.closest<HTMLElement>('[data-hgroup]');
+    if (g) {
+      const group = HISTORY.find((x) => x[0] === g.dataset.hgroup)!;
+      showHistory(group[0], group[2][0]?.[0] ?? '');
+      return;
+    }
+    const f = t.closest<HTMLElement>('[data-hfilter]');
+    if (f) showHistory(histGroup, f.dataset.hfilter!);
+  });
+
+  function render(d: any) {
+    player = d;
+    histGroup = 'all';
+    histFilter = '';
     const order = ['RANKED_SOLO_5x5', 'RANKED_FLEX_SR', 'RANKED_PREMADE_5x5'];
     const queues = d.ranked
       .filter((r: any) => order.includes(r.queue))
@@ -256,55 +374,14 @@ const lookup = {
 
       <div class="layout">
         <aside class="side">
-        <section class="panel">
-          <h2>Last ${games.length} games</h2>
-          <p class="big">${wins}${ab('W')} ${games.length - wins}${ab('L')} <span class="muted">· ${games.length ? pct(wins / games.length) : '–'}</span></p>
-          ${top.map(([id, c]) => `
-            <div class="champrow">
-              ${champImg(Number(id), 32)}
-              <span class="name">${esc(champ(Number(id)).name)}</span>
-              <span class="small">${pct(c.wins / c.games)} <span class="muted">· ${c.games}${ab('G')} · ${((c.k + c.a) / Math.max(1, c.d)).toFixed(2)} ${ab('KDA')}</span></span>
-            </div>`).join('')}
-        </section>
+        <section class="panel" id="recent">${renderRecent(d.matches)}</section>
         ${d.season ? `<section class="panel season" id="season">${renderSeason(d.season)}</section>` : ''}
         </aside>
 
-        <section class="matches">
-          ${d.matches.length ? d.matches.map((m: any) => `
-            <article class="match ${m.remake ? 'remake' : m.win ? 'win' : 'loss'}" data-match="${esc(m.id)}" tabindex="0" role="button" aria-label="Open match details">
-              <div class="meta">
-                <strong>${esc(QUEUES[m.queueId] ?? 'Other')}</strong>
-                <span class="muted small">${ago(m.start)}</span>
-                <span class="result">${m.remake ? 'Remake' : m.win ? 'Victory' : 'Defeat'}${lpTag(d.lpChanges?.[m.id])}</span>
-                <span class="muted small">${dur(m.duration)}</span>
-              </div>
-              <div class="loadout">
-                <a href="/champions/${esc(champ(m.championId).id)}">${champImg(m.championId, 48)}</a>
-                <div class="col">${spellOrSmite(m.spells[0], m.smite)}${spellOrSmite(m.spells[1], m.smite)}</div>
-                <div class="col">${runeImg(m.keystone, 22)}${runeImg(m.secondaryStyle, 16)}</div>
-              </div>
-              <div class="kda">
-                <div class="big">${m.kills} / <span class="deaths">${m.deaths}</span> / ${m.assists}</div>
-                <div class="muted small">${((m.kills + m.assists) / Math.max(1, m.deaths)).toFixed(2)} ${ab('KDA')}</div>
-                <div class="muted small">${pct(m.killParticipation)} ${ab('KP')}</div>
-                ${m.score != null && !m.remake ? `<div class="card-score small">
-                  <span data-tip="Performance score out of 10, ranked 1st to 10th in this game">Score <b>${m.score.toFixed(1)}</b></span>
-                  ${m.badge ? `<span class="badge ${m.badge.toLowerCase()}" data-tip="${esc(TIPS[m.badge])}">${m.badge}</span>` : `<span class="place">${m.place}${['st', 'nd', 'rd'][m.place - 1] ?? 'th'}</span>`}
-                </div>` : ''}
-              </div>
-              <div class="stats muted small">
-                <div>${m.cs} ${ab('CS')} (${(m.cs / Math.max(1, m.duration / 60)).toFixed(1)}${ab('/m')})</div>
-                <div>${m.damage.toLocaleString()} ${ab('dmg')}</div>
-                <div>Vision ${m.vision}</div>
-              </div>
-              <div class="items card-items">${cardSlots(m.items, m.roleItem, m.role, m.smite)}</div>
-              <div class="players small">
-                ${[100, 200].map((team) => `<div>${m.players.filter((p: any) => p.teamId === team).map((p: any) => `
-                  <a href="/player?riotId=${encodeURIComponent(`${p.name}#${p.tag}`)}&platform=${esc(d.platform)}" title="${esc(p.name)}#${esc(p.tag)}">
-                    ${champImg(p.championId, 16)}<span>${esc(p.name)}</span>
-                  </a>`).join('')}</div>`).join('')}
-              </div>
-            </article>`).join('') : '<p class="muted">No recent matches.</p>'}
+        <div class="history">
+          <div class="hist-tabs" id="histTabs">${renderHistoryTabs()}</div>
+          <section class="matches" id="matchList">${renderMatchList(d.matches, d.lpChanges, d.platform)}</section>
+        </div>
         </section>
       </div>`;
   }
@@ -335,7 +412,7 @@ const lookup = {
     const yAxis = P.t + plotH;
     const objTop = yAxis + axisH;
     const killTop = objTop + objH + 6;
-    const H = killTop + killH + 4;
+    const H = killTop + killH + 26; // room for a fan opening below the bottom row
     const diffs = trend.map((t: any) => t.blue - t.red);
     const lim = Math.max(1000, ...diffs.map(Math.abs)) * 1.1;
     const maxMin = Math.max(trend.at(-1).minute, d.duration / 60);
@@ -381,15 +458,30 @@ const lookup = {
       const start = Math.min(Math.max(cx - width / 2, P.l + 10), W - P.r - 10 - width);
       return Array.from({ length: n }, (_, i) => start + i * spacing);
     };
-    const groupMark = (stack: string, items: string[], xs: number[], cy: number, half: number) => `
+    // The fan opens just below the track line (above it on the bottom row), so it
+    // doesn't cover the neighbouring markers. A see-through bridge keeps the hover alive
+    // while the pointer moves from the stack down to the fan.
+    const fanY = (cy: number, half: number) => {
+      const below = cy + 2 * half + 12;
+      return below + half + 5 > H ? cy - 2 * half - 12 : below;
+    };
+    const groupMark = (stack: string, items: (fy: number) => string[], xs: number[], cx: number, cy: number, half: number) => {
+      const fy = fanY(cy, half);
+      const top = Math.min(cy, fy);
+      const left = Math.min(xs[0] - half - 4, cx - half);
+      const right = Math.max(xs.at(-1)! + half + 4, cx + half);
+      return `
       <g class="grp">
         <g class="stack">${stack}</g>
         <g class="fan" visibility="hidden">
-          <rect x="${xs[0] - half - 4}" y="${cy - half - 4}" width="${xs.at(-1)! - xs[0] + 2 * half + 8}" height="${2 * half + 8}"
-            rx="${half + 4}" fill="var(--bg)" fill-opacity="0.85" stroke="var(--border)"/>
-          ${items.join('')}
+          <rect x="${left}" y="${top}" width="${right - left}" height="${Math.abs(fy - cy)}" fill="transparent"/>
+          <line x1="${cx}" y1="${cy}" x2="${cx}" y2="${fy}" stroke="var(--border)" stroke-width="1"/>
+          <rect x="${xs[0] - half - 4}" y="${fy - half - 4}" width="${xs.at(-1)! - xs[0] + 2 * half + 8}" height="${2 * half + 8}"
+            rx="${half + 4}" fill="var(--panel)" fill-opacity="0.95" stroke="var(--border)"/>
+          ${items(fy).join('')}
         </g>
       </g>`;
+    };
 
     const objMarks: string[] = [];
     for (const team of [100, 200]) {
@@ -409,7 +501,7 @@ const lookup = {
           <text x="${cx + 8}" y="${cy - 4}" class="count" text-anchor="middle">${g.length}</text>
           <circle cx="${cx}" cy="${cy}" r="12" fill="transparent"/>`;
         const xs = fan(g.length, cx, 22);
-        objMarks.push(groupMark(stack, g.map((j, n) => objMark(mine[j], xs[n], cy)), xs, cy, 10));
+        objMarks.push(groupMark(stack, (fy) => g.map((j, n) => objMark(mine[j], xs[n], fy)), xs, cx, cy, 10));
       }
     }
 
@@ -430,7 +522,7 @@ const lookup = {
           <text x="${cx}" y="${cy + 3.5}" class="count" text-anchor="middle">${g.length}</text>
           <circle cx="${cx}" cy="${cy}" r="10" fill="transparent"/>`;
         const xs = fan(g.length, cx, 12);
-        killMarks.push(groupMark(stack, g.map((j, n) => killMark(mine[j], team, xs[n], cy)), xs, cy, 6));
+        killMarks.push(groupMark(stack, (fy) => g.map((j, n) => killMark(mine[j], team, xs[n], fy)), xs, cx, cy, 6));
       }
     }
 
@@ -563,11 +655,14 @@ const lookup = {
       const stack = grp.querySelector<SVGGElement>('.stack')!;
       const fanEl = grp.querySelector<SVGGElement>('.fan')!;
       const open = () => {
-        stack.setAttribute('visibility', 'hidden');
+        if (fanEl.getAttribute('visibility') === 'visible') return;
+        // draw this group on top of everything else while it's open
+        if (grp.nextSibling) grp.parentNode!.appendChild(grp);
+        stack.setAttribute('opacity', '0.5');
         fanEl.setAttribute('visibility', 'visible');
       };
       const close = () => {
-        stack.setAttribute('visibility', 'visible');
+        stack.removeAttribute('opacity');
         fanEl.setAttribute('visibility', 'hidden');
         tip.hidden = true;
       };
@@ -769,6 +864,10 @@ const lookup = {
   .side { display: grid; gap: 1.25rem; }
   .side .panel { margin-bottom: 0; }
   .tabs { display: flex; gap: 0.25rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
+  .hist-tabs { margin-bottom: 0.75rem; }
+  .hist-tabs > .tabs:first-child .tab { font-size: 0.875rem; padding: 0.3rem 0.8rem; }
+  .tabs.sub { margin-bottom: 0; }
+  .history { min-width: 0; }
   .tab {
     padding: 0.25rem 0.6rem; border-radius: 999px; border: 1px solid var(--border);
     background: transparent; color: var(--muted); cursor: pointer; font-size: 0.8rem;
@@ -786,6 +885,12 @@ const lookup = {
   .season-row .who img { border-radius: 50%; flex-shrink: 0; }
   .season-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .season-row .good { color: #7aa9ff; }
+  .kda3, .kda4, .kda5, .kda6, .kda0 { font-weight: 600; }
+  .kda3 { color: #f2c14e; }
+  .kda4 { color: #4cc38a; }
+  .kda5 { color: #4c8bf5; }
+  .kda6 { color: #b088f5; }
+  .kda0 { color: #e05a5a; }
   @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } }
   .champrow { display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0; }
   .champrow img { border-radius: 50%; }

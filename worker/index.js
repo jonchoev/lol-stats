@@ -134,6 +134,7 @@ async function playerLookup(env, riotId, platform) {
 
   // LP per game (needs the D1 database; the lookup still works without it)
   let lpChanges = {};
+  let lpTracking = false;
   if (env.DB) {
     try {
       const known = matches;
@@ -147,12 +148,14 @@ async function playerLookup(env, riotId, platform) {
               .map((m) => ({ id: m.id, end: m.start + m.duration * 1000 }))
           : fetchGamesSince(env, riot, region, puuid, queueId, since));
       lpChanges = await lpChangesFor(env, puuid, matches.map((m) => m.id));
+      lpTracking = true;
     } catch (e) {
       console.error('LP tracking failed', e);
     }
   }
 
   return {
+    lpTracking,
     lpChanges,
     account: { gameName: account.gameName, tagLine: account.tagLine },
     platform,

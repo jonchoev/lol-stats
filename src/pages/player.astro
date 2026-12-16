@@ -1076,21 +1076,22 @@ const lookup = {
 
       <div class="tiles">
         <section class="tile"><h3>Most played roles</h3>
-          ${d.roles.length ? d.roles.map((x: any) => `<div class="champrow">
-            <img class="role-icon" src="/roles/${esc(x.role.toLowerCase())}.webp" alt="" width="24" height="24">
-            <span class="name">${esc(ROLE_NAMES[x.role] ?? x.role)}</span>
-            <span class="small">${x.games}${ab('G')} · ${pct(x.wins / x.games)} <span class="muted">${ab('WR', 'Win rate')}</span></span>
-          </div>`).join('') : '<p class="muted small">Roles are still loading for this season\'s games.</p>'}
+          ${d.roles.length ? `<div class="mini-table roles">
+            <span></span><span class="muted small">Games</span><span class="muted small">Win %</span>
+            ${d.roles.map((x: any) => `
+              <span class="who"><img class="role-icon" src="/roles/${esc(x.role.toLowerCase())}.webp" alt="" width="24" height="24">${esc(ROLE_NAMES[x.role] ?? x.role)}</span>
+              <span>${x.games}</span><span>${pct(x.wins / x.games)}</span>`).join('')}
+          </div>` : '<p class="muted small">Roles are still loading for this season\'s games.</p>'}
         </section>
         <section class="tile"><h3>Top champions</h3>
-          ${d.champs.map((c: any) => {
-            const kda = (c.kills + c.assists) / Math.max(1, c.deaths);
-            return `<div class="champrow">
-              ${champImg(c.championId, 32)}
-              <span class="name">${esc(champ(c.championId).name)}</span>
-              <span class="small">${c.games}${ab('G')} · ${pct(c.wins / c.games)} · <span class="${kdaClass(kda)}">${kda.toFixed(2)}</span> ${ab('KDA')}</span>
-            </div>`;
-          }).join('') || '<p class="muted small">No games loaded yet.</p>'}
+          ${d.champs.length ? `<div class="mini-table champs">
+            <span></span><span class="muted small">Games</span><span class="muted small">Win %</span><span class="muted small">${ab('KDA')}</span>
+            ${d.champs.map((c: any) => {
+              const kda = (c.kills + c.assists) / Math.max(1, c.deaths);
+              return `<span class="who">${champImg(c.championId, 28)}${esc(champ(c.championId).name)}</span>
+                <span>${c.games}</span><span>${pct(c.wins / c.games)}</span><span class="${kdaClass(kda)}">${kda.toFixed(2)}</span>`;
+            }).join('')}
+          </div>` : '<p class="muted small">No games loaded yet.</p>'}
         </section>
       </div>
       <p class="muted small">Past seasons and all-time peak rank aren't available from Riot's public API, so the peak above only covers the time we've been tracking this player.</p>`;
@@ -1199,6 +1200,12 @@ const lookup = {
   .rank.clickable { cursor: pointer; border-radius: 8px; padding: 0.25rem 0.5rem; margin: -0.25rem -0.5rem; transition: background 0.1s; }
   .rank.clickable:hover, .rank.clickable:focus-visible { background: #ffffff0d; }
   .role-icon { opacity: 0.9; }
+  .mini-table { display: grid; align-items: center; gap: 0.55rem 1rem; font-variant-numeric: tabular-nums; }
+  .mini-table.roles { grid-template-columns: 1fr 56px 56px; }
+  .mini-table.champs { grid-template-columns: 1fr 56px 56px 56px; }
+  .mini-table > span:not(.who) { text-align: right; }
+  .mini-table .who { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
+  .mini-table .who img:not(.role-icon) { border-radius: 50%; }
   .rank-big { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.25rem; }
   .rank-tiles { margin-bottom: 1rem; }
   .mini-chart { width: 100%; height: auto; display: block; }

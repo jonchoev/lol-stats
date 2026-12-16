@@ -32,6 +32,14 @@ const lookup = {
 
   <div id="status" class="muted"></div>
   <div id="result"></div>
+
+  <dialog id="matchDialog" aria-labelledby="matchTitle">
+    <div class="dlg-head">
+      <h2 id="matchTitle">Match details</h2>
+      <button class="close" id="closeDialog" aria-label="Close">✕</button>
+    </div>
+    <div id="matchBody"></div>
+  </dialog>
 </Base>
 
 <script is:inline type="application/json" id="lookup" set:html={JSON.stringify(lookup)} />
@@ -128,7 +136,7 @@ const lookup = {
 
         <section class="matches">
           ${d.matches.length ? d.matches.map((m: any) => `
-            <article class="match ${m.remake ? 'remake' : m.win ? 'win' : 'loss'}">
+            <article class="match ${m.remake ? 'remake' : m.win ? 'win' : 'loss'}" data-match="${esc(m.id)}" tabindex="0" role="button" aria-label="Open match details">
               <div class="meta">
                 <strong>${esc(QUEUES[m.queueId] ?? 'Other')}</strong>
                 <span class="muted small">${ago(m.start)}</span>
@@ -161,7 +169,189 @@ const lookup = {
       </div>`;
   }
 
+  // ---------- match analysis pop-up ----------
+  const dialog = document.getElementById('matchDialog') as HTMLDialogElement;
+  const body = document.getElementById('matchBody')!;
+  const title = document.getElementById('matchTitle')!;
+  let currentPlatform = 'na1';
+  let currentPlayer = '';
+  const BLUE = '#4c8bf5';
+  const RED = '#e05a5a';
+  const fmtGold = (n: number) => (Math.abs(n) >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(Math.round(n)));
+  const rankText = (r: any) =>
+    r ? `${cap(r.tier)}${['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(r.tier) ? '' : ' ' + r.rank}` : 'Unranked';
+
+  function goldChart(trend: any[]) {
+    if (trend.length < 2) return '<p class="muted">No timeline for this game.</p>';
+    const W = 720, H = 220, P = { l: 48, r: 12, t: 14, b: 26 };
+    const diffs = trend.map((t) => t.blue - t.red);
+    const lim = Math.max(1000, ...diffs.map(Math.abs)) * 1.1;
+    const maxMin = trend.at(-1).minute;
+    const x = (m: number) => P.l + (m / maxMin) * (W - P.l - P.r);
+    const y = (v: number) => P.t + ((lim - v) / (2 * lim)) * (H - P.t - P.b);
+    const pts = trend.map((t, i) => `${x(t.minute).toFixed(1)},${y(diffs[i]).toFixed(1)}`).join(' ');
+    const area = `${x(0)},${y(0)} ${pts} ${x(maxMin)},${y(0)}`;
+    const step = lim > 12000 ? 10000 : lim > 6000 ? 5000 : 2000;
+    const ticks: number[] = [];
+    for (let v = -Math.floor(lim / step) * step; v <= lim; v += step) ticks.push(v);
+    const minTicks: number[] = [];
+    for (let m = 0; m <= maxMin; m += 5) minTicks.push(m);
+    return `
+      <div class="chart" data-trend='${esc(JSON.stringify(trend))}'>
+        <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gold difference between teams over the game">
+          <defs>
+            <clipPath id="above"><rect x="0" y="0" width="${W}" height="${y(0)}"/></clipPath>
+            <clipPath id="below"><rect x="0" y="${y(0)}" width="${W}" height="${H}"/></clipPath>
+          </defs>
+          ${ticks.map((v) => `
+            <line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" class="${v === 0 ? 'zero' : 'grid'}"/>
+            <text x="${P.l - 6}" y="${y(v) + 4}" class="tick" text-anchor="end">${v === 0 ? 'Even' : (v > 0 ? '+' : '−') + fmtGold(Math.abs(v))}</text>`).join('')}
+          ${minTicks.map((m) => `<text x="${x(m)}" y="${H - 6}" class="tick" text-anchor="middle">${m}m</text>`).join('')}
+          <polygon points="${area}" fill="${BLUE}" fill-opacity="0.22" clip-path="url(#above)"/>
+          <polygon points="${area}" fill="${RED}" fill-opacity="0.22" clip-path="url(#below)"/>
+          <polyline points="${pts}" fill="none" stroke="${BLUE}" stroke-width="2" clip-path="url(#above)" stroke-linejoin="round"/>
+          <polyline points="${pts}" fill="none" stroke="${RED}" stroke-width="2" clip-path="url(#below)" stroke-linejoin="round"/>
+          <text x="${P.l + 8}" y="${P.t + 12}" class="label">Blue team ahead</text>
+          <text x="${P.l + 8}" y="${H - P.b - 8}" class="label">Red team ahead</text>
+          <line class="cross" x1="0" x2="0" y1="${P.t}" y2="${H - P.b}" visibility="hidden"/>
+          <circle class="dot" r="4" visibility="hidden"/>
+          <rect class="hit" x="${P.l}" y="${P.t}" width="${W - P.l - P.r}" height="${H - P.t - P.b}" fill="transparent"
+            data-l="${P.l}" data-w="${W - P.l - P.r}" data-max="${maxMin}" data-lim="${lim}" data-t="${P.t}" data-h="${H - P.t - P.b}"/>
+        </svg>
+        <div class="tip" hidden></div>
+      </div>
+      <details class="table-view"><summary class="muted small">Show as table</summary>
+        <table class="mini"><thead><tr><th>Minute</th><th>Blue gold</th><th>Red gold</th><th>Difference</th></tr></thead>
+        <tbody>${trend.map((t) => `<tr><td>${t.minute}</td><td>${t.blue.toLocaleString()}</td><td>${t.red.toLocaleString()}</td><td>${(t.blue - t.red > 0 ? '+' : '') + (t.blue - t.red).toLocaleString()}</td></tr>`).join('')}</tbody></table>
+      </details>`;
+  }
+
+  function wireChart() {
+    const wrap = body.querySelector<HTMLElement>('.chart');
+    if (!wrap) return;
+    const trend = JSON.parse(wrap.dataset.trend!);
+    const svg = wrap.querySelector('svg')!;
+    const hit = svg.querySelector<SVGRectElement>('.hit')!;
+    const cross = svg.querySelector<SVGLineElement>('.cross')!;
+    const dot = svg.querySelector<SVGCircleElement>('.dot')!;
+    const tip = wrap.querySelector<HTMLElement>('.tip')!;
+    const l = +hit.dataset.l!, w = +hit.dataset.w!, max = +hit.dataset.max!, lim = +hit.dataset.lim!;
+    const t = +hit.dataset.t!, h = +hit.dataset.h!;
+    const show = (e: PointerEvent) => {
+      const box = svg.getBoundingClientRect();
+      const sx = ((e.clientX - box.left) / box.width) * svg.viewBox.baseVal.width;
+      const m = ((sx - l) / w) * max;
+      const pt = trend.reduce((a: any, b: any) => (Math.abs(b.minute - m) < Math.abs(a.minute - m) ? b : a));
+      const diff = pt.blue - pt.red;
+      const px = l + (pt.minute / max) * w;
+      const py = t + ((lim - diff) / (2 * lim)) * h;
+      cross.setAttribute('x1', String(px)); cross.setAttribute('x2', String(px));
+      dot.setAttribute('cx', String(px)); dot.setAttribute('cy', String(py));
+      dot.setAttribute('fill', diff >= 0 ? BLUE : RED);
+      cross.setAttribute('visibility', 'visible'); dot.setAttribute('visibility', 'visible');
+      tip.hidden = false;
+      tip.innerHTML = `<strong>${Math.floor(pt.minute)} min</strong><br>
+        <span class="swatch" style="background:${BLUE}"></span>Blue ${pt.blue.toLocaleString()}<br>
+        <span class="swatch" style="background:${RED}"></span>Red ${pt.red.toLocaleString()}<br>
+        ${diff === 0 ? 'Even' : `${diff > 0 ? 'Blue' : 'Red'} +${Math.abs(diff).toLocaleString()}`}`;
+      const left = (px / svg.viewBox.baseVal.width) * box.width;
+      tip.style.left = `${Math.min(left + 12, box.width - 150)}px`;
+    };
+    hit.addEventListener('pointermove', show);
+    hit.addEventListener('pointerdown', show);
+    hit.addEventListener('pointerleave', () => {
+      cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); tip.hidden = true;
+    });
+  }
+
+  function teamTable(d: any, team: any) {
+    const side = team.teamId === 100 ? 'Blue' : 'Red';
+    const players = d.players.filter((p: any) => p.teamId === team.teamId);
+    const minutes = Math.max(1, d.duration / 60);
+    const maxDmg = Math.max(...d.players.map((p: any) => p.damage), 1);
+    return `
+      <section class="team ${team.win ? 'win' : 'loss'}">
+        <h3><span class="swatch" style="background:${team.teamId === 100 ? BLUE : RED}"></span>
+          ${team.win ? 'Victory' : 'Defeat'} <span class="muted">· ${side} side</span></h3>
+        <div class="table-wrap"><table class="board">
+          <thead><tr>
+            <th>Player</th><th title="Performance score out of 10, ranked 1–10 in this game">Score</th><th>KDA</th>
+            <th title="Kill participation">KP</th><th>CS</th><th>Damage</th><th>Gold</th><th>Vision</th><th>Items</th>
+          </tr></thead>
+          <tbody>${players.map((p: any) => `
+            <tr class="${p.name + '#' + p.tag === currentPlayer ? 'me' : ''}">
+              <td><div class="who">
+                ${champImg(p.championId, 32)}
+                <div>
+                  <a href="/player?riotId=${encodeURIComponent(`${p.name}#${p.tag}`)}&platform=${esc(d.platform)}">${esc(p.name)}</a>
+                  <div class="muted small">${rankText(p.rank)}</div>
+                </div>
+              </div></td>
+              <td class="score">
+                ${p.badge ? `<span class="badge ${p.badge.toLowerCase()}">${p.badge}</span>` : `<span class="place">${p.place}${['st', 'nd', 'rd'][p.place - 1] ?? 'th'}</span>`}
+                <div class="small">${p.score.toFixed(1)}</div>
+              </td>
+              <td><div>${p.kills}/${p.deaths}/${p.assists}</div><div class="muted small">${((p.kills + p.assists) / Math.max(1, p.deaths)).toFixed(2)}</div></td>
+              <td>${pct(p.kp)}</td>
+              <td><div>${p.cs}</div><div class="muted small">${(p.cs / minutes).toFixed(1)}/m</div></td>
+              <td><div>${p.damage.toLocaleString()}</div><div class="bar"><span style="width:${(p.damage / maxDmg) * 100}%"></span></div></td>
+              <td>${fmtGold(p.gold)}</td>
+              <td><div>${p.vision}</div><div class="muted small">${p.wards} wards</div></td>
+              <td><div class="items">${p.items.map(itemImg).join('')}</div></td>
+            </tr>`).join('')}</tbody>
+        </table></div>
+      </section>`;
+  }
+
+  function renderMatch(d: any) {
+    const [blue, red] = [100, 200].map((id) => d.teams.find((t: any) => t.teamId === id));
+    title.textContent = `${QUEUES[d.queueId] ?? 'Match'} · ${dur(d.duration)} · ${new Date(d.start).toLocaleDateString()}`;
+    const tile = (t: any) => `
+      <div class="tile ${t.win ? 'win' : 'loss'}">
+        <div class="muted small"><span class="swatch" style="background:${t.teamId === 100 ? BLUE : RED}"></span>${t.teamId === 100 ? 'Blue' : 'Red'} side · ${t.win ? 'Victory' : 'Defeat'}</div>
+        <div class="hero">${fmtGold(t.gold)} <span class="muted small">gold</span></div>
+        <div class="small">${t.kills} kills · ${t.towers} towers · ${t.dragons} dragons · ${t.barons} barons${t.grubs ? ` · ${t.grubs} grubs` : ''}</div>
+      </div>`;
+    const ordered = [...d.teams].sort((a: any, b: any) => Number(b.win) - Number(a.win));
+    body.innerHTML = `
+      <div class="tiles">${tile(blue)}${tile(red)}</div>
+      <section><h3>Gold advantage over time</h3>${goldChart(d.goldTrend)}</section>
+      ${ordered.map((t: any) => teamTable(d, t)).join('')}
+      <p class="muted small">Score compares each player with the other nine in this game on KDA, kill participation,
+        damage, gold, CS per minute (vision for supports), vision and damage absorbed. MVP is the best player on the
+        winning team; ACE is the best on the losing team.</p>`;
+    wireChart();
+  }
+
+  async function openMatch(id: string) {
+    title.textContent = 'Match details';
+    body.innerHTML = '<p class="muted">Loading match…</p>';
+    dialog.showModal();
+    try {
+      const res = await fetch(`/api/match?id=${encodeURIComponent(id)}&platform=${encodeURIComponent(currentPlatform)}`);
+      const d = await res.json();
+      if (!res.ok) { body.innerHTML = `<p class="muted">${esc(d.error ?? 'Something went wrong.')}</p>`; return; }
+      renderMatch(d);
+    } catch {
+      body.innerHTML = '<p class="muted">Could not reach the server. Try again.</p>';
+    }
+  }
+
+  result.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('a')) return; // let player and champion links work
+    const card = target.closest<HTMLElement>('[data-match]');
+    if (card) openMatch(card.dataset.match!);
+  });
+  result.addEventListener('keydown', (e) => {
+    const card = (e.target as HTMLElement).closest<HTMLElement>('[data-match]');
+    if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openMatch(card.dataset.match!); }
+  });
+  document.getElementById('closeDialog')!.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+
   async function lookup(riotId: string, plat: string) {
+    currentPlatform = plat;
     status.textContent = 'Loading…';
     result.innerHTML = '';
     try {
@@ -173,6 +363,7 @@ const lookup = {
       }
       status.textContent = '';
       document.title = `${data.account.gameName}#${data.account.tagLine} · LoL Stats`;
+      currentPlayer = `${data.account.gameName}#${data.account.tagLine}`;
       render(data);
     } catch {
       status.textContent = 'Could not reach the server. Check your connection and try again.';
@@ -228,7 +419,7 @@ const lookup = {
   .champrow .name { flex: 1; }
   .matches { display: grid; gap: 0.5rem; }
   .match {
-    display: grid; grid-template-columns: 120px auto 130px 120px auto 1fr; gap: 1rem; align-items: center;
+    display: grid; grid-template-columns: 100px auto 115px 110px auto minmax(0, 1fr); gap: 0.85rem; gap: 1rem; align-items: center;
     padding: 0.6rem 0.9rem; border-radius: 8px; border-left: 5px solid var(--border); background: var(--panel);
   }
   .match.win { border-left-color: #4c8bf5; background: #18233a; }
@@ -244,10 +435,69 @@ const lookup = {
   .deaths { color: #ff8a8a; }
   .items { display: grid; grid-template-columns: repeat(4, 28px); gap: 2px; }
   .items img, .items .empty { width: 28px; height: 28px; border-radius: 4px; background: #0005; display: block; }
-  .players { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; min-width: 0; }
+  .players { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.5rem; min-width: 0; }
   .players a { display: flex; align-items: center; gap: 0.3rem; text-decoration: none; color: var(--muted); white-space: nowrap; overflow: hidden; }
   .players a:hover { color: var(--text); }
   .players span { overflow: hidden; text-overflow: ellipsis; }
+  .match { cursor: pointer; transition: filter 0.1s; }
+  .match:hover, .match:focus-visible { filter: brightness(1.15); outline: none; }
+
+  dialog#matchDialog {
+    width: min(1100px, 96vw); max-height: 92vh; padding: 0; border: 1px solid var(--border);
+    border-radius: 12px; background: var(--bg); color: var(--text);
+  }
+  dialog#matchDialog::backdrop { background: rgba(0, 0, 0, 0.65); }
+  .dlg-head {
+    display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1.25rem;
+    border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--panel); z-index: 2;
+  }
+  .dlg-head h2 { margin: 0; font-size: 1.1rem; }
+  .close { background: none; border: none; color: var(--muted); font-size: 1.2rem; cursor: pointer; padding: 0.25rem 0.5rem; }
+  .close:hover { color: var(--text); }
+  #matchBody { padding: 1rem 1.25rem; }
+  #matchBody h3 { font-size: 1rem; margin: 1.25rem 0 0.5rem; display: flex; align-items: center; gap: 0.4rem; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .tile { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 1rem; }
+  .tile .hero { font-size: 1.8rem; font-weight: 700; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 0.35rem; vertical-align: middle; }
+  .chart { position: relative; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem; }
+  .chart svg { width: 100%; height: auto; display: block; touch-action: none; }
+  .chart .grid { stroke: var(--border); stroke-width: 1; }
+  .chart .zero { stroke: var(--muted); stroke-width: 1; }
+  .chart .tick { fill: var(--muted); font-size: 11px; }
+  .chart .label { fill: var(--muted); font-size: 12px; }
+  .chart .cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+  .chart .dot { stroke: var(--panel); stroke-width: 2; }
+  .tip {
+    position: absolute; top: 0.75rem; pointer-events: none; background: var(--bg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 0.4rem 0.6rem; font-size: 0.8rem; line-height: 1.5; min-width: 130px;
+  }
+  .table-view { margin-top: 0.4rem; }
+  .mini { border-collapse: collapse; font-size: 0.8rem; margin-top: 0.4rem; }
+  .mini td, .mini th { padding: 0.15rem 0.75rem; text-align: right; }
+  .table-wrap { overflow-x: auto; }
+  .board { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  .board th { text-align: left; color: var(--muted); font-weight: 500; font-size: 0.8rem; padding: 0.3rem 0.5rem; border-bottom: 1px solid var(--border); }
+  .board td { padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--border); vertical-align: middle; white-space: nowrap; }
+  .team.win .board tbody tr { background: #18233a66; }
+  .team.loss .board tbody tr { background: #2e1c2266; }
+  .board tr.me td { background: #c8aa6e1f; }
+  .who { display: flex; align-items: center; gap: 0.5rem; }
+  .who img { border-radius: 50%; }
+  .who a { text-decoration: none; font-weight: 500; }
+  .who a:hover { text-decoration: underline; }
+  .score { text-align: center; }
+  .badge { display: inline-block; font-size: 0.7rem; font-weight: 800; padding: 0.05rem 0.45rem; border-radius: 4px; letter-spacing: 0.04em; }
+  .badge.mvp { background: var(--accent); color: var(--bg); }
+  .badge.ace { background: #8f7bd6; color: var(--bg); }
+  .place { font-size: 0.8rem; color: var(--muted); }
+  .bar { height: 4px; background: #0006; border-radius: 2px; margin-top: 3px; width: 70px; }
+  .bar span { display: block; height: 100%; background: var(--muted); border-radius: 2px; }
+  .board .items { grid-template-columns: repeat(7, 24px); }
+  .board .items img, .board .items .empty { width: 24px; height: 24px; }
+  @media (max-width: 640px) { .tiles { grid-template-columns: 1fr; } }
+
+  @media (max-width: 1180px) { .match .stats { display: none; } .match { grid-template-columns: 100px auto 115px auto minmax(0, 1fr); } }
   @media (max-width: 1000px) {
     .match { grid-template-columns: 110px auto 1fr; }
     .stats, .players { display: none; }

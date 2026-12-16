@@ -145,6 +145,148 @@ async function playerLookup(env, riotId, platform) {
   };
 }
 
+// ---------- match analysis ----------
+// Score each player 0-10 from how they compare with the other 9 in the same game.
+// Every stat is divided by the best value in the lobby, then weighted.
+// Supports are judged on vision instead of CS, since farming isn't their job.
+const SCORE_WEIGHTS = {
+  kda: 0.25, // (kills + assists) / deaths
+  kp: 0.2, // share of team kills taken part in
+  damage: 0.2, // damage to champions
+  gold: 0.1,
+  cspm: 0.1, // CS per minute (vision per minute for supports)
+  vision: 0.1,
+  tanked: 0.05, // damage taken + mitigated, rewards frontline play
+};
+
+function scorePlayers(players) {
+  const max = (k) => Math.max(...players.map((p) => p.raw[k]), 0.0001);
+  const best = Object.fromEntries(Object.keys(SCORE_WEIGHTS).map((k) => [k, max(k)]));
+  for (const p of players) {
+    let s = 0;
+    for (const [k, w] of Object.entries(SCORE_WEIGHTS)) s += w * (p.raw[k] / best[k]);
+    p.score = Math.round(s * 100) / 10; // 0-10, one decimal
+  }
+  [...players].sort((a, b) => b.score - a.score).forEach((p, i) => (p.place = i + 1));
+  const top = (win) => players.filter((p) => p.win === win).sort((a, b) => b.score - a.score)[0];
+  const mvp = top(true);
+  const ace = top(false);
+  if (mvp) mvp.badge = 'MVP';
+  if (ace) ace.badge = 'ACE';
+  for (const p of players) delete p.raw;
+}
+
+async function soloRank(env, platform, puuid) {
+  return cached(`rank/${platform}/${puuid}`, 600, () =>
+    riot(env, platform, `/lol/league/v4/entries/by-puuid/${puuid}`),
+  ).then((entries) => {
+    const e = (entries ?? []).find((x) => x.queueType === 'RANKED_SOLO_5x5');
+    return e ? { tier: e.tier, rank: e.rank, lp: e.leaguePoints } : null;
+  });
+}
+
+async function matchAnalysis(env, matchId, platform) {
+  const region = PLATFORMS[platform];
+  if (!region) throw new RiotError(400, 'Unknown region.');
+  if (!/^[A-Z0-9]+_\d+$/.test(matchId)) throw new RiotError(400, 'Invalid match id.');
+
+  const base = await cached(`analysis/${matchId}`, MATCH_TTL, async () => {
+    const [m, tl] = await Promise.all([
+      riot(env, region, `/lol/match/v5/matches/${matchId}`),
+      riot(env, region, `/lol/match/v5/matches/${matchId}/timeline`),
+    ]);
+    if (!m) return null;
+    const info = m.info;
+    const minutes = Math.max(1, info.gameDuration / 60);
+    const teamKills = { 100: 0, 200: 0 };
+    for (const p of info.participants) teamKills[p.teamId] += p.kills;
+
+    const players = info.participants.map((p) => {
+      const support = p.teamPosition === 'UTILITY';
+      const cs = p.totalMinionsKilled + p.neutralMinionsKilled;
+      const kp = (p.kills + p.assists) / Math.max(1, teamKills[p.teamId]);
+      return {
+        puuid: p.puuid,
+        name: p.riotIdGameName,
+        tag: p.riotIdTagline,
+        teamId: p.teamId,
+        win: p.win,
+        role: p.teamPosition,
+        championId: p.championId,
+        level: p.champLevel,
+        kills: p.kills,
+        deaths: p.deaths,
+        assists: p.assists,
+        kp,
+        cs,
+        gold: p.goldEarned,
+        damage: p.totalDamageDealtToChampions,
+        taken: p.totalDamageTaken,
+        vision: p.visionScore,
+        wards: p.wardsPlaced,
+        items: [p.item0, p.item1, p.item2, p.item3, p.item4, p.item5, p.item6],
+        spells: [p.summoner1Id, p.summoner2Id],
+        keystone: p.perks?.styles?.[0]?.selections?.[0]?.perk ?? null,
+        secondaryStyle: p.perks?.styles?.[1]?.style ?? null,
+        raw: {
+          kda: (p.kills + p.assists) / Math.max(1, p.deaths),
+          kp,
+          damage: p.totalDamageDealtToChampions,
+          gold: p.goldEarned,
+          cspm: support ? p.visionScore / minutes : cs / minutes,
+          vision: p.visionScore / minutes,
+          tanked: p.totalDamageTaken + p.damageSelfMitigated,
+        },
+      };
+    });
+    scorePlayers(players);
+
+    // team gold at each minute, from the timeline
+    const byId = Object.fromEntries(info.participants.map((p) => [p.participantId, p.teamId]));
+    const goldTrend = [];
+    for (const f of tl?.info?.frames ?? []) {
+      const g = { 100: 0, 200: 0 };
+      for (const [id, pf] of Object.entries(f.participantFrames ?? {})) g[byId[id]] += pf.totalGold;
+      const point = { minute: Math.round((f.timestamp / 60000) * 10) / 10, blue: g[100], red: g[200] };
+      // the last frame is the game's end, often within the same minute as the one before
+      if (goldTrend.length && point.minute - goldTrend.at(-1).minute < 0.5) goldTrend.pop();
+      goldTrend.push(point);
+    }
+
+    const teams = info.teams.map((t) => ({
+      teamId: t.teamId,
+      win: t.win,
+      kills: t.objectives?.champion?.kills ?? teamKills[t.teamId],
+      gold: players.filter((p) => p.teamId === t.teamId).reduce((s, p) => s + p.gold, 0),
+      towers: t.objectives?.tower?.kills ?? 0,
+      dragons: t.objectives?.dragon?.kills ?? 0,
+      barons: t.objectives?.baron?.kills ?? 0,
+      heralds: t.objectives?.riftHerald?.kills ?? 0,
+      grubs: t.objectives?.horde?.kills ?? 0,
+      bans: (t.bans ?? []).map((b) => b.championId).filter((id) => id > 0),
+    }));
+
+    return {
+      id: matchId,
+      queueId: info.queueId,
+      start: info.gameStartTimestamp,
+      duration: info.gameDuration,
+      teams,
+      goldTrend,
+      players,
+    };
+  });
+  if (!base) throw new RiotError(404, 'Match not found.');
+
+  // ranks change, so they are fetched (and cached briefly) separately
+  const ranks = await Promise.all(base.players.map((p) => soloRank(env, platform, p.puuid).catch(() => null)));
+  return {
+    ...base,
+    platform,
+    players: base.players.map(({ puuid, ...p }, i) => ({ ...p, rank: ranks[i] })),
+  };
+}
+
 const json = (body, status = 200, maxAge = 0) =>
   new Response(JSON.stringify(body), {
     status,
@@ -166,6 +308,20 @@ export default {
           (url.searchParams.get('platform') ?? 'na1').toLowerCase(),
         );
         return json(data, 200, 60);
+      } catch (e) {
+        if (e instanceof RiotError) return json({ error: e.message }, e.status);
+        return json({ error: 'Something went wrong. Please try again.' }, 500);
+      }
+    }
+    if (url.pathname === '/api/match') {
+      if (!env.RIOT_API_KEY) return json({ error: 'Match details are not set up yet.' }, 503);
+      try {
+        const data = await matchAnalysis(
+          env,
+          url.searchParams.get('id') ?? '',
+          (url.searchParams.get('platform') ?? 'na1').toLowerCase(),
+        );
+        return json(data, 200, 300);
       } catch (e) {
         if (e instanceof RiotError) return json({ error: e.message }, e.status);
         return json({ error: 'Something went wrong. Please try again.' }, 500);

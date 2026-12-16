@@ -1,10 +1,10 @@
 ---
 import Base from '../layouts/Base.astro';
-import { getChampions, getItemNames, getRuneTrees, getSummonerSpells, latestVersion } from '../lib/ddragon';
+import { getChampions, getItemNames, getRuneTrees, getSummonerSpells, getTier3Boots, latestVersion } from '../lib/ddragon';
 
 // Small lookup tables the browser needs to turn ids into names and icons.
-const [version, champions, items, trees, spells] = await Promise.all([
-  latestVersion(), getChampions(), getItemNames(), getRuneTrees(), getSummonerSpells(),
+const [version, champions, items, trees, spells, tier3Boots] = await Promise.all([
+  latestVersion(), getChampions(), getItemNames(), getRuneTrees(), getSummonerSpells(), getTier3Boots(),
 ]);
 const runes: Record<number, string> = {};
 for (const t of trees) {
@@ -17,6 +17,7 @@ const lookup = {
   items,
   spells: Object.fromEntries(spells.map((s) => [s.key, { name: s.name, img: s.image.full }])),
   runes,
+  tier3Boots,
 };
 ---
 
@@ -82,11 +83,34 @@ const lookup = {
   };
   const itemImg = (id: number) =>
     id ? `<img src="${DD}/${L.version}/img/item/${id}.png" alt="${esc(L.items[id] ?? '')}" title="${esc(L.items[id] ?? '')}" width="28" height="28" loading="lazy">` : '<span class="empty"></span>';
-  // six inventory slots, the bot lane quest boots slot (when earned), then the trinket
-  const itemSlots = (items: number[], roleItem: number) =>
-    items.slice(0, 6).map(itemImg).join('') +
-    (roleItem ? `<span class="role-slot" title="Role quest slot">${itemImg(roleItem)}</span>` : '') +
-    itemImg(items[6]);
+  // Role quest reward slot. Riot records a placeholder item per role; show what the reward
+  // actually is: bot lane boots, support control wards, mid lane tier 3 boots,
+  // top lane Unleashed Teleport, jungle upgraded Smite.
+  const smite = Object.values(L.spells).find((s: any) => s.img === 'SummonerSmite.png') as any;
+  function roleSlot(role: string, roleItem: number, items: number[]) {
+    if (!roleItem) return '';
+    let inner = itemImg(roleItem);
+    let label = 'Role quest reward';
+    if (role === 'MIDDLE') {
+      const boots = items.find((id) => L.tier3Boots.includes(String(id)));
+      label = 'Mid lane quest: tier 3 boots';
+      if (boots) inner = itemImg(boots);
+    } else if (role === 'JUNGLE' && smite) {
+      label = 'Jungle quest: upgraded Smite';
+      inner = `<img src="${DD}/${L.version}/img/spell/${smite.img}" alt="Upgraded Smite" width="28" height="28" loading="lazy">`;
+    } else if (role === 'UTILITY') {
+      label = 'Support quest: control ward slot';
+      if (roleItem !== 2055) inner = itemImg(2055);
+    } else if (role === 'TOP') {
+      label = 'Top lane quest: Unleashed Teleport';
+    } else if (role === 'BOTTOM') {
+      label = 'Bot lane quest: boots slot';
+    }
+    return `<span class="role-slot" title="${esc(label)}">${inner}</span>`;
+  }
+  // six inventory slots, the role quest slot, then the trinket
+  const itemSlots = (items: number[], roleItem: number, role: string) =>
+    items.slice(0, 6).map(itemImg).join('') + roleSlot(role, roleItem, items) + itemImg(items[6]);
   const emblem = (tier: string, size: number) =>
     tier ? `<img class="emblem" src="/ranks/${tier.toLowerCase()}.webp" alt="" width="${size}" height="${size}" loading="lazy">` : '';
   const spellImg = (id: number) => {
@@ -167,7 +191,7 @@ const lookup = {
                 <div>${m.damage.toLocaleString()} dmg</div>
                 <div>Vision ${m.vision}</div>
               </div>
-              <div class="items">${itemSlots(m.items, m.roleItem)}</div>
+              <div class="items">${itemSlots(m.items, m.roleItem, m.role)}</div>
               <div class="players small">
                 ${[100, 200].map((team) => `<div>${m.players.filter((p: any) => p.teamId === team).map((p: any) => `
                   <a href="/player?riotId=${encodeURIComponent(`${p.name}#${p.tag}`)}&platform=${esc(d.platform)}" title="${esc(p.name)}#${esc(p.tag)}">
@@ -292,6 +316,8 @@ const lookup = {
             <tr class="${p.name + '#' + p.tag === currentPlayer ? 'me' : ''}">
               <td><div class="who">
                 ${champImg(p.championId, 32)}
+                <div class="col">${spellImg(p.spells[0])}${spellImg(p.spells[1])}</div>
+                <div class="col">${runeImg(p.keystone, 18)}${runeImg(p.secondaryStyle, 14)}</div>
                 <div>
                   <a href="/player?riotId=${encodeURIComponent(`${p.name}#${p.tag}`)}&platform=${esc(d.platform)}">${esc(p.name)}</a>
                   <div class="muted small rankline">${p.rank ? emblem(p.rank.tier, 18) : ''}${rankText(p.rank)}</div>
@@ -307,7 +333,7 @@ const lookup = {
               <td><div>${p.damage.toLocaleString()}</div><div class="bar"><span style="width:${(p.damage / maxDmg) * 100}%"></span></div></td>
               <td>${fmtGold(p.gold)}</td>
               <td><div>${p.vision}</div><div class="muted small">${p.wards} wards</div></td>
-              <td><div class="items">${itemSlots(p.items, p.roleItem)}</div></td>
+              <td><div class="items">${itemSlots(p.items, p.roleItem, p.role)}</div></td>
             </tr>`).join('')}</tbody>
         </table></div>
       </section>`;
@@ -422,6 +448,8 @@ const lookup = {
   .tier { font-weight: 600; font-size: 1.1rem; }
   .rank { display: flex; align-items: center; gap: 0.6rem; }
   .rankline { display: flex; align-items: center; gap: 0.25rem; }
+  .role-slot img { width: 100%; height: 100%; }
+  .board .col img { width: 16px; height: 16px; }
   .role-slot img, .role-slot .empty { outline: 1px solid var(--accent); outline-offset: -1px; }
   .small { font-size: 0.85rem; }
   .big { font-size: 1.15rem; font-weight: 600; margin: 0.25rem 0 0.75rem; }

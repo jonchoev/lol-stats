@@ -159,3 +159,17 @@ export async function getItemNames(): Promise<Record<string, string>> {
   const data = await getJson<{ data: Record<string, Item> }>(`${BASE}/cdn/${v}/data/${LANG}/item.json`);
   return Object.fromEntries(Object.entries(data.data).map(([id, i]) => [id, i.name]));
 }
+
+/** Tier 3 boots: upgrades of tier 2 boots (the mid lane quest reward). */
+export async function getTier3Boots(): Promise<string[]> {
+  const v = await latestVersion();
+  const data = await getJson<{ data: Record<string, Item> }>(`${BASE}/cdn/${v}/data/${LANG}/item.json`);
+  const tier2 = new Set(
+    Object.entries(data.data)
+      .filter(([, i]) => i.tags?.includes('Boots') && i.from?.includes('1001'))
+      .map(([id]) => id),
+  );
+  return Object.entries(data.data)
+    .filter(([, i]) => i.from?.some((f) => tier2.has(f)))
+    .map(([id]) => id);
+}

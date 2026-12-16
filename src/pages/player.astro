@@ -126,6 +126,22 @@ const lookup = {
   const runeImg = (id: number | null, size: number) =>
     id && L.runes[id] ? `<img class="rune" src="${DD}/img/${L.runes[id]}" alt="" width="${size}" height="${size}" loading="lazy">` : '';
 
+  // abbreviation with an explanation on hover (shown by the tooltip in the layout)
+  const TIPS: Record<string, string> = {
+    KDA: 'KDA: (kills + assists) ÷ deaths',
+    KP: 'Kill participation: share of your team\'s kills you took part in',
+    CS: 'Creep score: minions and monsters killed',
+    '/m': 'Per minute',
+    LP: 'League Points',
+    G: 'Games played',
+    W: 'Wins',
+    L: 'Losses',
+    dmg: 'Damage dealt to champions',
+    MVP: 'Most valuable player: best score on the winning team',
+    ACE: 'Best score on the losing team',
+  };
+  const ab = (text: string, key = text) => `<abbr data-tip="${esc(TIPS[key] ?? key)}">${text}</abbr>`;
+
   const lpTag = (c: any) =>
     c ? ` <span class="lp ${c.delta >= 0 ? 'up' : 'down'}" title="${esc(`${cap(c.tier)} ${c.rank} ${c.lp} LP after this game`)}">${c.delta >= 0 ? '+' : '−'}${Math.abs(c.delta)} LP</span>` : '';
 
@@ -149,8 +165,8 @@ const lookup = {
           ${emblem(r.tier, 56)}
           <div>
           <div class="muted small">${esc(TIER_NAMES[r.queue] ?? r.queue)}</div>
-          <div class="tier">${esc(cap(r.tier))} ${['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(r.tier) ? '' : esc(r.rank)} <span class="muted">${r.lp} LP</span></div>
-          <div class="small">${r.wins}W ${r.losses}L · ${pct(r.wins / Math.max(1, r.wins + r.losses))}</div>
+          <div class="tier">${esc(cap(r.tier))} ${['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(r.tier) ? '' : esc(r.rank)} <span class="muted">${r.lp} ${ab('LP')}</span></div>
+          <div class="small">${r.wins}${ab('W')} ${r.losses}${ab('L')} · ${pct(r.wins / Math.max(1, r.wins + r.losses))}</div>
           </div>
         </div>`).join('')
       : '<div class="rank muted">Unranked this season</div>';
@@ -168,12 +184,12 @@ const lookup = {
       <div class="layout">
         <aside class="panel">
           <h2>Last ${games.length} games</h2>
-          <p class="big">${wins}W ${games.length - wins}L <span class="muted">· ${games.length ? pct(wins / games.length) : '–'}</span></p>
+          <p class="big">${wins}${ab('W')} ${games.length - wins}${ab('L')} <span class="muted">· ${games.length ? pct(wins / games.length) : '–'}</span></p>
           ${top.map(([id, c]) => `
             <div class="champrow">
               ${champImg(Number(id), 32)}
               <span class="name">${esc(champ(Number(id)).name)}</span>
-              <span class="small">${pct(c.wins / c.games)} <span class="muted">· ${c.games}G · ${((c.k + c.a) / Math.max(1, c.d)).toFixed(2)} KDA</span></span>
+              <span class="small">${pct(c.wins / c.games)} <span class="muted">· ${c.games}${ab('G')} · ${((c.k + c.a) / Math.max(1, c.d)).toFixed(2)} ${ab('KDA')}</span></span>
             </div>`).join('')}
         </aside>
 
@@ -193,11 +209,11 @@ const lookup = {
               </div>
               <div class="kda">
                 <div class="big">${m.kills} / <span class="deaths">${m.deaths}</span> / ${m.assists}</div>
-                <div class="muted small">${((m.kills + m.assists) / Math.max(1, m.deaths)).toFixed(2)} KDA · ${pct(m.killParticipation)} KP</div>
+                <div class="muted small">${((m.kills + m.assists) / Math.max(1, m.deaths)).toFixed(2)} ${ab('KDA')} · ${pct(m.killParticipation)} ${ab('KP')}</div>
               </div>
               <div class="stats muted small">
-                <div>${m.cs} CS (${(m.cs / Math.max(1, m.duration / 60)).toFixed(1)}/m)</div>
-                <div>${m.damage.toLocaleString()} dmg</div>
+                <div>${m.cs} ${ab('CS')} (${(m.cs / Math.max(1, m.duration / 60)).toFixed(1)}${ab('/m')})</div>
+                <div>${m.damage.toLocaleString()} ${ab('dmg')}</div>
                 <div>Vision ${m.vision}</div>
               </div>
               <div class="items card-items">${cardSlots(m.items, m.roleItem, m.role)}</div>
@@ -318,8 +334,9 @@ const lookup = {
           ${team.win ? 'Victory' : 'Defeat'} <span class="muted">· ${side} side</span></h3>
         <div class="table-wrap"><table class="board">
           <thead><tr>
-            <th>Player</th><th title="Performance score out of 10, ranked 1–10 in this game">Score</th><th>KDA</th>
-            <th title="Kill participation">KP</th><th>CS</th><th>Damage</th><th>Gold</th><th>Vision</th><th>Items</th>
+            <th>Player</th><th>${ab('Score', 'Performance score out of 10, ranked 1st to 10th in this game')}</th><th>${ab('KDA')}</th>
+            <th>${ab('KP')}</th><th>${ab('CS')}</th><th>${ab('Damage', 'Damage dealt to champions')}</th><th>Gold</th>
+            <th>${ab('Vision', 'Vision score: wards placed and cleared, and enemies revealed')}</th><th>Items</th>
           </tr></thead>
           <tbody>${players.map((p: any) => `
             <tr class="${p.name + '#' + p.tag === currentPlayer ? 'me' : ''}">
@@ -333,12 +350,12 @@ const lookup = {
                 </div>
               </div></td>
               <td class="score">
-                ${p.badge ? `<span class="badge ${p.badge.toLowerCase()}">${p.badge}</span>` : `<span class="place">${p.place}${['st', 'nd', 'rd'][p.place - 1] ?? 'th'}</span>`}
+                ${p.badge ? `<span class="badge ${p.badge.toLowerCase()}" data-tip="${esc(TIPS[p.badge])}">${p.badge}</span>` : `<span class="place">${p.place}${['st', 'nd', 'rd'][p.place - 1] ?? 'th'}</span>`}
                 <div class="small">${p.score.toFixed(1)}</div>
               </td>
               <td><div>${p.kills}/${p.deaths}/${p.assists}</div><div class="muted small">${((p.kills + p.assists) / Math.max(1, p.deaths)).toFixed(2)}</div></td>
               <td>${pct(p.kp)}</td>
-              <td><div>${p.cs}</div><div class="muted small">${(p.cs / minutes).toFixed(1)}/m</div></td>
+              <td><div>${p.cs}</div><div class="muted small">${(p.cs / minutes).toFixed(1)}${ab('/m')}</div></td>
               <td><div>${p.damage.toLocaleString()}</div><div class="bar"><span style="width:${(p.damage / maxDmg) * 100}%"></span></div></td>
               <td>${fmtGold(p.gold)}</td>
               <td><div>${p.vision}</div><div class="muted small">${p.wards} wards</div></td>

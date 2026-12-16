@@ -109,7 +109,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                       <>{i > 0 && <span class="muted">›</span>}<span class="key">{k}</span></>
                     ))}
                   </p>
-                  <p class="muted small">{pct(r.skills[0].winRate)} WR, {r.skills[0].games} games</p>
+                  <p class="muted small">{pct(r.skills[0].winRate)} <abbr data-tip="Win rate">WR</abbr>, {r.skills[0].games} games</p>
                 </div>
               )}
 
@@ -160,7 +160,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                       ))}
                     </span>
                     <span class="small">
-                      {pct(s.winRate)} <span class="muted">WR · {s.games} games</span>
+                      {pct(s.winRate)} <span class="muted"><abbr data-tip="Win rate">WR</abbr> · {s.games} games</span>
                     </span>
                   </div>
                 ))}
@@ -210,7 +210,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                       ))}
                     </span>
                     <span class="small">
-                      {pct(s.winRate)} <span class="muted">WR · {s.games} games</span>
+                      {pct(s.winRate)} <span class="muted"><abbr data-tip="Win rate">WR</abbr> · {s.games} games</span>
                     </span>
                   </div>
                 ))}

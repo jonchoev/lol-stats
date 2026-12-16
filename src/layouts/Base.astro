@@ -39,6 +39,35 @@ const { title, description = 'Fast, ad-free League of Legends champion info and 
         trademarks of Riot Games, Inc.
       </p>
     </footer>
+    <div id="tip" role="tooltip" hidden></div>
+    <script>
+      // one floating tooltip for every element with data-tip (abbreviations etc.)
+      const tip = document.getElementById('tip')!;
+      let current: HTMLElement | null = null;
+      const place = (el: HTMLElement) => {
+        const r = el.getBoundingClientRect();
+        // a modal dialog sits in the top layer, so the tooltip must live inside it to show
+        const host = el.closest('dialog[open]') ?? document.body;
+        if (tip.parentElement !== host) host.appendChild(tip);
+        tip.hidden = false;
+        tip.textContent = el.dataset.tip!;
+        const w = tip.offsetWidth;
+        tip.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
+        const above = r.top - tip.offsetHeight - 6;
+        tip.style.top = `${above > 4 ? above : r.bottom + 6}px`;
+      };
+      document.addEventListener('pointerover', (e) => {
+        const el = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]');
+        if (el === current) return;
+        current = el;
+        if (el) place(el); else tip.hidden = true;
+      });
+      document.addEventListener('focusin', (e) => {
+        const el = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]');
+        if (el) place(el);
+      });
+      document.addEventListener('scroll', () => { tip.hidden = true; current = null; }, true);
+    </script>
   </body>
 </html>
 
@@ -76,6 +105,12 @@ const { title, description = 'Fast, ad-free League of Legends champion info and 
   footer { max-width: 1240px; margin: 2rem auto; padding: 0 1.5rem; color: var(--muted); font-size: 0.75rem; }
   img { display: block; }
   .muted { color: var(--muted); }
+  abbr[data-tip] { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
+  #tip {
+    position: fixed; z-index: 1000; pointer-events: none; max-width: 260px;
+    background: #000e; color: var(--text); border: 1px solid var(--border); border-radius: 6px;
+    padding: 0.35rem 0.6rem; font-size: 0.8rem; line-height: 1.4; font-weight: 400;
+  }
   .panel {
     background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
     padding: 1rem 1.25rem; margin-bottom: 1.25rem;

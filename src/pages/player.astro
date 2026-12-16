@@ -278,39 +278,61 @@ const lookup = {
     const col = (team: number) => (team === 100 ? BLUE : team === 200 ? RED : '#9aa3b2');
     const side = (team: number) => (team === 100 ? 'blue' : 'red');
 
-    // objectives: one row per team, icons nudged sideways so they don't overlap
+    // Group events that happen close together (a teamfight, a tower dive, three grubs)
+    // into one marker per team; hovering it lists everything in the group.
+    const group = (list: any[], gapSec: number) => {
+      const groups: number[][] = [];
+      let lastT = -1e9;
+      list.forEach((e, i) => {
+        if (groups.length && e.t - lastT <= gapSec) groups.at(-1)!.push(i);
+        else groups.push([i]);
+        lastT = e.t;
+      });
+      return groups;
+    };
+
     const objMarks: string[] = [];
     for (const team of [100, 200]) {
-      let lastX = -99;
+      const mine = (d.objectives ?? []).map((o: any, i: number) => ({ ...o, i })).filter((o: any) => o.team === team);
       const cy = objTop + (team === 100 ? 11 : 33);
-      (d.objectives ?? []).forEach((o: any, i: number) => {
-        if (o.team !== team) return;
-        const cx = Math.max(x(o.t / 60), lastX + 15);
+      let lastX = -99;
+      for (const g of group(mine, 30)) {
+        const first = mine[g[0]];
+        const cx = Math.max(x(first.t / 60), lastX + 22);
         lastX = cx;
-        const icon = o.kind === 'dragon' ? `drake-${o.type}` : `${o.kind}-${side(team)}`;
-        objMarks.push(`<g class="mark" data-ev="o${i}">
+        const icon = first.kind === 'dragon' ? `drake-${first.type}` : `${first.kind}-${side(team)}`;
+        const ids = g.map((j) => `o${mine[j].i}`).join(' ');
+        objMarks.push(`<g class="mark" data-ev="${ids}">
           <circle cx="${cx}" cy="${cy}" r="9" fill="var(--bg)" stroke="${col(team)}" stroke-width="1.5"/>
           <image href="/objectives/${icon}.webp" x="${cx - 7}" y="${cy - 7}" width="14" height="14"/>
-          <circle cx="${cx}" cy="${cy}" r="11" fill="transparent"/></g>`);
-      });
+          ${g.length > 1 ? `<circle cx="${cx + 8}" cy="${cy - 7}" r="6" fill="${col(team)}"/>
+            <text x="${cx + 8}" y="${cy - 4}" class="count" text-anchor="middle">${g.length}</text>` : ''}
+          <circle cx="${cx}" cy="${cy}" r="12" fill="transparent"/></g>`);
+      }
     }
 
-    // deaths: dot colored by the team that got the kill; stacked when close in time
+    // deaths: colored by the team that got the kill; a fight becomes one numbered dot
     const killMarks: string[] = [];
-    const stacks: Record<number, number[]> = { 100: [], 200: [] };
-    (d.kills ?? []).forEach((k: any, i: number) => {
-      const victimTeam = d.players[k.victim]?.teamId;
-      const team = victimTeam === 100 ? 200 : 100; // the side that got the kill
-      const cx = x(k.t / 60);
-      const lane = stacks[team];
-      const level = lane.filter((px) => Math.abs(px - cx) < 7).length;
-      lane.push(cx);
-      // blue kills stack upward from just above the divider, red kills downward from below it
-      const cy = team === 100 ? killTop + 16 - Math.min(level, 2) * 6 : killTop + 28 + Math.min(level, 2) * 6;
-      killMarks.push(`<g class="mark" data-ev="k${i}">
-        <circle cx="${cx}" cy="${cy}" r="3.5" fill="${k.killer == null ? '#9aa3b2' : col(team)}" stroke="var(--panel)" stroke-width="1.5"/>
-        <circle cx="${cx}" cy="${cy}" r="7" fill="transparent"/></g>`);
-    });
+    for (const team of [100, 200]) {
+      const mine = (d.kills ?? []).map((k: any, i: number) => ({ ...k, i }))
+        .filter((k: any) => (d.players[k.victim]?.teamId === 100 ? 200 : 100) === team);
+      const cy = killTop + (team === 100 ? 11 : 33);
+      let lastX = -99;
+      for (const g of group(mine, 15)) {
+        const first = mine[g[0]];
+        const cx = Math.max(x(first.t / 60), lastX + (g.length > 1 ? 16 : 9));
+        lastX = cx;
+        const allExec = g.every((j) => mine[j].killer == null);
+        const fill = allExec ? '#9aa3b2' : col(team);
+        const ids = g.map((j) => `k${mine[j].i}`).join(' ');
+        killMarks.push(`<g class="mark" data-ev="${ids}">
+          ${g.length > 1
+            ? `<circle cx="${cx}" cy="${cy}" r="7.5" fill="${fill}" stroke="var(--panel)" stroke-width="1.5"/>
+               <text x="${cx}" y="${cy + 3.5}" class="count" text-anchor="middle">${g.length}</text>`
+            : `<circle cx="${cx}" cy="${cy}" r="4" fill="${fill}" stroke="var(--panel)" stroke-width="1.5"/>`}
+          <circle cx="${cx}" cy="${cy}" r="10" fill="transparent"/></g>`);
+      }
+    }
 
     return `
       <div class="chart" data-trend='${esc(JSON.stringify(trend))}'>
@@ -356,7 +378,14 @@ const lookup = {
       </details>`;
   }
 
-  function eventTip(d: any, key: string) {
+  function eventTip(d: any, keys: string) {
+    const list = keys.split(' ');
+    if (list.length === 1) return eventOne(d, list[0], true);
+    const kind = list[0][0] === 'k' ? `${list.length} kills` : `${list.length} objectives`;
+    return `<strong>${kind}</strong><div class="tip-list">${list.map((k) => `<div>${eventOne(d, k, false)}</div>`).join('')}</div>`;
+  }
+
+  function eventOne(d: any, key: string, full: boolean) {
     const who = (i: number | null) => {
       if (i == null) return '<span class="muted">a tower, minion or monster</span>';
       const p = d.players[i];
@@ -366,6 +395,10 @@ const lookup = {
     if (key[0] === 'k') {
       const k = d.kills[+key.slice(1)];
       const assists = k.assists.map((i: number) => esc(champ(d.players[i].championId).name)).join(', ');
+      if (!full) {
+        return `<span class="line"><span class="muted time">${mmss(k.t)}</span>${who(k.victim)}
+          <span class="muted">${k.killer == null ? 'executed' : '← '}</span>${k.killer == null ? '' : who(k.killer)}</span>`;
+      }
       return `<strong>${mmss(k.t)}</strong><span class="line">${who(k.victim)}</span>
         <span class="muted">${k.killer == null ? 'was executed by' : 'was killed by'}</span>
         <span class="line">${who(k.killer)}</span>${assists ? `<span class="muted">Assists: ${assists}</span>` : ''}`;
@@ -376,6 +409,10 @@ const lookup = {
         ? `${o.team === 100 ? 'Red' : 'Blue'}'s ${esc(o.type)} ${o.kind}`.replace(/\s+/g, ' ')
         : OBJ_NAMES[o.kind] ?? o.kind;
     const verb = o.kind === 'tower' || o.kind === 'inhibitor' ? 'destroyed' : 'took';
+    if (!full) {
+      return `<span class="line"><span class="muted time">${mmss(o.t)}</span>${verb === 'took' ? '' : 'Destroyed '}<strong>${label}</strong>
+        ${o.by != null ? `<span class="muted">·</span>${who(o.by)}` : ''}</span>`;
+    }
     return `<strong>${mmss(o.t)}</strong><br>${o.team === 300 ? 'Neutral' : teamName(o.team)} ${verb} <strong>${label}</strong>
       ${o.by != null ? `<br><span class="muted">Last hit:</span> <span class="line">${who(o.by)}</span>` : ''}`;
   }
@@ -678,10 +715,13 @@ const lookup = {
   .chart .small-tick { font-size: 9px; }
   .chart .mark { cursor: pointer; }
   .chart .mark.active circle:first-child { stroke: var(--text); stroke-width: 2; }
-  .tip .line { display: flex; align-items: center; gap: 0.3rem; margin: 0.1rem 0; }
+  .tip .line { display: flex; align-items: center; gap: 0.3rem; margin: 0.1rem 0; flex-wrap: wrap; }
+  .tip .time { min-width: 2.6rem; font-variant-numeric: tabular-nums; }
+  .tip-list { margin-top: 0.25rem; display: grid; gap: 0.15rem; }
+  .chart .count { font-size: 9px; font-weight: 700; fill: #0e1117; pointer-events: none; }
   .tip .line img { border-radius: 50%; }
   .tip {
-    position: absolute; top: 0.75rem; pointer-events: none; z-index: 3; max-width: 300px; background: var(--bg); border: 1px solid var(--border);
+    position: absolute; top: 0.75rem; pointer-events: none; z-index: 3; max-width: 440px; background: var(--bg); border: 1px solid var(--border);
     border-radius: 6px; padding: 0.4rem 0.6rem; font-size: 0.8rem; line-height: 1.5; min-width: 130px;
   }
   .table-view { margin-top: 0.4rem; }

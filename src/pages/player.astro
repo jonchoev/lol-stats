@@ -426,15 +426,30 @@ const lookup = {
     }
     const want = `${group}|${filter}|${open}|${page}`;
     const now = () => `${histGroup}|${histFilter}|${histOpen}|${histPage}`;
-    const count = open ? 20 : 10;
+    const count = open ? 20 : 10; // fetched as halves of 10 (server limit per request)
     list.insertAdjacentHTML('afterbegin', '<p class="muted loading-note">Loading…</p>');
     if (page > 0 || !open) list.innerHTML = '<p class="muted">Loading…</p>';
     try {
-      const q = new URLSearchParams({ puuid: player.puuid, platform: player.platform, filter, start: String(page * count), count: String(count) });
-      const res = await fetch(`/api/matches?${q}`);
-      const d = await res.json();
+      const part = async (start: number) => {
+        const q = new URLSearchParams({ puuid: player.puuid, platform: player.platform, filter, start: String(start), count: '10' });
+        const res = await fetch(`/api/matches?${q}`);
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error ?? 'Something went wrong.');
+        return body;
+      };
+      let d: any;
+      try {
+        const first = await part(page * count);
+        d = first;
+        if (count > 10 && first.more) {
+          const second = await part(page * count + 10);
+          d = { matches: [...first.matches, ...second.matches], lpChanges: { ...first.lpChanges, ...second.lpChanges }, more: second.more };
+        }
+      } catch (err: any) {
+        if (now() === want) list.innerHTML = `<p class="muted">${esc(err.message)}</p>`;
+        return;
+      }
       if (now() !== want) return; // the user clicked something else meanwhile
-      if (!res.ok) { list.innerHTML = `<p class="muted">${esc(d.error ?? 'Something went wrong.')}</p>`; return; }
       list.innerHTML = renderMatchList(d.matches, d.lpChanges, player.platform) + (d.matches.length ? histFoot(d.more) : '');
       recent.innerHTML = renderRecent(d.matches);
     } catch {

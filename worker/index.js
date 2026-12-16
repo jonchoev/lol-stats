@@ -176,7 +176,8 @@ async function filteredMatches(env, puuid, platform, filter, start = 0, count = 
   if (!region) throw new RiotError(400, 'Unknown region.');
   if (!/^[\w-]{40,90}$/.test(puuid)) throw new RiotError(400, 'Invalid player.');
   if (!Number.isInteger(start) || start < 0 || start > 900) throw new RiotError(400, 'Invalid page.');
-  if (!Number.isInteger(count) || count < 1 || count > 20) throw new RiotError(400, 'Invalid page size.');
+  // 10 max: each game costs up to 4 subrequests and Cloudflare's free plan allows 50 per request
+  if (!Number.isInteger(count) || count < 1 || count > 10) throw new RiotError(400, 'Invalid page size.');
   // one extra id tells us whether there is another page
   const idsPath = (q, from, n) => `/lol/match/v5/matches/by-puuid/${puuid}/ids?${q}start=${from}&count=${n}`;
   const getIds = (key, q, from, n) => cached(`ids-p/${region}/${puuid}/${key}/${from}/${n}`, PROFILE_TTL, () => riot(env, region, idsPath(q, from, n)));
@@ -590,6 +591,7 @@ export default {
         );
         return json(data, 200, 60);
       } catch (e) {
+        if (!(e instanceof RiotError)) console.error("matches failed", e);
         if (e instanceof RiotError) return json({ error: e.message }, e.status);
         return json({ error: 'Something went wrong. Please try again.' }, 500);
       }

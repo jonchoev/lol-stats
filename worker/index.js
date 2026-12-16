@@ -625,6 +625,24 @@ export default {
         return json({ error: 'Something went wrong. Please try again.' }, 500);
       }
     }
+    // The build collector (GitHub Actions) sends the Riot IDs it sees, for search suggestions
+    if (url.pathname === '/api/players/import' && request.method === 'POST') {
+      const token = request.headers.get('x-import-token');
+      if (!env.IMPORT_TOKEN || !token || token !== env.IMPORT_TOKEN) return json({ error: 'Forbidden' }, 403);
+      try {
+        const body = await request.json();
+        const platform = /^[a-z0-9]{2,5}$/.test(body.platform ?? '') ? body.platform : null;
+        const list = (Array.isArray(body.players) ? body.players : []).slice(0, 1000)
+          .filter((p) => typeof p?.name === 'string' && typeof p?.tag === 'string' && p.name.length <= 32 && p.tag.length <= 8)
+          .map((p) => ({ name: p.name, tag: p.tag, icon: Number.isInteger(p.icon) ? p.icon : null, platform }));
+        // dedupe, then write in chunks (one D1 batch per chunk)
+        const unique = [...new Map(list.map((p) => [`${p.name}#${p.tag}`.toLowerCase(), p])).values()];
+        for (let i = 0; i < unique.length; i += 100) await rememberPlayers(env, unique.slice(i, i + 100));
+        return json({ saved: unique.length });
+      } catch {
+        return json({ error: 'Bad request' }, 400);
+      }
+    }
     if (url.pathname === '/api/search') {
       try {
         const q = (url.searchParams.get('q') ?? '').slice(0, 40);

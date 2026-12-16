@@ -38,6 +38,8 @@ jobs:
       - name: Collect matches
         env:
           RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
+          # optional: lets the collector add the Riot IDs it sees to the site's search suggestions
+          IMPORT_TOKEN: ${{ secrets.IMPORT_TOKEN }}
           MAX_MINUTES: ${{ inputs.minutes || (github.event.repository.private && '45' || '330') }}
         run: node scripts/collect.mjs
       - name: Commit new data (Cloudflare rebuilds the site on push)

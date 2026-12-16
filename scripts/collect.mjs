@@ -37,6 +37,28 @@ const TIERS = (process.env.TIERS ?? 'challenger,grandmaster,master,diamond,emera
 // Share of sampled players per group, roughly following the real Emerald+ population.
 const GROUP_WEIGHTS = { apex: 0.15, diamond: 0.3, emerald: 0.55 };
 const QUEUE = 420; // ranked solo/duo
+// Optional: send every Riot ID we see to the site's search suggestions.
+// IMPORT_TOKEN must match the Cloudflare secret of the same name.
+const SITE_URL = process.env.SITE_URL ?? 'https://lol-stats.unniechoe.workers.dev';
+const IMPORT_TOKEN = process.env.IMPORT_TOKEN;
+let nameBuffer = [];
+let namesSent = 0;
+async function flushNames(force = false) {
+  if (!IMPORT_TOKEN || !nameBuffer.length || (!force && nameBuffer.length < 300)) return;
+  const players = nameBuffer;
+  nameBuffer = [];
+  try {
+    const res = await fetch(`${SITE_URL}/api/players/import`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-import-token': IMPORT_TOKEN },
+      body: JSON.stringify({ platform: PLATFORM, players }),
+    });
+    if (res.ok) namesSent += players.length;
+    else console.log(`Name import failed: ${res.status}`);
+  } catch (e) {
+    console.log(`Name import failed: ${e.message}`);
+  }
+}
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const STATE_FILE = path.join(ROOT, `data/state-${PLATFORM}.json`);
@@ -407,6 +429,10 @@ async function main() {
       seen.add(id);
       const match = await riot(REGION, `/lol/match/v5/matches/${id}`);
       if (!match) continue;
+      for (const p of match.info.participants) {
+        if (p.riotIdGameName && p.riotIdTagline) nameBuffer.push({ name: p.riotIdGameName, tag: p.riotIdTagline, icon: p.profileIcon });
+      }
+      await flushNames();
       // only the current patch, and skip remakes
       if (!match.info.gameVersion.startsWith(patch + '.') || match.info.gameDuration < 300) continue;
       const timeline = await riot(REGION, `/lol/match/v5/matches/${id}/timeline`);
@@ -420,6 +446,8 @@ async function main() {
     }
   }
   } finally {
+    await flushNames(true);
+    if (IMPORT_TOKEN) console.log(`Sent ${namesSent} Riot IDs to the search suggestions.`);
     await save();
   console.log(`Done: ${added} new matches, ${state.matches} total for patch ${patch}, ${calls} API calls.`);
   }

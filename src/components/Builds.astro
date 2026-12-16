@@ -38,6 +38,30 @@ const runeById = new Map<number, { name: string; icon: string }>();
 const treeById = new Map(trees.map((t) => [t.id, t]));
 // stat shard rows (offense, flex, defense); ids aren't in Data Dragon
 const SHARD_ROWS = [['5008', '5005', '5007'], ['5008', '5010', '5001'], ['5011', '5013', '5001']];
+// Rune board geometry (px): one column per tree, picked runes joined by a line in the tree's color.
+const BW = 200, BH = 322;
+const TREE_COLOR: Record<number, string> = { 8000: '#c8aa6e', 8100: '#d44242', 8200: '#9faafc', 8300: '#49aab9', 8400: '#a1d586' };
+const PRIMARY_Y = [72, 142, 196, 250];
+const SECONDARY_Y = [72, 122, 172];
+const SHARD_Y = [254, 282, 310];
+function layoutTree(tree: { id: number; name: string; icon: string; slots: { runes: { id: number; name: string; icon: string }[] }[] }, chosen: Set<number>, primary: boolean) {
+  const slots = primary ? tree.slots : tree.slots.slice(1);
+  const ys = primary ? PRIMARY_Y : SECONDARY_Y;
+  const head = { y: 20, name: tree.name, icon: tree.icon };
+  const dots: { x: number; y: number; size: number; on: boolean; key: boolean; name: string; icon: string }[] = [];
+  const pts: string[] = [`${BW / 2},${head.y + 14}`];
+  slots.forEach((slot, si) => {
+    const key = primary && si === 0;
+    const size = key ? 50 : primary ? 36 : 32;
+    slot.runes.forEach((r, i) => {
+      const x = ((i + 0.5) / slot.runes.length) * BW;
+      const on = chosen.has(r.id);
+      dots.push({ x, y: ys[si], size, on, key, name: r.name, icon: r.icon });
+      if (on) pts.push(`${x},${ys[si]}`);
+    });
+  });
+  return { color: TREE_COLOR[tree.id] ?? '#c8aa6e', head, dots, line: pts.join(' ') };
+}
 const SHARD_TEXT: Record<string, string> = {
   '5008': '+9 Adaptive force', '5005': '+10% Attack speed', '5007': '+8 Ability haste',
   '5010': '+2.5% Move speed', '5001': '+10-180 Health (by level)', '5011': '+65 Health',
@@ -96,38 +120,28 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                 const secondary = treeById.get(pg.secondary);
                 return (
                   <div class="rune-page">
-                    {primary && (
-                      <div class="tree">
-                        <p class="tree-h"><img src={runeIcon(primary.icon)} alt="" width="22" height="22" />{primary.name}</p>
-                        {primary.slots.map((slot, si) => (
-                          <div class={`rrow ${si === 0 ? 'keys' : ''}`}>
-                            {slot.runes.map((x) => (
-                              <img class={chosen.has(x.id) ? 'on' : 'off'} src={runeIcon(x.icon)} alt={x.name} title={x.name}
-                                   width={si === 0 ? 46 : 34} height={si === 0 ? 46 : 34} loading="lazy" />
-                            ))}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    <div class="tree">
-                      {secondary && (
-                        <>
-                          <p class="tree-h"><img src={runeIcon(secondary.icon)} alt="" width="22" height="22" />{secondary.name}</p>
-                          {secondary.slots.slice(1).map((slot) => (
-                            <div class="rrow">
-                              {slot.runes.map((x) => (
-                                <img class={chosen.has(x.id) ? 'on' : 'off'} src={runeIcon(x.icon)} alt={x.name} title={x.name} width="30" height="30" loading="lazy" />
-                              ))}
-                            </div>
+                    <div class="board">
+                      {[primary && layoutTree(primary, chosen, true), secondary && layoutTree(secondary, chosen, false)].filter(Boolean).map((col: any, ci) => (
+                        <div class={`bcol ${ci === 1 ? 'second' : ''}`} style={`--tc:${col.color};width:${BW}px;height:${BH}px`}>
+                          <svg class="path" width={BW} height={BH} aria-hidden="true">
+                            <polyline points={col.line} />
+                          </svg>
+                          <span class="bhead" style={`top:${col.head.y - 13}px`}>
+                            <img src={runeIcon(col.head.icon)} alt="" width="26" height="26" />{col.head.name}
+                          </span>
+                          {col.dots.map((d: any) => (
+                            <img class={`rune ${d.on ? 'on' : 'off'} ${d.key ? 'ks' : ''}`} src={runeIcon(d.icon)} alt={d.name} title={d.name}
+                                 width={d.size} height={d.size} style={`left:${d.x - d.size / 2}px;top:${d.y - d.size / 2}px`} loading="lazy" />
                           ))}
-                        </>
-                      )}
-                      <p class="tree-h shards-h">Stat shards</p>
-                      {SHARD_ROWS.map((row, ri) => (
-                        <div class="rrow shards">
-                          {row.map((id) => (
-                            <img class={shards[ri] === id ? 'on' : 'off'} src={`/shards/${id}.png`} alt={SHARD_TEXT[id]} title={SHARD_TEXT[id]} width="24" height="24" loading="lazy" />
-                          ))}
+                          {ci === 1 && (
+                            <>
+                              <span class="shards-h" style={`top:${SHARD_Y[0] - 40}px`}>Stat shards</span>
+                              {SHARD_ROWS.map((row, ri) => row.map((id, i) => (
+                                <img class={`shard ${shards[ri] === id ? 'on' : 'off'}`} src={`/shards/${id}.png`} alt={SHARD_TEXT[id]} title={SHARD_TEXT[id]}
+                                     width="22" height="22" style={`left:${((i + 0.5) / 3) * BW - 11}px;top:${SHARD_Y[ri] - 11}px`} loading="lazy" />
+                              )))}
+                            </>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -353,18 +367,23 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
   .small { font-size: 0.85rem; }
   .sec { border-top: 1px solid var(--border); margin-top: 0.5rem; padding-top: 0.25rem; }
   .sec-h { font-size: 0.95rem; margin: 0.5rem 0; color: var(--accent); text-transform: uppercase; letter-spacing: 0.06em; }
-  .rune-page { display: grid; grid-template-columns: auto auto 1fr; gap: 2rem; align-items: start; }
-  @media (width <= 720px) { .rune-page { grid-template-columns: 1fr 1fr; } .rune-side { grid-column: 1 / -1; } }
-  .tree { display: flex; flex-direction: column; gap: 0.55rem; align-items: center; background: #0006; border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 0.9rem; }
-  .tree-h { display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.2rem; font-weight: 600; font-size: 0.85rem; }
-  .shards-h { margin-top: 0.4rem; color: var(--muted); }
-  .rrow { display: flex; gap: 0.55rem; justify-content: center; }
-  .rrow img { border-radius: 50%; }
-  .rrow img.on { box-shadow: 0 0 0 2px var(--accent); background: #0009; }
-  .rrow img.off { filter: grayscale(1); opacity: 0.32; }
-  .rrow.keys img.on { box-shadow: 0 0 0 2px var(--accent), 0 0 10px #c8aa6e66; }
-  .rrow.shards img { padding: 2px; background: #000a; }
-  .rrow.shards img.off { opacity: 0.45; }
+  .rune-page { display: flex; flex-wrap: wrap; gap: 1.5rem 2rem; align-items: flex-start; }
+  .board { display: flex; gap: 0; background: #0007; border: 1px solid var(--border); border-radius: 10px; padding: 0.6rem 0.8rem; max-width: 100%; overflow-x: auto; }
+  .bcol { position: relative; flex-shrink: 0; }
+  .bcol.second { margin-left: 1.2rem; padding-left: 0; }
+  .bcol.second::before { content: ''; position: absolute; left: -0.6rem; top: 8px; bottom: 8px; border-left: 1px solid var(--border); }
+  .path { position: absolute; inset: 0; pointer-events: none; }
+  .path polyline { fill: none; stroke: var(--tc); stroke-width: 2.5; stroke-opacity: 0.55; stroke-linejoin: round; }
+  .bhead { position: absolute; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 0.4rem; font-weight: 700; font-size: 0.85rem; color: var(--tc); }
+  .bhead img { background: #0e1117; border-radius: 50%; }
+  .rune { position: absolute; border-radius: 50%; background: #0e1117; }
+  .rune.on { box-shadow: 0 0 0 2px var(--tc); }
+  .rune.ks.on { box-shadow: 0 0 0 2px var(--tc), 0 0 12px var(--tc); }
+  .rune.off { filter: grayscale(1); opacity: 0.3; }
+  .shards-h { position: absolute; left: 0; right: 0; text-align: center; font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; border-top: 1px solid var(--border); padding-top: 0.45rem; }
+  .shard { position: absolute; border-radius: 50%; padding: 2px; background: #000c; }
+  .shard.on { box-shadow: 0 0 0 1.5px var(--accent); }
+  .shard.off { opacity: 0.4; }
   .rune-side p { margin: 0.2rem 0; }
   .shard-list { margin: 0.3rem 0; padding-left: 1rem; }
   .other-h { margin-top: 0.8rem !important; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.75rem; }

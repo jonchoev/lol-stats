@@ -1,0 +1,35 @@
+# Checks Riot's Data Dragon for a new patch every few hours.
+# When one appears, it commits the new version number, which makes
+# Cloudflare rebuild the site with fresh data. No secrets needed.
+name: Check for new patch
+
+on:
+  schedule:
+    - cron: "17 */4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare latest Data Dragon version
+        id: ver
+        run: |
+          latest=$(curl -fsS https://ddragon.leagueoflegends.com/api/versions.json | jq -r '.[0]')
+          current=$(cat PATCH 2>/dev/null || echo none)
+          echo "latest=$latest current=$current"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          echo "changed=$([ "$latest" != "$current" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Commit new version to trigger a rebuild
+        if: steps.ver.outputs.changed == 'true'
+        run: |
+          echo "${{ steps.ver.outputs.latest }}" > PATCH
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add PATCH
+          git commit -m "Update to patch ${{ steps.ver.outputs.latest }}"
+          git push

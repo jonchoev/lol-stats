@@ -666,10 +666,49 @@ const lookup = {
         fanEl.setAttribute('visibility', 'hidden');
         tip.hidden = true;
       };
+      Object.assign(grp, { openFan: open, closeFan: close });
       stack.addEventListener('pointerenter', open);
       stack.addEventListener('pointerdown', open);
       grp.addEventListener('pointerleave', close);
     });
+    // hovering a scoreboard row marks that player's kills (sword) and deaths (skull)
+    const NS = 'http://www.w3.org/2000/svg';
+    const SWORD = `<g stroke="#11141b" stroke-linecap="round"><path d="M4.5-4.5L-2 2" stroke-width="1.8"/>
+      <path d="M-4.2-0.2L0.2 4.2" stroke-width="1.6"/><path d="M-2.2 2.2L-4.6 4.6" stroke-width="2.2"/></g>`;
+    const SKULL = `<g fill="#11141b"><circle cy="-1.2" r="4.2"/><rect x="-2.6" y="1.4" width="5.2" height="3.4" rx="1"/></g>
+      <circle cx="-1.6" cy="-1.2" r="1.2" fill="#c9ced8"/><circle cx="1.6" cy="-1.2" r="1.2" fill="#c9ced8"/>`;
+    let opened: any[] = [];
+    const focusPlayer = (pi: number | null) => {
+      svg.querySelector('.pmarks')?.remove();
+      svg.querySelectorAll('.mark.mine').forEach((m) => m.classList.remove('mine'));
+      opened.forEach((g) => g.closeFan());
+      opened = [];
+      svg.classList.toggle('focus', pi != null);
+      if (pi == null) return;
+      const layer = document.createElementNS(NS, 'g');
+      layer.setAttribute('class', 'pmarks');
+      (d.kills ?? []).forEach((k: any, i: number) => {
+        const kind = k.killer === pi ? 'kill' : k.victim === pi ? 'death' : null;
+        if (!kind) return;
+        const mark = svg.querySelector<SVGGElement>(`.mark[data-ev="k${i}"]`);
+        if (!mark) return;
+        const grp = mark.closest('.grp') as any;
+        if (grp && !opened.includes(grp)) { grp.openFan(); opened.push(grp); }
+        mark.classList.add('mine');
+        const c = mark.querySelector('circle')!;
+        const g = document.createElementNS(NS, 'g');
+        g.setAttribute('transform', `translate(${c.getAttribute('cx')} ${c.getAttribute('cy')})`);
+        g.setAttribute('class', kind);
+        g.innerHTML = `<circle r="7.5" fill="${kind === 'kill' ? '#c8aa6e' : '#c9ced8'}" stroke="var(--panel)" stroke-width="1.5"/>${kind === 'kill' ? SWORD : SKULL}`;
+        layer.appendChild(g);
+      });
+      svg.appendChild(layer);
+    };
+    body.querySelectorAll<HTMLTableRowElement>('.board tr[data-pi]').forEach((tr) => {
+      tr.addEventListener('pointerenter', () => focusPlayer(+tr.dataset.pi!));
+      tr.addEventListener('pointerleave', () => focusPlayer(null));
+    });
+
     svg.querySelectorAll<SVGGElement>('.mark').forEach((g) => {
       const on = (e: PointerEvent) => {
         hideCross();
@@ -702,7 +741,7 @@ const lookup = {
             <th class="quest-col">${ab('Quest', 'Role quest reward')}</th>
           </tr></thead>
           <tbody>${players.map((p: any) => `
-            <tr class="${p.name + '#' + p.tag === currentPlayer ? 'me' : ''}">
+            <tr class="${p.name + '#' + p.tag === currentPlayer ? 'me' : ''}" data-pi="${d.players.indexOf(p)}">
               <td><div class="who">
                 ${champImg(p.championId, 32)}
                 <div class="col">${spellOrSmite(p.spells[0], p.smite)}${spellOrSmite(p.spells[1], p.smite)}</div>
@@ -979,6 +1018,10 @@ const lookup = {
   .team.win .board tbody tr { background: #18233a66; }
   .team.loss .board tbody tr { background: #2e1c2266; }
   .board tr.me td { background: #c8aa6e1f; }
+  .board tbody tr:hover td { background: #ffffff14; }
+  .board tbody tr.me:hover td { background: #c8aa6e33; }
+  .chart svg.focus .mark:not(.mine), .chart svg.focus .grp .stack { opacity: 0.25; }
+  .chart .pmarks { pointer-events: none; }
   .who { display: flex; align-items: center; gap: 0.5rem; }
   .who img { border-radius: 50%; }
   .who a { text-decoration: none; font-weight: 500; }

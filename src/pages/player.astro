@@ -737,8 +737,10 @@ const lookup = {
       const size = full ? 30 : 20;
       const row = `<span class="krow">${icon(k.killer, killTeam, size)}${sword}${icon(k.victim, victimTeam, size)}</span>`;
       if (!full) return `<span class="line"><span class="muted time">${mmss(k.t)}</span>${row}</span>`;
-      return `<strong>${mmss(k.t)}</strong>${row}
-        ${k.assists.length ? `<span class="kassist"><span class="muted small">Assists</span>${k.assists.map((i: number) => icon(i, killTeam, 18)).join('')}</span>` : ''}`;
+      const assistIcon = `<svg class="kassist-icon" viewBox="-6 -6 12 12" width="14" height="14" aria-label="Assists">
+        <circle r="5.5" fill="none" stroke="#9aa3b2" stroke-width="1.2"/><path d="M-2.8 0H2.8M0-2.8V2.8" stroke="#e6e8ee" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+      return `<span class="tip-card"><strong class="tip-time">${mmss(k.t)}</strong>${row}
+        ${k.assists.length ? `<span class="kassist">${assistIcon}${k.assists.map((i: number) => icon(i, killTeam, 18)).join('')}</span>` : ''}</span>`;
     }
     // objectives: who took it (ringed in their team color) ⚔ the objective
     const o = d.objectives[+key.slice(1)];
@@ -760,7 +762,7 @@ const lookup = {
       <path d="M4.5-4.5L-2 2" stroke-width="1.6"/><path d="M-4.2-0.2L0.2 4.2" stroke-width="1.4"/><path d="M-2.2 2.2L-4.6 4.6" stroke-width="2"/></g></svg>`;
     const orow = `<span class="krow">${taker}${sword}${target}</span>`;
     if (!full) return `<span class="line"><span class="muted time">${mmss(o.t)}</span>${orow}</span>`;
-    return `<strong>${mmss(o.t)}</strong>${orow}`;
+    return `<span class="tip-card"><strong class="tip-time">${mmss(o.t)}</strong>${orow}</span>`;
   }
 
   function wireChart(d: any) {
@@ -1497,7 +1499,10 @@ const lookup = {
   .kicon img { border-radius: 50%; display: block; }
   .kicon.obj-icon img { border-radius: 50%; padding: 2px; box-sizing: border-box; }
   .knames { display: block; }
-  .kassist { display: flex; align-items: center; gap: 0.35rem; margin-top: 0.3rem; }
+  .kassist { display: flex; align-items: center; justify-content: center; gap: 0.3rem; margin-top: 0.2rem; }
+  .tip-card { display: flex; flex-direction: column; align-items: center; }
+  .tip-card .tip-time { font-size: 0.8rem; line-height: 1; }
+  .tip-card .krow { margin: 0.3rem 0 0.1rem; }
   .chart .count { font-size: 9px; font-weight: 700; fill: #0e1117; pointer-events: none; }
   .tip .line img { border-radius: 50%; }
   .tip {

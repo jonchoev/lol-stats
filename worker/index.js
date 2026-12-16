@@ -241,7 +241,7 @@ async function matchAnalysis(env, matchId, platform) {
   if (!region) throw new RiotError(400, 'Unknown region.');
   if (!/^[A-Z0-9]+_\d+$/.test(matchId)) throw new RiotError(400, 'Invalid match id.');
 
-  const base = await cached(`analysis-v3/${matchId}`, MATCH_TTL, async () => {
+  const base = await cached(`analysis-v4/${matchId}`, MATCH_TTL, async () => {
     const [m, tl] = await Promise.all([
       riot(env, region, `/lol/match/v5/matches/${matchId}`),
       riot(env, region, `/lol/match/v5/matches/${matchId}/timeline`),
@@ -296,6 +296,15 @@ async function matchAnalysis(env, matchId, platform) {
     // team gold at each minute, from the timeline
     const byId = Object.fromEntries(info.participants.map((p) => [p.participantId, p.teamId]));
     const smites = smiteColors(tl);
+    // dragon elements in the order each team took them
+    const drakes = { 100: [], 200: [] };
+    for (const f of tl?.info?.frames ?? []) {
+      for (const ev of f.events ?? []) {
+        if (ev.type === 'ELITE_MONSTER_KILL' && ev.monsterType === 'DRAGON' && drakes[ev.killerTeamId]) {
+          drakes[ev.killerTeamId].push((ev.monsterSubType ?? 'DRAGON').replace('_DRAGON', '').toLowerCase());
+        }
+      }
+    }
     info.participants.forEach((p, i) => (players[i].smite = smites[p.participantId] ?? null));
     const goldTrend = [];
     for (const f of tl?.info?.frames ?? []) {
@@ -314,6 +323,7 @@ async function matchAnalysis(env, matchId, platform) {
       gold: players.filter((p) => p.teamId === t.teamId).reduce((s, p) => s + p.gold, 0),
       towers: t.objectives?.tower?.kills ?? 0,
       dragons: t.objectives?.dragon?.kills ?? 0,
+      drakes: drakes[t.teamId] ?? [],
       barons: t.objectives?.baron?.kills ?? 0,
       heralds: t.objectives?.riftHerald?.kills ?? 0,
       grubs: t.objectives?.horde?.kills ?? 0,

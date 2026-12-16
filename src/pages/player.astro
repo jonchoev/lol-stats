@@ -375,6 +375,11 @@ const lookup = {
       </section>`;
   }
 
+  const DRAKES: Record<string, string> = {
+    fire: 'Infernal Dragon', water: 'Ocean Dragon', earth: 'Mountain Dragon', air: 'Cloud Dragon',
+    hextech: 'Hextech Dragon', chemtech: 'Chemtech Dragon', elder: 'Elder Dragon',
+  };
+
   function renderMatch(d: any) {
     const [blue, red] = [100, 200].map((id) => d.teams.find((t: any) => t.teamId === id));
     title.textContent = `${QUEUES[d.queueId] ?? 'Match'} · ${dur(d.duration)} · ${new Date(d.start).toLocaleDateString()}`;
@@ -389,6 +394,8 @@ const lookup = {
             .map(([key, name, n]) => `<span class="obj" data-tip="${name}">
               <img src="/objectives/${key}-${t.teamId === 100 ? 'blue' : 'red'}.webp" alt="${name}" width="22" height="22">${n}</span>`).join('')}
         </div>
+        ${t.drakes?.length ? `<div class="drakes">${t.drakes.map((k: string) =>
+          `<img src="/objectives/drake-${esc(k)}.webp" alt="${esc(DRAKES[k] ?? k)}" data-tip="${esc(DRAKES[k] ?? k)}" width="22" height="22">`).join('')}</div>` : ''}
       </div>`;
     const ordered = [...d.teams].sort((a: any, b: any) => Number(b.win) - Number(a.win));
     body.innerHTML = `
@@ -551,6 +558,8 @@ const lookup = {
   .obj { display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 600; }
   .obj img { width: 22px; height: 22px; object-fit: contain; }
   .obj strong { font-weight: 700; }
+  .drakes { display: flex; gap: 0.3rem; margin-top: 0.45rem; }
+  .drakes img { width: 22px; height: 22px; }
   .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 0.35rem; vertical-align: middle; }
   .chart { position: relative; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem; }
   .chart svg { width: 100%; height: auto; display: block; touch-action: none; }

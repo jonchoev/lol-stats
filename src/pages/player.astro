@@ -488,7 +488,7 @@ const lookup = {
       .sort((a: any, b: any) => order.indexOf(a.queue) - order.indexOf(b.queue));
     const ranked = queues.length
       ? queues.map((r: any) => `
-        <div class="rank">
+        <div class="rank clickable" data-rank="${esc(r.queue)}" tabindex="0" role="button" aria-label="Open ${esc(TIER_NAMES[r.queue] ?? r.queue)} details">
           ${emblem(r.tier, 56)}
           <div>
           <div class="muted small">${esc(TIER_NAMES[r.queue] ?? r.queue)}</div>
@@ -979,6 +979,130 @@ const lookup = {
     wireChart(d);
   }
 
+  // ---------- rank pop-up ----------
+  const TIER_ORDER = ['IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD', 'DIAMOND', 'MASTER'];
+  const ROLE_NAMES: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mid', BOTTOM: 'Bot', UTILITY: 'Support' };
+  const rankLp = (r: any) => `${rankText(r)} ${r.lp} LP`;
+  const shortDate = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+  function lpChart(history: any[]) {
+    const W = 700, H = 220, P = { l: 84, r: 16, t: 12, b: 26 };
+    const vals = history.map((h) => h.value);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    lo = Math.floor((lo - 20) / 100) * 100; hi = Math.ceil((hi + 20) / 100) * 100;
+    const t0 = history[0].taken_at, t1 = Math.max(history.at(-1).taken_at, t0 + 1);
+    const x = (t: number) => P.l + ((t - t0) / (t1 - t0)) * (W - P.l - P.r);
+    const y = (v: number) => P.t + (1 - (v - lo) / Math.max(1, hi - lo)) * (H - P.t - P.b);
+    const ticks: string[] = [];
+    for (let v = lo; v <= hi; v += 100) {
+      const tier = TIER_ORDER[Math.min(7, Math.floor(v / 400))];
+      const label = v >= 2800 ? `${cap(tier)} ${v - 2800} LP` : `${cap(tier)} ${['IV', 'III', 'II', 'I'][Math.floor((v % 400) / 100)]}`;
+      ticks.push(`<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" stroke="#ffffff${v % 400 === 0 ? '22' : '0d'}"/>
+        <text x="${P.l - 8}" y="${y(v) + 4}" text-anchor="end" class="axis">${label}</text>`);
+    }
+    const path = history.map((h, i) => `${i ? 'L' : 'M'}${x(h.taken_at).toFixed(1)},${y(h.value).toFixed(1)}`).join('');
+    return `<svg viewBox="0 0 ${W} ${H}" class="mini-chart" role="img" aria-label="LP over time">
+      ${ticks.join('')}
+      <path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2"/>
+      ${history.map((h) => `<circle cx="${x(h.taken_at)}" cy="${y(h.value)}" r="4" fill="var(--accent)" stroke="var(--panel)" stroke-width="1.5"
+        data-tip="${esc(`${shortDate(h.taken_at)}: ${rankLp(h)} · ${h.wins}W ${h.losses}L`)}"/>`).join('')}
+      <text x="${P.l}" y="${H - 6}" class="axis">${shortDate(t0)}</text>
+      <text x="${W - P.r}" y="${H - 6}" class="axis" text-anchor="end">${shortDate(t1)}</text>
+    </svg>`;
+  }
+
+  function netChart(series: any[]) {
+    const W = 700, H = 180, P = { l: 44, r: 16, t: 12, b: 26 };
+    const nets = series.map((p) => p.net);
+    const lo = Math.min(0, ...nets) - 1, hi = Math.max(0, ...nets) + 1;
+    const x = (i: number) => P.l + (i / Math.max(1, series.length - 1)) * (W - P.l - P.r);
+    const y = (v: number) => P.t + (1 - (v - lo) / (hi - lo)) * (H - P.t - P.b);
+    const path = series.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.net).toFixed(1)}`).join('');
+    const step = Math.max(1, Math.ceil((hi - lo) / 5));
+    const ticks: string[] = [];
+    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+      ticks.push(`<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" stroke="#ffffff${v === 0 ? '40' : '0d'}"/>
+        <text x="${P.l - 8}" y="${y(v) + 4}" text-anchor="end" class="axis">${v > 0 ? '+' : ''}${v}</text>`);
+    }
+    const bw = (W - P.l - P.r) / Math.max(1, series.length);
+    return `<svg viewBox="0 0 ${W} ${H}" class="mini-chart" role="img" aria-label="Wins minus losses over the season">
+      ${ticks.join('')}
+      <path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2"/>
+      ${series.map((p, i) => `<rect x="${x(i) - bw / 2}" y="${P.t}" width="${bw}" height="${H - P.t - P.b}" fill="transparent"
+        data-tip="${esc(`Game ${i + 1} · ${shortDate(p.t)} · ${p.net > 0 ? '+' : ''}${p.net}`)}"/>`).join('')}
+      <text x="${P.l}" y="${H - 6}" class="axis">${shortDate(series[0].t)}</text>
+      <text x="${W - P.r}" y="${H - 6}" class="axis" text-anchor="end">${shortDate(series.at(-1).t)}</text>
+    </svg>`;
+  }
+
+  async function openRank(queue: string) {
+    const r = player.ranked.find((x: any) => x.queue === queue);
+    title.textContent = `${TIER_NAMES[queue] ?? queue} · this season`;
+    body.innerHTML = '<p class="muted">Loading…</p>';
+    dialog.showModal();
+    let d: any;
+    try {
+      const res = await fetch(`/api/rank?${new URLSearchParams({ puuid: player.puuid, queue })}`);
+      d = await res.json();
+      if (!res.ok) { body.innerHTML = `<p class="muted">${esc(d.error ?? 'Something went wrong.')}</p>`; return; }
+    } catch {
+      body.innerHTML = '<p class="muted">Could not reach the server. Try again.</p>';
+      return;
+    }
+    const peak = d.peak;
+    body.innerHTML = `
+      <div class="tiles rank-tiles">
+        <div class="tile">
+          <div class="muted small">Current</div>
+          <div class="rank-big">${emblem(r.tier, 64)}<div><div class="hero">${esc(rankLp({ tier: r.tier, rank: r.rank, lp: r.lp }))}</div>
+            <div class="small">${r.wins}${ab('W')} ${r.losses}${ab('L')} · ${pct(r.wins / Math.max(1, r.wins + r.losses))}</div></div></div>
+        </div>
+        <div class="tile">
+          <div class="muted small" data-tip="Highest rank we've seen since we started tracking this player">Peak since ${d.trackedSince ? shortDate(d.trackedSince) : 'tracking began'}</div>
+          ${peak ? `<div class="rank-big">${emblem(peak.tier, 64)}<div><div class="hero">${esc(rankLp(peak))}</div>
+            <div class="small muted">${shortDate(peak.taken_at)}</div></div></div>` : '<p class="muted small">Not enough data yet.</p>'}
+        </div>
+      </div>
+
+      <section><h3>LP progression</h3>
+        ${d.history.length >= 2 ? lpChart(d.history)
+          : `<p class="muted small">We started recording LP for this player on ${d.trackedSince ? shortDate(d.trackedSince) : 'their first lookup'}. The chart fills in as they play.</p>`}
+      </section>
+
+      <section><h3>Season trend <span class="muted small">· wins minus losses, game by game</span></h3>
+        ${d.netWins.length >= 2 ? netChart(d.netWins) : '<p class="muted small">No season games loaded yet.</p>'}
+        ${d.games < d.target ? `<p class="muted small">Showing ${d.games} of ${d.target} season games; the rest are still loading.</p>` : ''}
+      </section>
+
+      <div class="tiles">
+        <section class="tile"><h3>Most played roles</h3>
+          ${d.roles.length ? d.roles.map((x: any) => `<div class="champrow">
+            <span class="name">${esc(ROLE_NAMES[x.role] ?? x.role)}</span>
+            <span class="small">${x.games}${ab('G')} · ${pct(x.wins / x.games)} <span class="muted">${ab('WR', 'Win rate')}</span></span>
+          </div>`).join('') : '<p class="muted small">Roles are still loading for this season\'s games.</p>'}
+        </section>
+        <section class="tile"><h3>Top champions</h3>
+          ${d.champs.map((c: any) => {
+            const kda = (c.kills + c.assists) / Math.max(1, c.deaths);
+            return `<div class="champrow">
+              ${champImg(c.championId, 32)}
+              <span class="name">${esc(champ(c.championId).name)}</span>
+              <span class="small">${c.games}${ab('G')} · ${pct(c.wins / c.games)} · <span class="${kdaClass(kda)}">${kda.toFixed(2)}</span> ${ab('KDA')}</span>
+            </div>`;
+          }).join('') || '<p class="muted small">No games loaded yet.</p>'}
+        </section>
+      </div>
+      <p class="muted small">Past seasons and all-time peak rank aren't available from Riot's public API, so the peak above only covers the time we've been tracking this player.</p>`;
+  }
+  result.addEventListener('click', (e) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-rank]');
+    if (el && player) openRank(el.dataset.rank!);
+  });
+  result.addEventListener('keydown', (e) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-rank]');
+    if (el && player && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openRank(el.dataset.rank!); }
+  });
+
   async function openMatch(id: string) {
     title.textContent = 'Match details';
     body.innerHTML = '<p class="muted">Loading match…</p>';
@@ -1071,6 +1195,12 @@ const lookup = {
   .ranks { display: flex; gap: 2rem; margin-left: auto; flex-wrap: wrap; }
   .tier { font-weight: 600; font-size: 1.1rem; }
   .rank { display: flex; align-items: center; gap: 0.6rem; }
+  .rank.clickable { cursor: pointer; border-radius: 8px; padding: 0.25rem 0.5rem; margin: -0.25rem -0.5rem; transition: background 0.1s; }
+  .rank.clickable:hover, .rank.clickable:focus-visible { background: #ffffff0d; }
+  .rank-big { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.25rem; }
+  .rank-tiles { margin-bottom: 1rem; }
+  .mini-chart { width: 100%; height: auto; display: block; }
+  .mini-chart .axis { fill: var(--muted); font-size: 11px; }
   .rankline { display: flex; align-items: center; gap: 0.25rem; }
   .role-slot img { width: 100%; height: 100%; }
   .card-items { grid-template-columns: repeat(3, 28px) 28px; column-gap: 2px; }

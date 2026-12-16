@@ -8,6 +8,7 @@
 
 export const RANKED_QUEUES = { RANKED_SOLO_5x5: 420, RANKED_FLEX_SR: 440, RANKED_PREMADE_5x5: 710 };
 const ID_REFRESH_MS = 20 * 60_000;
+const COLS = 'puuid, match_id, queue_id, start, champion_id, win, kills, deaths, assists, cs, damage, duration, remake, role';
 
 let ready = false;
 async function ensureSchema(db) {
@@ -21,6 +22,8 @@ async function ensureSchema(db) {
       puuid TEXT NOT NULL, queue_id INTEGER NOT NULL, target INTEGER, ids TEXT, fetched_at INTEGER,
       PRIMARY KEY (puuid, queue_id))`),
   ]);
+  // added later: the role played, for the rank pop-up's "most played roles"
+  try { await db.prepare('ALTER TABLE season_games ADD COLUMN role TEXT').run(); } catch {}
   ready = true;
 }
 
@@ -30,9 +33,9 @@ export async function saveTrimmed(env, puuid, matches) {
   const rows = matches.filter((m) => Object.values(RANKED_QUEUES).includes(m.queueId));
   if (!rows.length) return;
   await env.DB.batch(rows.map((m) =>
-    env.DB.prepare('INSERT OR IGNORE INTO season_games VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    env.DB.prepare(`INSERT OR REPLACE INTO season_games (${COLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .bind(puuid, m.id, m.queueId, m.start, m.championId, m.win ? 1 : 0, m.kills, m.deaths, m.assists,
-        m.cs, m.damage, m.duration, m.remake ? 1 : 0)));
+        m.cs, m.damage, m.duration, m.remake ? 1 : 0, m.role || 'NONE')));
 }
 
 /**
@@ -70,7 +73,8 @@ export async function syncSeason(env, riot, puuid, region, entries, budget) {
 
       // 2. fetch games we don't have yet, newest first, until the season count is covered
       const ids = JSON.parse(row.ids);
-      const { results } = await db.prepare('SELECT match_id, remake FROM season_games WHERE puuid = ? AND queue_id = ?')
+      // rows saved before roles were tracked (role IS NULL) are fetched again
+      const { results } = await db.prepare('SELECT match_id, remake FROM season_games WHERE puuid = ? AND queue_id = ? AND role IS NOT NULL')
         .bind(puuid, queueId).all();
       const have = new Map(results.map((r) => [r.match_id, r.remake]));
       let counted = 0;
@@ -85,16 +89,26 @@ export async function syncSeason(env, riot, puuid, region, entries, budget) {
         const p = m.info.participants.find((x) => x.puuid === puuid);
         if (!p) continue;
         const remake = m.info.gameDuration < 300 || p.gameEndedInEarlySurrender;
-        await db.prepare('INSERT OR IGNORE INTO season_games VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        await db.prepare(`INSERT OR REPLACE INTO season_games (${COLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
           .bind(puuid, id, queueId, m.info.gameStartTimestamp, p.championId, p.win ? 1 : 0, p.kills, p.deaths,
             p.assists, p.totalMinionsKilled + p.neutralMinionsKilled, p.totalDamageDealtToChampions,
-            m.info.gameDuration, remake ? 1 : 0).run();
+            m.info.gameDuration, remake ? 1 : 0, p.teamPosition || 'NONE').run();
         if (!remake) counted++;
       }
     }
   } catch (e) {
     if (e?.message !== 'budget') throw e;
   }
+}
+
+/** One queue's season games, oldest first: for roles, top champions and the net-wins trend. */
+export async function queueGames(env, puuid, queueId, target) {
+  await ensureSchema(env.DB);
+  const { results } = await env.DB
+    .prepare(`SELECT start, champion_id, win, kills, deaths, assists, role FROM season_games
+      WHERE puuid = ? AND queue_id = ? AND remake = 0 ORDER BY start DESC LIMIT ?`)
+    .bind(puuid, queueId, target).all();
+  return results.reverse();
 }
 
 /** Per queue and champion totals for the current season, plus sync progress. */

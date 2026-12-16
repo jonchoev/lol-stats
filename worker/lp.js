@@ -8,7 +8,7 @@
 // Snapshots are taken on every profile lookup, and by a cron job every 5 minutes for
 // players viewed in the last 7 days.
 
-const QUEUE_IDS = { RANKED_SOLO_5x5: 420, RANKED_FLEX_SR: 440 };
+const QUEUE_IDS = { RANKED_SOLO_5x5: 420, RANKED_FLEX_SR: 440, RANKED_PREMADE_5x5: 710 };
 const TIERS = ['IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD', 'DIAMOND'];
 const DIVS = ['IV', 'III', 'II', 'I'];
 const TRACK_DAYS = 7;
@@ -24,6 +24,10 @@ async function ensureSchema(db) {
     db.prepare(`CREATE TABLE IF NOT EXISTS lp_changes (
       match_id TEXT NOT NULL, puuid TEXT NOT NULL, delta INTEGER, tier TEXT, rank TEXT, lp INTEGER,
       PRIMARY KEY (match_id, puuid))`),
+    // every rank change we've seen, for the LP progression chart in the rank pop-up
+    db.prepare(`CREATE TABLE IF NOT EXISTS rank_history (
+      puuid TEXT NOT NULL, queue TEXT NOT NULL, tier TEXT, rank TEXT, lp INTEGER,
+      wins INTEGER, losses INTEGER, taken_at INTEGER, PRIMARY KEY (puuid, queue, taken_at))`),
     db.prepare(`CREATE TABLE IF NOT EXISTS tracked (
       puuid TEXT PRIMARY KEY, platform TEXT, last_viewed INTEGER, last_checked INTEGER)`),
   ]);
@@ -31,7 +35,7 @@ async function ensureSchema(db) {
 }
 
 /** One number for "how high is this rank", so promotions and demotions subtract cleanly. */
-function lpValue(tier, rank, lp) {
+export function lpValue(tier, rank, lp) {
   const t = TIERS.indexOf(tier);
   if (t === -1) return TIERS.length * 400 + lp; // Master, Grandmaster, Challenger share one ladder
   return t * 400 + DIVS.indexOf(rank) * 100 + lp;
@@ -69,12 +73,28 @@ export async function recordSnapshot(env, puuid, entries, findGames) {
         .prepare('INSERT OR REPLACE INTO snapshots VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
         .bind(puuid, e.queueType, e.tier, e.rank, e.leaguePoints, e.wins, e.losses, now)
         .run();
+      await db
+        .prepare('INSERT OR IGNORE INTO rank_history VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(puuid, e.queueType, e.tier, e.rank, e.leaguePoints, e.wins, e.losses, now)
+        .run();
     } else {
       // nothing changed: move the snapshot time forward so the next window is narrow
       await db.prepare('UPDATE snapshots SET taken_at = ? WHERE puuid = ? AND queue = ?')
         .bind(now, puuid, e.queueType).run();
     }
   }
+}
+
+/** Rank changes we've recorded for one queue, oldest first, plus the current snapshot. */
+export async function rankHistory(env, puuid, queue) {
+  await ensureSchema(env.DB);
+  const { results } = await env.DB
+    .prepare('SELECT tier, rank, lp, wins, losses, taken_at FROM rank_history WHERE puuid = ? AND queue = ? ORDER BY taken_at')
+    .bind(puuid, queue).all();
+  const now = await env.DB.prepare('SELECT * FROM snapshots WHERE puuid = ? AND queue = ?').bind(puuid, queue).first();
+  // players looked up before rank history existed: start from their latest snapshot
+  const rows = results.length || !now ? results : [now];
+  return { points: rows.map((r) => ({ tier: r.tier, rank: r.rank, lp: r.lp, wins: r.wins, losses: r.losses, taken_at: r.taken_at, value: lpValue(r.tier, r.rank, r.lp) })), current: now };
 }
 
 export async function markViewed(env, puuid, platform) {

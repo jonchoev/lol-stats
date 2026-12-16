@@ -7,8 +7,8 @@
 // GET /api/matches?puuid=...&platform=na1&filter=ranked | 420 | 450,2400 ...
 //   -> { matches[], lpChanges } for the match history filter tabs.
 
-import { recordSnapshot, markViewed, lpChangesFor, checkTracked, fetchGamesSince } from './lp.js';
-import { saveTrimmed, syncSeason, seasonStats } from './season.js';
+import { recordSnapshot, markViewed, lpChangesFor, checkTracked, fetchGamesSince, rankHistory } from './lp.js';
+import { saveTrimmed, syncSeason, seasonStats, queueGames, RANKED_QUEUES } from './season.js';
 
 const PLATFORMS = {
   na1: 'americas', br1: 'americas', la1: 'americas', la2: 'americas',
@@ -207,6 +207,44 @@ async function filteredMatches(env, puuid, platform, filter, start = 0, count = 
     } catch {}
   }
   return { matches, lpChanges, more };
+}
+
+// Rank pop-up: LP history we've recorded, plus roles / champions / net wins from this season's games.
+// Reads only our database, so it costs no Riot API calls.
+async function rankDetails(env, puuid, queue) {
+  if (!env.DB) throw new RiotError(503, 'Rank history is not set up.');
+  if (!/^[\w-]{40,90}$/.test(puuid)) throw new RiotError(400, 'Invalid player.');
+  const queueId = RANKED_QUEUES[queue];
+  if (!queueId) throw new RiotError(400, 'Unknown queue.');
+  const { points, current } = await rankHistory(env, puuid, queue);
+  const target = current ? current.wins + current.losses : 0;
+  const games = target ? await queueGames(env, puuid, queueId, target) : [];
+  const roles = {};
+  const champs = {};
+  let net = 0;
+  const netWins = [];
+  for (const g of games) {
+    if (g.role && g.role !== 'NONE') {
+      const r = (roles[g.role] ??= { role: g.role, games: 0, wins: 0 });
+      r.games++; r.wins += g.win;
+    }
+    const c = (champs[g.champion_id] ??= { championId: g.champion_id, games: 0, wins: 0, kills: 0, deaths: 0, assists: 0 });
+    c.games++; c.wins += g.win; c.kills += g.kills; c.deaths += g.deaths; c.assists += g.assists;
+    net += g.win ? 1 : -1;
+    netWins.push({ t: g.start, net });
+  }
+  const byGames = (a, b) => b.games - a.games || b.wins - a.wins;
+  return {
+    queue,
+    history: points,
+    peak: points.length ? points.reduce((a, b) => (b.value > a.value ? b : a)) : null,
+    trackedSince: points[0]?.taken_at ?? null,
+    games: games.length,
+    target,
+    netWins,
+    roles: Object.values(roles).sort(byGames).slice(0, 2),
+    champs: Object.values(champs).sort(byGames).slice(0, 3),
+  };
 }
 
 async function playerLookup(env, riotId, platform, ctx) {
@@ -575,6 +613,16 @@ export default {
         return json(data, 200, 60);
       } catch (e) {
         if (e instanceof RiotError) return json({ error: e.message }, e.status);
+        return json({ error: 'Something went wrong. Please try again.' }, 500);
+      }
+    }
+    if (url.pathname === '/api/rank') {
+      try {
+        const data = await rankDetails(env, url.searchParams.get('puuid') ?? '', url.searchParams.get('queue') ?? '');
+        return json(data, 200, 30);
+      } catch (e) {
+        if (e instanceof RiotError) return json({ error: e.message }, e.status);
+        console.error('rank failed', e);
         return json({ error: 'Something went wrong. Please try again.' }, 500);
       }
     }

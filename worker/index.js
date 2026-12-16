@@ -436,7 +436,7 @@ async function matchAnalysis(env, matchId, platform) {
   if (!region) throw new RiotError(400, 'Unknown region.');
   if (!/^[A-Z0-9]+_\d+$/.test(matchId)) throw new RiotError(400, 'Invalid match id.');
 
-  const base = await cached(`analysis-v6/${matchId}`, MATCH_TTL, async () => {
+  const base = await cached(`analysis-v7/${matchId}`, MATCH_TTL, async () => {
     const m = await riot(env, region, `/lol/match/v5/matches/${matchId}`);
     if (!m) return null;
     if (isArena(m.info)) return arenaAnalysis(m);
@@ -498,6 +498,8 @@ async function matchAnalysis(env, matchId, platform) {
             victim: idx[ev.victimId],
             killer: idx[ev.killerId] ?? null, // null: executed by a tower, minion or monster
             assists: (ev.assistingParticipantIds ?? []).map((id) => idx[id]).filter((i) => i != null),
+            x: ev.position?.x ?? null, // map coordinates, for the death minimap
+            y: ev.position?.y ?? null,
           });
         } else if (ev.type === 'ELITE_MONSTER_KILL') {
           const type = ev.monsterType === 'DRAGON'
@@ -545,6 +547,7 @@ async function matchAnalysis(env, matchId, platform) {
     return {
       id: matchId,
       queueId: info.queueId,
+      mapId: info.mapId,
       start: info.gameStartTimestamp,
       duration: info.gameDuration,
       teams,

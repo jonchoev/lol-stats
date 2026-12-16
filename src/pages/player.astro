@@ -827,6 +827,8 @@ const lookup = {
       opened.forEach((g) => g.closeFan());
       opened = [];
       svg.classList.toggle('focus', pi != null);
+      map?.classList.toggle('focus', pi != null);
+      map?.querySelectorAll('.mapdot.mine').forEach((m) => { m.classList.remove('mine', 'kill', 'death'); });
       if (pi == null) return;
       const layer = document.createElementNS(NS, 'g');
       layer.setAttribute('class', 'pmarks');
@@ -838,6 +840,7 @@ const lookup = {
         const grp = mark.closest('.grp') as any;
         if (grp && !opened.includes(grp)) { grp.openFan(); opened.push(grp); }
         mark.classList.add('mine');
+        mapDot(`k${i}`)?.classList.add('mine', kind);
         const c = mark.querySelector('circle')!;
         const g = document.createElementNS(NS, 'g');
         g.setAttribute('transform', `translate(${c.getAttribute('cx')} ${c.getAttribute('cy')})`);
@@ -852,19 +855,84 @@ const lookup = {
       tr.addEventListener('pointerleave', () => focusPlayer(null));
     });
 
+    const map = body.querySelector<SVGSVGElement>('.death-map svg');
+    const mapDot = (ev: string) => map?.querySelector<SVGGElement>(`.mapdot[data-ev="${ev}"]`);
+    const linkMap = (ev: string | null) => {
+      map?.querySelectorAll('.mapdot.active').forEach((x) => x.classList.remove('active'));
+      const dotEl = ev ? mapDot(ev) : null;
+      if (dotEl) { dotEl.classList.add('active'); dotEl.parentNode!.appendChild(dotEl); }
+    };
     svg.querySelectorAll<SVGGElement>('.mark').forEach((g) => {
       const on = (e: PointerEvent) => {
         hideCross();
         svg.querySelectorAll('.mark.active').forEach((x) => x.classList.remove('active'));
         g.classList.add('active');
+        linkMap(g.dataset.ev!);
         tip.hidden = false;
         tip.innerHTML = eventTip(d, g.dataset.ev!);
         placeTip(e.clientX, e.clientY);
       };
       g.addEventListener('pointerenter', on);
       g.addEventListener('pointerdown', on);
-      g.addEventListener('pointerleave', () => { g.classList.remove('active'); tip.hidden = true; });
+      g.addEventListener('pointerleave', () => { g.classList.remove('active'); linkMap(null); tip.hidden = true; });
     });
+    // and the other way: hovering a map dot highlights (and if needed fans out) its chart marker
+    let mapOpened: any = null;
+    map?.querySelectorAll<SVGGElement>('.mapdot').forEach((dotEl) => {
+      const ev = dotEl.dataset.ev!;
+      dotEl.addEventListener('pointerenter', (e) => {
+        linkMap(ev);
+        const mark = svg.querySelector<SVGGElement>(`.mark[data-ev="${ev}"]`);
+        if (mark) {
+          const grp = mark.closest('.grp') as any;
+          if (grp && grp !== mapOpened) { mapOpened?.closeFan(); grp.openFan(); mapOpened = grp; }
+          svg.querySelectorAll('.mark.active').forEach((x) => x.classList.remove('active'));
+          mark.classList.add('active');
+        }
+        const t = document.getElementById('tip');
+        if (t) {
+          if (t.parentElement !== dialog) dialog.appendChild(t);
+          t.innerHTML = eventTip(d, ev);
+          t.hidden = false;
+          const r = dotEl.getBoundingClientRect();
+          t.style.left = `${Math.max(8, Math.min(window.innerWidth - 260, r.left + r.width / 2 - 120))}px`;
+          t.style.top = `${r.bottom + 8}px`;
+        }
+      });
+      dotEl.addEventListener('pointerleave', () => {
+        linkMap(null);
+        svg.querySelectorAll('.mark.active').forEach((x) => x.classList.remove('active'));
+        mapOpened?.closeFan(); mapOpened = null;
+        const t = document.getElementById('tip'); if (t) t.hidden = true;
+      });
+    });
+  }
+
+  // ---------- death minimap ----------
+  // Map coordinate bounds (Riot units) for Summoner's Rift (11) and Howling Abyss (12)
+  const MAPS: Record<number, { min: [number, number]; max: [number, number] }> = {
+    11: { min: [-120, -120], max: [14870, 14980] },
+    12: { min: [-28, -19], max: [12849, 12858] },
+  };
+  function deathMap(d: any) {
+    const m = MAPS[d.mapId];
+    if (!m || !(d.kills ?? []).some((k: any) => k.x != null)) return '';
+    const S = 300;
+    const px = (x: number) => ((x - m.min[0]) / (m.max[0] - m.min[0])) * S;
+    const py = (y: number) => S - ((y - m.min[1]) / (m.max[1] - m.min[1])) * S;
+    const dots = (d.kills ?? []).map((k: any, i: number) => {
+      if (k.x == null) return '';
+      const team = d.players[k.victim]?.teamId === 100 ? 200 : 100; // the team that got the kill
+      const fill = k.killer == null ? '#9aa3b2' : team === 100 ? BLUE : RED;
+      return `<g class="mapdot" data-ev="k${i}" transform="translate(${px(k.x).toFixed(1)} ${py(k.y).toFixed(1)})">
+        <circle r="4.5" fill="${fill}" stroke="#0b0e14" stroke-width="1.5"/><circle r="8" fill="transparent"/></g>`;
+    }).join('');
+    return `<div class="death-map"><h3>Where kills happened</h3>
+      <svg viewBox="0 0 ${S} ${S}" role="img" aria-label="Minimap with a dot where each champion died">
+        <image href="/maps/map${d.mapId}.webp" width="${S}" height="${S}" opacity="0.75"/>
+        ${dots}
+      </svg>
+      <p class="muted small">Dot color is the team that got the kill. Hover a dot here or on the chart to link them.</p></div>`;
   }
 
   function teamTable(d: any, team: any) {
@@ -971,7 +1039,10 @@ const lookup = {
     const ordered = [...d.teams].sort((a: any, b: any) => Number(b.win) - Number(a.win));
     body.innerHTML = `
       <div class="tiles">${tile(blue)}${tile(red)}</div>
-      <section><h3>Gold advantage over time</h3>${goldChart(d)}</section>
+      <section class="chart-row">
+        <div><h3>Gold advantage over time</h3>${goldChart(d)}</div>
+        ${deathMap(d)}
+      </section>
       ${ordered.map((t: any) => teamTable(d, t)).join('')}
       <p class="muted small">Score compares each player with the other nine in this game on KDA, kill participation,
         damage, gold, CS per minute (vision for supports), vision and damage absorbed. MVP is the best player on the
@@ -1356,6 +1427,14 @@ const lookup = {
   .board tbody tr.me:hover td { background: #c8aa6e33; }
   .chart svg.focus .mark:not(.mine), .chart svg.focus .grp .stack { opacity: 0.25; }
   .chart .pmarks { pointer-events: none; }
+  .chart-row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 1rem; align-items: start; }
+  @media (max-width: 900px) { .chart-row { grid-template-columns: 1fr; } }
+  .death-map svg { width: 100%; height: auto; display: block; border-radius: 8px; border: 1px solid var(--border); background: #0b0e14; }
+  .death-map .mapdot { cursor: pointer; transition: transform 0.1s; }
+  .death-map .mapdot.active circle:first-child { r: 7; stroke: #fff; stroke-width: 2; }
+  .death-map svg.focus .mapdot:not(.mine) { opacity: 0.2; }
+  .death-map .mapdot.kill circle:first-child { r: 6; stroke: #c8aa6e; stroke-width: 2.5; }
+  .death-map .mapdot.death circle:first-child { r: 6; stroke: #c9ced8; stroke-width: 2.5; }
   .who { display: flex; align-items: center; gap: 0.5rem; }
   .who img { border-radius: 50%; }
   .who a { text-decoration: none; font-weight: 500; }

@@ -1,0 +1,150 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getChampions, getChampion, latestVersion, img, cleanHtml } from '../../lib/ddragon';
+
+export async function getStaticPaths() {
+  const champions = await getChampions();
+  return champions.map((c) => ({ params: { id: c.id } }));
+}
+
+const { id } = Astro.params;
+const [champ, version] = await Promise.all([getChampion(id!), latestVersion()]);
+const keys = ['Q', 'W', 'E', 'R'];
+
+const statRows: [string, string, string?][] = [
+  ['Health', 'hp', 'hpperlevel'],
+  ['Mana / Energy', 'mp', 'mpperlevel'],
+  ['Armor', 'armor', 'armorperlevel'],
+  ['Magic resist', 'spellblock', 'spellblockperlevel'],
+  ['Attack damage', 'attackdamage', 'attackdamageperlevel'],
+  ['Attack speed', 'attackspeed', 'attackspeedperlevel'],
+  ['Move speed', 'movespeed'],
+  ['Attack range', 'attackrange'],
+];
+---
+
+<Base title={champ.name} description={`${champ.name}, ${champ.title}: abilities, stats and tips.`}>
+  <section class="hero" style={`--splash: url(${img.splash(champ.id)})`}>
+    <img src={img.champion(version, champ.image.full)} alt="" width="96" height="96" />
+    <div>
+      <h1>{champ.name}</h1>
+      <p class="title">{champ.title}</p>
+      <p class="muted">{champ.tags.join(' · ')}</p>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Abilities</h2>
+    <div class="ability">
+      <img src={img.passive(version, champ.passive.image.full)} alt="" width="48" height="48" loading="lazy" />
+      <div>
+        <h3><span class="key">P</span>{champ.passive.name}</h3>
+        <p set:html={cleanHtml(champ.passive.description)} />
+      </div>
+    </div>
+    {
+      champ.spells.map((s, i) => (
+        <div class="ability">
+          <img src={img.spell(version, s.image.full)} alt="" width="48" height="48" loading="lazy" />
+          <div>
+            <h3>
+              <span class="key">{keys[i]}</span>
+              {s.name}
+            </h3>
+            <p set:html={cleanHtml(s.description)} />
+            <p class="muted small">
+              Cooldown {s.cooldownBurn}s
+              {s.costBurn !== '0' && <> · Cost {s.costBurn}</>}
+              {s.rangeBurn !== 'self' && <> · Range {s.rangeBurn}</>}
+            </p>
+          </div>
+        </div>
+      ))
+    }
+  </section>
+
+  <div class="cols">
+    <section class="panel">
+      <h2>Base stats</h2>
+      <table>
+        <tbody>
+          {
+            statRows.map(([label, base, per]) => (
+              <tr>
+                <th>{label}</th>
+                <td>
+                  {champ.stats[base]}
+                  {per && champ.stats[per] ? (
+                    <span class="muted"> (+{champ.stats[per]} per level)</span>
+                  ) : null}
+                </td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>Builds</h2>
+      <p class="muted">
+        Recommended items and runes based on real match data are coming next. They need match
+        statistics from the Riot API, which this site will collect once it has a production key.
+      </p>
+      <p><a href="/items">Browse all items →</a></p>
+    </section>
+  </div>
+
+  {
+    (champ.allytips.length > 0 || champ.enemytips.length > 0) && (
+      <div class="cols">
+        {champ.allytips.length > 0 && (
+          <section class="panel">
+            <h2>Playing as {champ.name}</h2>
+            <ul>{champ.allytips.map((t) => <li>{t}</li>)}</ul>
+          </section>
+        )}
+        {champ.enemytips.length > 0 && (
+          <section class="panel">
+            <h2>Playing against {champ.name}</h2>
+            <ul>{champ.enemytips.map((t) => <li>{t}</li>)}</ul>
+          </section>
+        )}
+      </div>
+    )
+  }
+</Base>
+
+<style>
+  .hero {
+    display: flex; align-items: center; gap: 1.25rem; padding: 2rem 1.5rem; border-radius: 10px;
+    margin-bottom: 1.25rem;
+    background:
+      linear-gradient(90deg, rgba(14, 17, 23, 0.95) 30%, rgba(14, 17, 23, 0.4)),
+      var(--splash) center 20% / cover;
+  }
+  .hero img { border-radius: 8px; border: 2px solid var(--accent); }
+  h1 { margin: 0; font-size: 2rem; }
+  .title { margin: 0; text-transform: capitalize; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 1rem 1.25rem; margin-bottom: 1.25rem;
+  }
+  h2 { margin-top: 0; font-size: 1.15rem; }
+  .ability { display: flex; gap: 1rem; padding: 0.75rem 0; border-top: 1px solid var(--border); }
+  .ability:first-of-type { border-top: none; }
+  .ability img { border-radius: 6px; flex-shrink: 0; }
+  .ability h3 { margin: 0 0 0.25rem; font-size: 1rem; display: flex; align-items: center; gap: 0.5rem; }
+  .ability p { margin: 0 0 0.25rem; }
+  .key {
+    display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 4px;
+    background: var(--accent); color: var(--bg); font-size: 0.8rem; font-weight: 700;
+  }
+  .small { font-size: 0.85rem; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.25rem; }
+  .cols .panel { margin-bottom: 0; }
+  .cols + .cols, .cols { margin-bottom: 1.25rem; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-weight: 500; color: var(--muted); padding: 0.3rem 0; }
+  td { text-align: right; }
+</style>

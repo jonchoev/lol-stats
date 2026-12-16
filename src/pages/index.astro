@@ -1,0 +1,93 @@
+---
+import Base from '../layouts/Base.astro';
+import { getChampions, latestVersion, img } from '../lib/ddragon';
+
+const [champions, version] = await Promise.all([getChampions(), latestVersion()]);
+const roles = [...new Set(champions.flatMap((c) => c.tags))].sort();
+---
+
+<Base title="Champions">
+  <div class="top">
+    <h1>Champions</h1>
+    <span class="muted">Patch data {version}</span>
+  </div>
+
+  <div class="filters">
+    <input id="search" type="search" placeholder="Search champions…" autocomplete="off" />
+    <div class="roles">
+      <button class="role active" data-role="">All</button>
+      {roles.map((r) => <button class="role" data-role={r}>{r}</button>)}
+    </div>
+  </div>
+
+  <ul class="grid" id="grid">
+    {
+      champions.map((c) => (
+        <li data-name={c.name.toLowerCase()} data-tags={c.tags.join(',')}>
+          <a href={`/champions/${c.id}`}>
+            <img
+              src={img.champion(version, c.image.full)}
+              alt=""
+              width="72"
+              height="72"
+              loading="lazy"
+              decoding="async"
+            />
+            <span>{c.name}</span>
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</Base>
+
+<script>
+  const search = document.getElementById('search') as HTMLInputElement;
+  const items = [...document.querySelectorAll<HTMLLIElement>('#grid li')];
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('.role')];
+  let role = '';
+
+  function apply() {
+    const q = search.value.trim().toLowerCase();
+    for (const li of items) {
+      const okName = !q || li.dataset.name!.includes(q);
+      const okRole = !role || li.dataset.tags!.split(',').includes(role);
+      li.hidden = !(okName && okRole);
+    }
+  }
+
+  search.addEventListener('input', apply);
+  for (const b of buttons) {
+    b.addEventListener('click', () => {
+      role = b.dataset.role ?? '';
+      buttons.forEach((x) => x.classList.toggle('active', x === b));
+      apply();
+    });
+  }
+</script>
+
+<style>
+  .top { display: flex; align-items: baseline; justify-content: space-between; }
+  h1 { margin: 0 0 1rem; }
+  .filters { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.25rem; }
+  input {
+    flex: 1 1 240px; padding: 0.6rem 0.8rem; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 1rem;
+  }
+  .roles { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .role {
+    padding: 0.4rem 0.75rem; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--muted); cursor: pointer;
+  }
+  .role.active { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+  .grid {
+    list-style: none; padding: 0; margin: 0;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 0.75rem;
+  }
+  .grid a {
+    display: flex; flex-direction: column; align-items: center; gap: 0.3rem;
+    text-decoration: none; font-size: 0.85rem; text-align: center;
+  }
+  .grid img { border-radius: 6px; border: 1px solid var(--border); }
+  .grid a:hover img { border-color: var(--accent); }
+</style>

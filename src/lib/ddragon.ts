@@ -1,0 +1,113 @@
+// Data Dragon: Riot's free static data CDN. Updated every patch, no API key needed.
+// All fetches run at build time, so visitors never hit Riot directly.
+
+const BASE = 'https://ddragon.leagueoflegends.com';
+const LANG = 'en_US';
+
+export interface ChampionSummary {
+  id: string;
+  key: string;
+  name: string;
+  title: string;
+  tags: string[];
+  image: { full: string };
+}
+
+export interface Spell {
+  id: string;
+  name: string;
+  description: string;
+  cooldownBurn: string;
+  costBurn: string;
+  rangeBurn: string;
+  image: { full: string };
+}
+
+export interface ChampionDetail extends ChampionSummary {
+  lore: string;
+  allytips: string[];
+  enemytips: string[];
+  info: { attack: number; defense: number; magic: number; difficulty: number };
+  stats: Record<string, number>;
+  passive: { name: string; description: string; image: { full: string } };
+  spells: Spell[];
+}
+
+export interface Item {
+  name: string;
+  plaintext: string;
+  description: string;
+  gold: { total: number; purchasable: boolean };
+  maps: Record<string, boolean>;
+  tags: string[];
+  into?: string[];
+  from?: string[];
+  inStore?: boolean;
+  requiredChampion?: string;
+  image: { full: string };
+}
+
+const cache = new Map<string, Promise<unknown>>();
+
+async function getJson<T>(url: string): Promise<T> {
+  if (!cache.has(url)) {
+    cache.set(
+      url,
+      fetch(url).then((r) => {
+        if (!r.ok) throw new Error(`Data Dragon ${r.status} for ${url}`);
+        return r.json();
+      }),
+    );
+  }
+  return cache.get(url) as Promise<T>;
+}
+
+export async function latestVersion(): Promise<string> {
+  const versions = await getJson<string[]>(`${BASE}/api/versions.json`);
+  return versions[0];
+}
+
+export async function getChampions(): Promise<ChampionSummary[]> {
+  const v = await latestVersion();
+  const data = await getJson<{ data: Record<string, ChampionSummary> }>(
+    `${BASE}/cdn/${v}/data/${LANG}/champion.json`,
+  );
+  return Object.values(data.data).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function getChampion(id: string): Promise<ChampionDetail> {
+  const v = await latestVersion();
+  const data = await getJson<{ data: Record<string, ChampionDetail> }>(
+    `${BASE}/cdn/${v}/data/${LANG}/champion/${id}.json`,
+  );
+  return data.data[id];
+}
+
+/** Items buyable on Summoner's Rift (map 11). */
+export async function getItems(): Promise<(Item & { id: string })[]> {
+  const v = await latestVersion();
+  const data = await getJson<{ data: Record<string, Item> }>(
+    `${BASE}/cdn/${v}/data/${LANG}/item.json`,
+  );
+  return Object.entries(data.data)
+    .map(([id, item]) => ({ id, ...item }))
+    .filter(
+      (i) => i.maps['11'] && i.gold.purchasable && i.inStore !== false && !i.requiredChampion,
+    )
+    .sort((a, b) => b.gold.total - a.gold.total);
+}
+
+export const img = {
+  champion: (v: string, file: string) => `${BASE}/cdn/${v}/img/champion/${file}`,
+  spell: (v: string, file: string) => `${BASE}/cdn/${v}/img/spell/${file}`,
+  passive: (v: string, file: string) => `${BASE}/cdn/${v}/img/passive/${file}`,
+  item: (v: string, file: string) => `${BASE}/cdn/${v}/img/item/${file}`,
+  splash: (id: string) => `${BASE}/cdn/img/champion/splash/${id}_0.jpg`,
+};
+
+/** Data Dragon descriptions contain custom tags; keep only safe formatting. */
+export function cleanHtml(s: string): string {
+  return s
+    .replace(/<br\s*\/?>/gi, '<br>')
+    .replace(/<(?!br>)[^>]+>/gi, '');
+}

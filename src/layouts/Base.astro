@@ -1,0 +1,69 @@
+---
+interface Props {
+  title: string;
+  description?: string;
+}
+const { title, description = 'Fast, ad-free League of Legends champion info and builds.' } =
+  Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <link rel="preconnect" href="https://ddragon.leagueoflegends.com" />
+    <title>{title} · LoL Stats</title>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">LoL Stats</a>
+      <nav>
+        <a href="/">Champions</a>
+        <a href="/items">Items</a>
+      </nav>
+    </header>
+    <main>
+      <slot />
+    </main>
+    <footer>
+      <p>
+        No ads, no trackers. LoL Stats isn't endorsed by Riot Games and doesn't reflect the views
+        or opinions of Riot Games or anyone officially involved in producing or managing Riot Games
+        properties. Riot Games, and all associated properties are trademarks or registered
+        trademarks of Riot Games, Inc.
+      </p>
+    </footer>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    color-scheme: dark;
+    --bg: #0e1117;
+    --panel: #171b24;
+    --border: #262c38;
+    --text: #e6e8ee;
+    --muted: #9aa3b2;
+    --accent: #c8aa6e;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; line-height: 1.5; }
+  a { color: inherit; }
+  header {
+    display: flex; align-items: center; gap: 2rem;
+    padding: 0.75rem 1.5rem; border-bottom: 1px solid var(--border); background: var(--panel);
+  }
+  .brand { font-weight: 700; color: var(--accent); text-decoration: none; font-size: 1.1rem; }
+  nav { display: flex; gap: 1.25rem; }
+  nav a { text-decoration: none; color: var(--muted); }
+  nav a:hover { color: var(--text); }
+  main { max-width: 1100px; margin: 0 auto; padding: 1.5rem; }
+  footer { max-width: 1100px; margin: 2rem auto; padding: 0 1.5rem; color: var(--muted); font-size: 0.75rem; }
+  img { display: block; }
+  .muted { color: var(--muted); }
+</style>

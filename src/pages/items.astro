@@ -1,0 +1,61 @@
+---
+import Base from '../layouts/Base.astro';
+import { getItems, latestVersion, img, cleanHtml } from '../lib/ddragon';
+
+const [items, version] = await Promise.all([getItems(), latestVersion()]);
+const finished = items.filter((i) => !i.into?.length && i.gold.total >= 2000);
+const other = items.filter((i) => !finished.includes(i));
+---
+
+<Base title="Items" description="Every Summoner's Rift item with cost and stats.">
+  <h1>Items</h1>
+  <input id="search" type="search" placeholder="Search items…" autocomplete="off" />
+
+  {
+    [
+      ['Finished items', finished],
+      ['Components and others', other],
+    ].map(([label, list]) => (
+      <section>
+        <h2>{label as string}</h2>
+        <ul class="list">
+          {(list as typeof items).map((i) => (
+            <li data-name={i.name.toLowerCase()}>
+              <details>
+                <summary>
+                  <img src={img.item(version, i.image.full)} alt="" width="40" height="40" loading="lazy" />
+                  <span class="name">{i.name}</span>
+                  <span class="gold">{i.gold.total}g</span>
+                </summary>
+                <div class="desc" set:html={cleanHtml(i.description)} />
+              </details>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))
+  }
+</Base>
+
+<script>
+  const search = document.getElementById('search') as HTMLInputElement;
+  const rows = [...document.querySelectorAll<HTMLLIElement>('.list li')];
+  search.addEventListener('input', () => {
+    const q = search.value.trim().toLowerCase();
+    for (const li of rows) li.hidden = !!q && !li.dataset.name!.includes(q);
+  });
+</script>
+
+<style>
+  input {
+    width: 100%; padding: 0.6rem 0.8rem; border-radius: 6px; margin-bottom: 1rem;
+    border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 1rem;
+  }
+  .list { list-style: none; padding: 0; display: grid; gap: 0.4rem; }
+  details { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+  summary { display: flex; align-items: center; gap: 0.75rem; padding: 0.4rem 0.75rem; cursor: pointer; }
+  summary img { border-radius: 4px; }
+  .name { flex: 1; }
+  .gold { color: var(--accent); }
+  .desc { padding: 0 1rem 0.75rem 4rem; color: var(--muted); font-size: 0.9rem; }
+</style>

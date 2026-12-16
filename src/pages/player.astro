@@ -108,7 +108,13 @@ const lookup = {
     }
     return `<span class="role-slot" title="${esc(label)}">${inner}</span>`;
   }
-  // six inventory slots, the role quest slot, then the trinket
+  // match list: items 1-3, quest slot / items 4-6, trinket (two even rows of three)
+  const cardSlots = (items: number[], roleItem: number, role: string) =>
+    items.slice(0, 3).map(itemImg).join('') +
+    (roleSlot(role, roleItem, items) || '<span class="empty"></span>') +
+    items.slice(3, 6).map(itemImg).join('') +
+    itemImg(items[6]);
+  // scoreboard: six inventory slots, the role quest slot, then the trinket
   const itemSlots = (items: number[], roleItem: number, role: string) =>
     items.slice(0, 6).map(itemImg).join('') + roleSlot(role, roleItem, items) + itemImg(items[6]);
   const emblem = (tier: string, size: number) =>
@@ -191,7 +197,7 @@ const lookup = {
                 <div>${m.damage.toLocaleString()} dmg</div>
                 <div>Vision ${m.vision}</div>
               </div>
-              <div class="items">${itemSlots(m.items, m.roleItem, m.role)}</div>
+              <div class="items card-items">${cardSlots(m.items, m.roleItem, m.role)}</div>
               <div class="players small">
                 ${[100, 200].map((team) => `<div>${m.players.filter((p: any) => p.teamId === team).map((p: any) => `
                   <a href="/player?riotId=${encodeURIComponent(`${p.name}#${p.tag}`)}&platform=${esc(d.platform)}" title="${esc(p.name)}#${esc(p.tag)}">
@@ -449,6 +455,7 @@ const lookup = {
   .rank { display: flex; align-items: center; gap: 0.6rem; }
   .rankline { display: flex; align-items: center; gap: 0.25rem; }
   .role-slot img { width: 100%; height: 100%; }
+  .card-items .role-slot, .card-items > :nth-child(8) { margin-left: 4px; }
   .board .col img { width: 16px; height: 16px; }
   .role-slot img, .role-slot .empty { outline: 1px solid var(--accent); outline-offset: -1px; }
   .small { font-size: 0.85rem; }

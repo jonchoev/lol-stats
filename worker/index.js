@@ -80,6 +80,7 @@ function trimMatch(m, puuid) {
     damage: me.totalDamageDealtToChampions,
     vision: me.visionScore,
     items: [me.item0, me.item1, me.item2, me.item3, me.item4, me.item5, me.item6],
+    roleItem: me.roleBoundItem || 0, // bot lane quest: extra slot for boots
     spells: [me.summoner1Id, me.summoner2Id],
     keystone: me.perks?.styles?.[0]?.selections?.[0]?.perk ?? null,
     secondaryStyle: me.perks?.styles?.[1]?.style ?? null,
@@ -121,7 +122,7 @@ async function playerLookup(env, riotId, platform) {
   const matches = (
     await Promise.all(
       (ids ?? []).map((id) =>
-        cached(`match/${id}/${puuid}`, MATCH_TTL, async () => {
+        cached(`match-v2/${id}/${puuid}`, MATCH_TTL, async () => {
           const m = await riot(env, region, `/lol/match/v5/matches/${id}`);
           return m ? trimMatch(m, puuid) : null;
         }),
@@ -190,7 +191,7 @@ async function matchAnalysis(env, matchId, platform) {
   if (!region) throw new RiotError(400, 'Unknown region.');
   if (!/^[A-Z0-9]+_\d+$/.test(matchId)) throw new RiotError(400, 'Invalid match id.');
 
-  const base = await cached(`analysis/${matchId}`, MATCH_TTL, async () => {
+  const base = await cached(`analysis-v2/${matchId}`, MATCH_TTL, async () => {
     const [m, tl] = await Promise.all([
       riot(env, region, `/lol/match/v5/matches/${matchId}`),
       riot(env, region, `/lol/match/v5/matches/${matchId}/timeline`),
@@ -225,6 +226,7 @@ async function matchAnalysis(env, matchId, platform) {
         vision: p.visionScore,
         wards: p.wardsPlaced,
         items: [p.item0, p.item1, p.item2, p.item3, p.item4, p.item5, p.item6],
+        roleItem: p.roleBoundItem || 0,
         spells: [p.summoner1Id, p.summoner2Id],
         keystone: p.perks?.styles?.[0]?.selections?.[0]?.perk ?? null,
         secondaryStyle: p.perks?.styles?.[1]?.style ?? null,

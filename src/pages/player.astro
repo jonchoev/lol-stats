@@ -82,6 +82,13 @@ const lookup = {
   };
   const itemImg = (id: number) =>
     id ? `<img src="${DD}/${L.version}/img/item/${id}.png" alt="${esc(L.items[id] ?? '')}" title="${esc(L.items[id] ?? '')}" width="28" height="28" loading="lazy">` : '<span class="empty"></span>';
+  // six inventory slots, the bot lane quest boots slot (when earned), then the trinket
+  const itemSlots = (items: number[], roleItem: number) =>
+    items.slice(0, 6).map(itemImg).join('') +
+    (roleItem ? `<span class="role-slot" title="Role quest slot">${itemImg(roleItem)}</span>` : '') +
+    itemImg(items[6]);
+  const emblem = (tier: string, size: number) =>
+    tier ? `<img class="emblem" src="/ranks/${tier.toLowerCase()}.webp" alt="" width="${size}" height="${size}" loading="lazy">` : '';
   const spellImg = (id: number) => {
     const s = L.spells[id];
     return s ? `<img src="${DD}/${L.version}/img/spell/${s.img}" alt="${esc(s.name)}" title="${esc(s.name)}" width="22" height="22" loading="lazy">` : '';
@@ -106,9 +113,12 @@ const lookup = {
     const ranked = queues.length
       ? queues.map((r: any) => `
         <div class="rank">
+          ${emblem(r.tier, 56)}
+          <div>
           <div class="muted small">${esc(TIER_NAMES[r.queue] ?? r.queue)}</div>
           <div class="tier">${esc(cap(r.tier))} ${['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(r.tier) ? '' : esc(r.rank)} <span class="muted">${r.lp} LP</span></div>
           <div class="small">${r.wins}W ${r.losses}L · ${pct(r.wins / Math.max(1, r.wins + r.losses))}</div>
+          </div>
         </div>`).join('')
       : '<div class="rank muted">Unranked this season</div>';
 
@@ -157,7 +167,7 @@ const lookup = {
                 <div>${m.damage.toLocaleString()} dmg</div>
                 <div>Vision ${m.vision}</div>
               </div>
-              <div class="items">${m.items.map(itemImg).join('')}</div>
+              <div class="items">${itemSlots(m.items, m.roleItem)}</div>
               <div class="players small">
                 ${[100, 200].map((team) => `<div>${m.players.filter((p: any) => p.teamId === team).map((p: any) => `
                   <a href="/player?riotId=${encodeURIComponent(`${p.name}#${p.tag}`)}&platform=${esc(d.platform)}" title="${esc(p.name)}#${esc(p.tag)}">
@@ -284,7 +294,7 @@ const lookup = {
                 ${champImg(p.championId, 32)}
                 <div>
                   <a href="/player?riotId=${encodeURIComponent(`${p.name}#${p.tag}`)}&platform=${esc(d.platform)}">${esc(p.name)}</a>
-                  <div class="muted small">${rankText(p.rank)}</div>
+                  <div class="muted small rankline">${p.rank ? emblem(p.rank.tier, 18) : ''}${rankText(p.rank)}</div>
                 </div>
               </div></td>
               <td class="score">
@@ -297,7 +307,7 @@ const lookup = {
               <td><div>${p.damage.toLocaleString()}</div><div class="bar"><span style="width:${(p.damage / maxDmg) * 100}%"></span></div></td>
               <td>${fmtGold(p.gold)}</td>
               <td><div>${p.vision}</div><div class="muted small">${p.wards} wards</div></td>
-              <td><div class="items">${p.items.map(itemImg).join('')}</div></td>
+              <td><div class="items">${itemSlots(p.items, p.roleItem)}</div></td>
             </tr>`).join('')}</tbody>
         </table></div>
       </section>`;
@@ -410,6 +420,9 @@ const lookup = {
   .profile .icon { border-radius: 12px; border: 2px solid var(--accent); }
   .ranks { display: flex; gap: 2rem; margin-left: auto; flex-wrap: wrap; }
   .tier { font-weight: 600; font-size: 1.1rem; }
+  .rank { display: flex; align-items: center; gap: 0.6rem; }
+  .rankline { display: flex; align-items: center; gap: 0.25rem; }
+  .role-slot img, .role-slot .empty { outline: 1px solid var(--accent); outline-offset: -1px; }
   .small { font-size: 0.85rem; }
   .big { font-size: 1.15rem; font-weight: 600; margin: 0.25rem 0 0.75rem; }
   .layout { display: grid; grid-template-columns: 260px 1fr; gap: 1.25rem; align-items: start; }
@@ -493,7 +506,7 @@ const lookup = {
   .place { font-size: 0.8rem; color: var(--muted); }
   .bar { height: 4px; background: #0006; border-radius: 2px; margin-top: 3px; width: 70px; }
   .bar span { display: block; height: 100%; background: var(--muted); border-radius: 2px; }
-  .board .items { grid-template-columns: repeat(7, 24px); }
+  .board .items { grid-template-columns: repeat(8, 24px); }
   .board .items img, .board .items .empty { width: 24px; height: 24px; }
   @media (max-width: 640px) { .tiles { grid-template-columns: 1fr; } }
 

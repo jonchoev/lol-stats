@@ -1,0 +1,52 @@
+# Collects high-elo ranked matches and updates champion builds.
+#
+# Public repos get unlimited Actions minutes, so they collect almost around the clock
+# (4 runs of about 5.5 hours). Private repos get 2,000 free minutes a month, so they
+# only use the 12:00 UTC run, for 45 minutes.
+#
+# Needs a repository secret named RIOT_API_KEY (Settings > Secrets and variables > Actions).
+# A dev key expires every 24 hours; a Personal or Production key does not.
+name: Collect builds
+
+on:
+  schedule:
+    - cron: "0 0,6,18 * * *"
+    - cron: "0 12 * * *"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "Minutes to collect for"
+        default: "30"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect-builds
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' || github.event.schedule == '0 12 * * *' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Collect matches
+        env:
+          RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
+          MAX_MINUTES: ${{ inputs.minutes || (github.event.repository.private && '45' || '330') }}
+        run: node scripts/collect.mjs
+      - name: Commit new data (Cloudflare rebuilds the site on push)
+        if: ${{ always() }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data src/data 2>/dev/null || exit 0
+          git diff --cached --quiet && exit 0
+          git commit -m "Update builds data"
+          git pull --rebase
+          git push

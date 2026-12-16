@@ -114,3 +114,31 @@ export function cleanHtml(s: string): string {
     .replace(/<br\s*\/?>/gi, '<br>')
     .replace(/<(?!br>)[^>]+>/gi, '');
 }
+
+export interface Rune {
+  id: number;
+  key: string;
+  icon: string;
+  name: string;
+}
+export interface RuneTree extends Rune {
+  slots: { runes: Rune[] }[];
+}
+
+export async function getRuneTrees(): Promise<RuneTree[]> {
+  const v = await latestVersion();
+  return getJson<RuneTree[]>(`${BASE}/cdn/${v}/data/${LANG}/runesReforged.json`);
+}
+
+export const runeIcon = (icon: string) => `${BASE}/cdn/img/${icon}`;
+
+/** Stat shard ids are not in Data Dragon. */
+export const SHARDS: Record<string, string> = {
+  '5001': 'Health (scaling)',
+  '5005': 'Attack speed',
+  '5007': 'Ability haste',
+  '5008': 'Adaptive force',
+  '5010': 'Move speed',
+  '5011': 'Health',
+  '5013': 'Tenacity and slow resist',
+};

@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import Builds from '../../components/Builds.astro';
 import { getChampions, getChampion, latestVersion, img, cleanHtml } from '../../lib/ddragon';
 
 export async function getStaticPaths() {
@@ -32,6 +33,8 @@ const statRows: [string, string, string?][] = [
       <p class="muted">{champ.tags.join(' · ')}</p>
     </div>
   </section>
+
+  <Builds champion={champ.id} name={champ.name} />
 
   <section class="panel">
     <h2>Abilities</h2>
@@ -85,14 +88,6 @@ const statRows: [string, string, string?][] = [
       </table>
     </section>
 
-    <section class="panel">
-      <h2>Builds</h2>
-      <p class="muted">
-        Recommended items and runes based on real match data are coming next. They need match
-        statistics from the Riot API, which this site will collect once it has a production key.
-      </p>
-      <p><a href="/items">Browse all items →</a></p>
-    </section>
   </div>
 
   {
@@ -126,11 +121,6 @@ const statRows: [string, string, string?][] = [
   .hero img { border-radius: 8px; border: 2px solid var(--accent); }
   h1 { margin: 0; font-size: 2rem; }
   .title { margin: 0; text-transform: capitalize; }
-  .panel {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
-    padding: 1rem 1.25rem; margin-bottom: 1.25rem;
-  }
-  h2 { margin-top: 0; font-size: 1.15rem; }
   .ability { display: flex; gap: 1rem; padding: 0.75rem 0; border-top: 1px solid var(--border); }
   .ability:first-of-type { border-top: none; }
   .ability img { border-radius: 6px; flex-shrink: 0; }

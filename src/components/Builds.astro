@@ -1,0 +1,190 @@
+---
+// Recommended builds from collected high-elo ranked matches (scripts/collect.mjs).
+import { getItems, getRuneTrees, latestVersion, img, runeIcon, SHARDS } from '../lib/ddragon';
+
+interface Stat { key: string; games: number; winRate: number }
+interface RoleBuild {
+  role: string; games: number; winRate: number;
+  core: Stat[]; starting: Stat[]; boots: Stat[]; runes: Stat[]; shards: Stat[]; skills: Stat[];
+}
+interface BuildsFile {
+  patch: string; matches: number; updated: string; region: string; tiers: string[];
+  champions: Record<string, RoleBuild[]>;
+}
+
+interface Props { champion: string; name: string }
+const { champion, name } = Astro.props;
+
+// builds.json only exists once the collector has run, so load it optionally
+const files = import.meta.glob<{ default: BuildsFile }>('../data/builds.json', { eager: true });
+const data = Object.values(files)[0]?.default;
+const lookup = Object.fromEntries(
+  Object.entries(data?.champions ?? {}).map(([k, v]) => [k.toLowerCase(), v]),
+);
+const roles = lookup[champion.toLowerCase()] ?? [];
+
+const [version, items, trees] = await Promise.all([latestVersion(), getItems(), getRuneTrees()]);
+const itemById = new Map(items.map((i) => [i.id, i]));
+const runeById = new Map<number, { name: string; icon: string }>();
+for (const t of trees) {
+  runeById.set(t.id, t);
+  for (const s of t.slots) for (const r of s.runes) runeById.set(r.id, r);
+}
+
+const ROLE_NAMES: Record<string, string> = {
+  TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mid', BOTTOM: 'Bot', UTILITY: 'Support',
+};
+const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
+const itemList = (key: string) =>
+  key.split(',').map((id) => ({ id, name: itemById.get(id)?.name ?? `Item ${id}`, image: itemById.get(id)?.image.full ?? `${id}.png` }));
+const runePage = (key: string) => {
+  const ids = key.split('-').map(Number);
+  return { primary: ids[0], keystone: ids[1], primaryRunes: ids.slice(2, 5), secondary: ids[5], secondaryRunes: ids.slice(6) };
+};
+const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+---
+
+<section class="panel builds">
+  <h2>Builds</h2>
+  {
+    roles.length === 0 ? (
+      <p class="muted">
+        Not enough ranked games with {name} on this patch yet. Builds appear once the daily match
+        collection has seen enough games.
+      </p>
+    ) : (
+      <>
+        <p class="muted small">
+          From {data!.matches.toLocaleString()} {data!.tiers.join(', ')} solo queue games on patch {data!.patch},
+          {' '}{data!.region.toUpperCase()}. Updated {updated}.
+        </p>
+        {roles.map((r, idx) => (
+          <details open={idx === 0}>
+            <summary>
+              <strong>{ROLE_NAMES[r.role] ?? r.role}</strong>
+              <span class="muted">
+                {r.games.toLocaleString()} games · {pct(r.winRate)} win rate
+              </span>
+              {r.games < 30 && <span class="warn">small sample</span>}
+            </summary>
+
+            <div class="grid">
+              {r.runes[0] && (() => {
+                const pg = runePage(r.runes[0].key);
+                const ks = runeById.get(pg.keystone);
+                return (
+                  <div class="block">
+                    <h3>Runes</h3>
+                    <div class="runes">
+                      {ks && <img class="keystone" src={runeIcon(ks.icon)} alt={ks.name} title={ks.name} width="44" height="44" loading="lazy" />}
+                      {pg.primaryRunes.map((id) => runeById.get(id)).filter(Boolean).map((x) => (
+                        <img src={runeIcon(x!.icon)} alt={x!.name} title={x!.name} width="30" height="30" loading="lazy" />
+                      ))}
+                      <span class="sep" />
+                      {pg.secondaryRunes.map((id) => runeById.get(id)).filter(Boolean).map((x) => (
+                        <img src={runeIcon(x!.icon)} alt={x!.name} title={x!.name} width="30" height="30" loading="lazy" />
+                      ))}
+                    </div>
+                    <p class="small">
+                      {ks?.name} · {runeById.get(pg.secondary)?.name}
+                      <span class="muted"> · {pct(r.runes[0].winRate)} WR, {r.runes[0].games} games</span>
+                    </p>
+                    {r.shards[0] && (
+                      <p class="muted small">Shards: {r.shards[0].key.split('-').map((s) => SHARDS[s] ?? s).join(', ')}</p>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {r.skills[0] && (
+                <div class="block">
+                  <h3>Skill max order</h3>
+                  <p class="skills">
+                    {r.skills[0].key.split('').map((k, i) => (
+                      <>{i > 0 && <span class="muted">›</span>}<span class="key">{k}</span></>
+                    ))}
+                  </p>
+                  <p class="muted small">{pct(r.skills[0].winRate)} WR, {r.skills[0].games} games</p>
+                </div>
+              )}
+
+              {r.starting.length > 0 && (
+                <div class="block">
+                  <h3>Starting items</h3>
+                  {r.starting.slice(0, 2).map((s) => (
+                    <div class="row">
+                      <span class="icons">
+                        {itemList(s.key).map((i) => (
+                          <img src={img.item(version, i.image)} alt={i.name} title={i.name} width="32" height="32" loading="lazy" />
+                        ))}
+                      </span>
+                      <span class="muted small">{pct(s.winRate)} · {s.games}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {r.boots.length > 0 && (
+                <div class="block">
+                  <h3>Boots</h3>
+                  {r.boots.slice(0, 2).map((s) => (
+                    <div class="row">
+                      <span class="icons">
+                        {itemList(s.key).map((i) => (
+                          <img src={img.item(version, i.image)} alt={i.name} title={i.name} width="32" height="32" loading="lazy" />
+                        ))}
+                      </span>
+                      <span class="muted small">{pct(s.winRate)} · {s.games}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {r.core.length > 0 && (
+              <div class="block">
+                <h3>Core item paths</h3>
+                {r.core.slice(0, 3).map((s) => (
+                  <div class="row">
+                    <span class="icons path">
+                      {itemList(s.key).map((i, n) => (
+                        <>
+                          {n > 0 && <span class="muted">›</span>}
+                          <img src={img.item(version, i.image)} alt={i.name} title={i.name} width="40" height="40" loading="lazy" />
+                        </>
+                      ))}
+                    </span>
+                    <span class="small">
+                      {pct(s.winRate)} <span class="muted">WR · {s.games} games</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </details>
+        ))}
+      </>
+    )
+  }
+</section>
+
+<style>
+  .builds details { border-top: 1px solid var(--border); padding: 0.5rem 0; }
+  .builds summary { cursor: pointer; display: flex; gap: 0.75rem; align-items: baseline; padding: 0.25rem 0; }
+  .warn { font-size: 0.75rem; color: #e0a458; border: 1px solid #e0a458; border-radius: 999px; padding: 0 0.5rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin: 0.5rem 0; }
+  .block h3 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 0.5rem 0; }
+  .block p { margin: 0.25rem 0; }
+  .runes { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+  .runes img { border-radius: 50%; background: #0008; }
+  .sep { width: 0.5rem; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.25rem 0; }
+  .icons { display: flex; align-items: center; gap: 0.3rem; }
+  .icons img { border-radius: 4px; border: 1px solid var(--border); }
+  .skills { display: flex; gap: 0.4rem; align-items: center; }
+  .key {
+    display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 4px;
+    background: var(--accent); color: var(--bg); font-weight: 700;
+  }
+  .small { font-size: 0.85rem; }
+</style>

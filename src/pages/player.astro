@@ -740,18 +740,27 @@ const lookup = {
       return `<strong>${mmss(k.t)}</strong>${row}
         ${k.assists.length ? `<span class="kassist"><span class="muted small">Assists</span>${k.assists.map((i: number) => icon(i, killTeam, 18)).join('')}</span>` : ''}`;
     }
+    // objectives: who took it (ringed in their team color) ⚔ the objective
     const o = d.objectives[+key.slice(1)];
     const label = o.kind === 'dragon' ? DRAKES[o.type] ?? 'Dragon'
       : o.kind === 'tower' || o.kind === 'inhibitor'
         ? `${o.team === 100 ? 'Red' : 'Blue'}'s ${esc(o.type)} ${o.kind}`.replace(/\s+/g, ' ')
         : OBJ_NAMES[o.kind] ?? o.kind;
-    const verb = o.kind === 'tower' || o.kind === 'inhibitor' ? 'destroyed' : 'took';
-    if (!full) {
-      return `<span class="line"><span class="muted time">${mmss(o.t)}</span>${verb === 'took' ? '' : 'Destroyed '}<strong>${label}</strong>
-        ${o.by != null ? `<span class="muted">·</span>${who(o.by)}` : ''}</span>`;
-    }
-    return `<strong>${mmss(o.t)}</strong><br>${o.team === 300 ? 'Neutral' : teamName(o.team)} ${verb} <strong>${label}</strong>
-      ${o.by != null ? `<br><span class="muted">Last hit:</span> <span class="line">${who(o.by)}</span>` : ''}`;
+    const oring = (team: number) => (team === 100 ? BLUE : team === 200 ? RED : '#9aa3b2');
+    const building = o.kind === 'tower' || o.kind === 'inhibitor';
+    const lost = o.team === 100 ? 200 : 100; // the side whose building fell
+    const objIconSrc = o.kind === 'dragon' ? `drake-${o.type}` : `${o.kind}-${(building ? lost : o.team) === 100 ? 'blue' : 'red'}`;
+    const osize = full ? 30 : 20;
+    const taker = o.by != null
+      ? `<span class="kicon" style="--ring:${oring(o.team)}">${champImg(d.players[o.by].championId, osize)}</span>`
+      : `<span class="kicon" style="--ring:${oring(o.team)}"><img src="/objectives/tower-${o.team === 100 ? 'blue' : 'red'}.webp" alt="" width="${osize}" height="${osize}"></span>`;
+    const target = `<span class="kicon obj-icon" style="--ring:${building ? oring(lost) : '#9aa3b2'}" title="${esc(label)}">
+      <img src="/objectives/${objIconSrc}.webp" alt="${esc(label)}" width="${osize}" height="${osize}"></span>`;
+    const sword = `<svg class="ksword" viewBox="-6 -6 12 12" width="14" height="14" aria-label="took"><g stroke="#e6e8ee" stroke-linecap="round">
+      <path d="M4.5-4.5L-2 2" stroke-width="1.6"/><path d="M-4.2-0.2L0.2 4.2" stroke-width="1.4"/><path d="M-2.2 2.2L-4.6 4.6" stroke-width="2"/></g></svg>`;
+    const orow = `<span class="krow">${taker}${sword}${target}</span>`;
+    if (!full) return `<span class="line"><span class="muted time">${mmss(o.t)}</span>${orow}</span>`;
+    return `<strong>${mmss(o.t)}</strong>${orow}`;
   }
 
   function wireChart(d: any) {
@@ -1486,6 +1495,7 @@ const lookup = {
   .krow { display: inline-flex; align-items: center; gap: 0.35rem; margin: 0.25rem 0; }
   .kicon { display: inline-flex; border-radius: 50%; box-shadow: 0 0 0 2px var(--ring); background: #0b0e14; }
   .kicon img { border-radius: 50%; display: block; }
+  .kicon.obj-icon img { border-radius: 50%; padding: 2px; box-sizing: border-box; }
   .knames { display: block; }
   .kassist { display: flex; align-items: center; gap: 0.35rem; margin-top: 0.3rem; }
   .chart .count { font-size: 9px; font-weight: 700; fill: #0e1117; pointer-events: none; }

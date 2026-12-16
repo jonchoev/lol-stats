@@ -251,13 +251,19 @@ async function rankDetails(env, puuid, queue) {
 
 // "Update" button: skip the 2-minute profile cache, at most once a minute per player
 const UPDATE_COOLDOWN = 60;
-async function allowUpdate(puuid) {
-  const cache = typeof caches !== 'undefined' ? caches.default : null;
-  if (!cache) return true;
-  const req = new Request(`https://cache.internal/updated/${puuid}`);
-  if (await cache.match(req)) return false;
-  await cache.put(req, new Response(String(Date.now()), { headers: { 'cache-control': `max-age=${UPDATE_COOLDOWN}` } }));
-  return true;
+async function allowUpdate(env, puuid) {
+  if (!env.DB) return true;
+  try {
+    await env.DB.prepare('CREATE TABLE IF NOT EXISTS updates (puuid TEXT PRIMARY KEY, at INTEGER)').run();
+    const now = Date.now();
+    // one statement: only succeeds (changes = 1) if the last update is older than the cooldown
+    const r = await env.DB.prepare(`INSERT INTO updates VALUES (?, ?)
+      ON CONFLICT(puuid) DO UPDATE SET at = excluded.at WHERE updates.at < ?`)
+      .bind(puuid, now, now - UPDATE_COOLDOWN * 1000).run();
+    return (r.meta?.changes ?? r.changes ?? 1) > 0;
+  } catch {
+    return true;
+  }
 }
 
 async function playerLookup(env, riotId, platform, ctx, wantFresh = false) {
@@ -274,7 +280,7 @@ async function playerLookup(env, riotId, platform, ctx, wantFresh = false) {
   if (!account) throw new RiotError(404, `No player found for ${gameName}#${tagLine}.`);
   const { puuid } = account;
 
-  const fresh = wantFresh && (await allowUpdate(puuid));
+  const fresh = wantFresh && (await allowUpdate(env, puuid));
   const [summoner, ranked, ids] = await Promise.all([
     cached(`summ/${platform}/${puuid}`, PROFILE_TTL, () =>
       riot(env, platform, `/lol/summoner/v4/summoners/by-puuid/${puuid}`), fresh),

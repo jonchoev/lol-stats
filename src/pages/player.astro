@@ -1,0 +1,255 @@
+---
+import Base from '../layouts/Base.astro';
+import { getChampions, getItemNames, getRuneTrees, getSummonerSpells, latestVersion } from '../lib/ddragon';
+
+// Small lookup tables the browser needs to turn ids into names and icons.
+const [version, champions, items, trees, spells] = await Promise.all([
+  latestVersion(), getChampions(), getItemNames(), getRuneTrees(), getSummonerSpells(),
+]);
+const runes: Record<number, string> = {};
+for (const t of trees) {
+  runes[t.id] = t.icon;
+  for (const r of t.slots[0].runes) runes[r.id] = r.icon; // keystones
+}
+const lookup = {
+  version,
+  champions: Object.fromEntries(champions.map((c) => [c.key, { id: c.id, name: c.name, img: c.image.full }])),
+  items,
+  spells: Object.fromEntries(spells.map((s) => [s.key, { name: s.name, img: s.image.full }])),
+  runes,
+};
+---
+
+<Base title="Player lookup" description="Look up any League of Legends player's rank and recent matches, ad-free.">
+  <h1>Player lookup</h1>
+  <form id="form" class="search">
+    <input id="riotId" name="riotId" type="search" placeholder="Riot ID, e.g. Name#NA1" required />
+    <select id="platform" name="platform" aria-label="Region">
+      <option value="na1">NA</option>
+    </select>
+    <button type="submit">Search</button>
+  </form>
+
+  <div id="status" class="muted"></div>
+  <div id="result"></div>
+</Base>
+
+<script is:inline type="application/json" id="lookup" set:html={JSON.stringify(lookup)} />
+
+<script>
+  const L = JSON.parse(document.getElementById('lookup')!.textContent!);
+  const DD = 'https://ddragon.leagueoflegends.com/cdn';
+  const QUEUES: Record<number, string> = {
+    420: 'Ranked Solo/Duo', 440: 'Ranked Flex', 400: 'Normal Draft', 430: 'Normal Blind',
+    490: 'Quickplay', 450: 'ARAM', 1700: 'Arena', 1900: 'URF', 900: 'ARURF', 0: 'Custom',
+  };
+  const TIER_NAMES: Record<string, string> = {
+    RANKED_SOLO_5x5: 'Ranked Solo/Duo', RANKED_FLEX_SR: 'Ranked Flex',
+  };
+
+  const form = document.getElementById('form') as HTMLFormElement;
+  const input = document.getElementById('riotId') as HTMLInputElement;
+  const platform = document.getElementById('platform') as HTMLSelectElement;
+  const status = document.getElementById('status')!;
+  const result = document.getElementById('result')!;
+
+  const esc = (s: unknown) =>
+    String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+  const cap = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
+  const pct = (n: number) => `${Math.round(n * 100)}%`;
+
+  function ago(ms: number) {
+    const m = Math.round((Date.now() - ms) / 60000);
+    if (m < 60) return `${m} min ago`;
+    const h = Math.round(m / 60);
+    if (h < 24) return `${h} hr ago`;
+    const d = Math.round(h / 24);
+    return `${d} day${d > 1 ? 's' : ''} ago`;
+  }
+  const dur = (s: number) => `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+  const champ = (id: number) => L.champions[id] ?? { id: '', name: 'Unknown', img: '' };
+  const champImg = (id: number, size: number) => {
+    const c = champ(id);
+    return c.img ? `<img src="${DD}/${L.version}/img/champion/${c.img}" alt="${esc(c.name)}" title="${esc(c.name)}" width="${size}" height="${size}" loading="lazy">` : '';
+  };
+  const itemImg = (id: number) =>
+    id ? `<img src="${DD}/${L.version}/img/item/${id}.png" alt="${esc(L.items[id] ?? '')}" title="${esc(L.items[id] ?? '')}" width="28" height="28" loading="lazy">` : '<span class="empty"></span>';
+  const spellImg = (id: number) => {
+    const s = L.spells[id];
+    return s ? `<img src="${DD}/${L.version}/img/spell/${s.img}" alt="${esc(s.name)}" title="${esc(s.name)}" width="22" height="22" loading="lazy">` : '';
+  };
+  const runeImg = (id: number | null, size: number) =>
+    id && L.runes[id] ? `<img class="rune" src="${DD}/img/${L.runes[id]}" alt="" width="${size}" height="${size}" loading="lazy">` : '';
+
+  function render(d: any) {
+    const games = d.matches.filter((m: any) => !m.remake);
+    const wins = games.filter((m: any) => m.win).length;
+    const byChamp: Record<number, { games: number; wins: number; k: number; d: number; a: number }> = {};
+    for (const m of games) {
+      const c = (byChamp[m.championId] ??= { games: 0, wins: 0, k: 0, d: 0, a: 0 });
+      c.games++; if (m.win) c.wins++; c.k += m.kills; c.d += m.deaths; c.a += m.assists;
+    }
+    const top = Object.entries(byChamp).sort((a, b) => b[1].games - a[1].games).slice(0, 5);
+
+    const order = ['RANKED_SOLO_5x5', 'RANKED_FLEX_SR'];
+    const queues = d.ranked
+      .filter((r: any) => order.includes(r.queue))
+      .sort((a: any, b: any) => order.indexOf(a.queue) - order.indexOf(b.queue));
+    const ranked = queues.length
+      ? queues.map((r: any) => `
+        <div class="rank">
+          <div class="muted small">${esc(TIER_NAMES[r.queue] ?? r.queue)}</div>
+          <div class="tier">${esc(cap(r.tier))} ${['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(r.tier) ? '' : esc(r.rank)} <span class="muted">${r.lp} LP</span></div>
+          <div class="small">${r.wins}W ${r.losses}L · ${pct(r.wins / Math.max(1, r.wins + r.losses))}</div>
+        </div>`).join('')
+      : '<div class="rank muted">Unranked this season</div>';
+
+    result.innerHTML = `
+      <section class="panel profile">
+        <img class="icon" src="${DD}/${L.version}/img/profileicon/${d.summoner.iconId}.png" alt="" width="72" height="72">
+        <div>
+          <h2>${esc(d.account.gameName)} <span class="muted">#${esc(d.account.tagLine)}</span></h2>
+          <div class="muted">Level ${d.summoner.level} · ${esc(d.platform.toUpperCase())}</div>
+        </div>
+        <div class="ranks">${ranked}</div>
+      </section>
+
+      <div class="layout">
+        <aside class="panel">
+          <h2>Last ${games.length} games</h2>
+          <p class="big">${wins}W ${games.length - wins}L <span class="muted">· ${games.length ? pct(wins / games.length) : '–'}</span></p>
+          ${top.map(([id, c]) => `
+            <div class="champrow">
+              ${champImg(Number(id), 32)}
+              <span class="name">${esc(champ(Number(id)).name)}</span>
+              <span class="small">${pct(c.wins / c.games)} <span class="muted">· ${c.games}G · ${((c.k + c.a) / Math.max(1, c.d)).toFixed(2)} KDA</span></span>
+            </div>`).join('')}
+        </aside>
+
+        <section class="matches">
+          ${d.matches.length ? d.matches.map((m: any) => `
+            <article class="match ${m.remake ? 'remake' : m.win ? 'win' : 'loss'}">
+              <div class="meta">
+                <strong>${esc(QUEUES[m.queueId] ?? 'Other')}</strong>
+                <span class="muted small">${ago(m.start)}</span>
+                <span class="result">${m.remake ? 'Remake' : m.win ? 'Victory' : 'Defeat'}</span>
+                <span class="muted small">${dur(m.duration)}</span>
+              </div>
+              <div class="loadout">
+                <a href="/champions/${esc(champ(m.championId).id)}">${champImg(m.championId, 48)}</a>
+                <div class="col">${spellImg(m.spells[0])}${spellImg(m.spells[1])}</div>
+                <div class="col">${runeImg(m.keystone, 22)}${runeImg(m.secondaryStyle, 16)}</div>
+              </div>
+              <div class="kda">
+                <div class="big">${m.kills} / <span class="deaths">${m.deaths}</span> / ${m.assists}</div>
+                <div class="muted small">${((m.kills + m.assists) / Math.max(1, m.deaths)).toFixed(2)} KDA · ${pct(m.killParticipation)} KP</div>
+              </div>
+              <div class="stats muted small">
+                <div>${m.cs} CS (${(m.cs / Math.max(1, m.duration / 60)).toFixed(1)}/m)</div>
+                <div>${m.damage.toLocaleString()} dmg</div>
+                <div>Vision ${m.vision}</div>
+              </div>
+              <div class="items">${m.items.map(itemImg).join('')}</div>
+              <div class="players small">
+                ${[100, 200].map((team) => `<div>${m.players.filter((p: any) => p.teamId === team).map((p: any) => `
+                  <a href="/player?riotId=${encodeURIComponent(`${p.name}#${p.tag}`)}&platform=${esc(d.platform)}" title="${esc(p.name)}#${esc(p.tag)}">
+                    ${champImg(p.championId, 16)}<span>${esc(p.name)}</span>
+                  </a>`).join('')}</div>`).join('')}
+              </div>
+            </article>`).join('') : '<p class="muted">No recent matches.</p>'}
+        </section>
+      </div>`;
+  }
+
+  async function lookup(riotId: string, plat: string) {
+    status.textContent = 'Loading…';
+    result.innerHTML = '';
+    try {
+      const res = await fetch(`/api/player?riotId=${encodeURIComponent(riotId)}&platform=${encodeURIComponent(plat)}`);
+      const data = await res.json();
+      if (!res.ok) {
+        status.textContent = data.error ?? 'Something went wrong.';
+        return;
+      }
+      status.textContent = '';
+      document.title = `${data.account.gameName}#${data.account.tagLine} · LoL Stats`;
+      render(data);
+    } catch {
+      status.textContent = 'Could not reach the server. Check your connection and try again.';
+    }
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const id = input.value.trim();
+    if (!id) return;
+    const url = new URL(location.href);
+    url.searchParams.set('riotId', id);
+    url.searchParams.set('platform', platform.value);
+    history.pushState(null, '', url);
+    lookup(id, platform.value);
+  });
+
+  function fromUrl() {
+    const p = new URLSearchParams(location.search);
+    const id = p.get('riotId');
+    if (p.get('platform')) platform.value = p.get('platform')!;
+    if (id) {
+      input.value = id;
+      lookup(id, platform.value);
+    } else {
+      result.innerHTML = '';
+      status.textContent = 'Search for any NA player by their Riot ID (the name and tag shown in the League client).';
+    }
+  }
+  window.addEventListener('popstate', fromUrl);
+  fromUrl();
+</script>
+
+<style is:global>
+  .search { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
+  .search input, .search select, .search button {
+    padding: 0.6rem 0.8rem; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--text); font-size: 1rem;
+  }
+  .search input { flex: 1 1 260px; }
+  .search button { background: var(--accent); color: var(--bg); font-weight: 600; cursor: pointer; border-color: var(--accent); }
+  .profile { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
+  .profile h2 { margin: 0; font-size: 1.5rem; }
+  .profile .icon { border-radius: 12px; border: 2px solid var(--accent); }
+  .ranks { display: flex; gap: 2rem; margin-left: auto; flex-wrap: wrap; }
+  .tier { font-weight: 600; font-size: 1.1rem; }
+  .small { font-size: 0.85rem; }
+  .big { font-size: 1.15rem; font-weight: 600; margin: 0.25rem 0 0.75rem; }
+  .layout { display: grid; grid-template-columns: 260px 1fr; gap: 1.25rem; align-items: start; }
+  @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } }
+  .champrow { display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0; }
+  .champrow img { border-radius: 50%; }
+  .champrow .name { flex: 1; }
+  .matches { display: grid; gap: 0.5rem; }
+  .match {
+    display: grid; grid-template-columns: 120px auto 130px 120px auto 1fr; gap: 1rem; align-items: center;
+    padding: 0.6rem 0.9rem; border-radius: 8px; border-left: 5px solid var(--border); background: var(--panel);
+  }
+  .match.win { border-left-color: #4c8bf5; background: #18233a; }
+  .match.loss { border-left-color: #e05a5a; background: #2e1c22; }
+  .match .meta { display: flex; flex-direction: column; }
+  .match.win .result { color: #7aa9ff; }
+  .match.loss .result { color: #ff8a8a; }
+  .loadout { display: flex; gap: 0.3rem; align-items: center; }
+  .loadout > a img { border-radius: 50%; }
+  .col { display: flex; flex-direction: column; gap: 2px; align-items: center; }
+  .col img { border-radius: 4px; }
+  .rune { border-radius: 50%; background: #0008; }
+  .deaths { color: #ff8a8a; }
+  .items { display: grid; grid-template-columns: repeat(4, 28px); gap: 2px; }
+  .items img, .items .empty { width: 28px; height: 28px; border-radius: 4px; background: #0005; display: block; }
+  .players { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; min-width: 0; }
+  .players a { display: flex; align-items: center; gap: 0.3rem; text-decoration: none; color: var(--muted); white-space: nowrap; overflow: hidden; }
+  .players a:hover { color: var(--text); }
+  .players span { overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 1000px) {
+    .match { grid-template-columns: 110px auto 1fr; }
+    .stats, .players { display: none; }
+  }
+</style>

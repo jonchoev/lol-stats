@@ -142,3 +142,20 @@ export const SHARDS: Record<string, string> = {
   '5011': 'Health',
   '5013': 'Tenacity and slow resist',
 };
+
+export async function getSummonerSpells(): Promise<{ key: string; name: string; image: { full: string } }[]> {
+  const v = await latestVersion();
+  const data = await getJson<{ data: Record<string, { key: string; name: string; image: { full: string } }> }>(
+    `${BASE}/cdn/${v}/data/${LANG}/summoner.json`,
+  );
+  return Object.values(data.data);
+}
+
+export const profileIcon = (v: string, id: number) => `${BASE}/cdn/${v}/img/profileicon/${id}.png`;
+
+/** Every item name by id, including ones not sold on Summoner's Rift. */
+export async function getItemNames(): Promise<Record<string, string>> {
+  const v = await latestVersion();
+  const data = await getJson<{ data: Record<string, Item> }>(`${BASE}/cdn/${v}/data/${LANG}/item.json`);
+  return Object.fromEntries(Object.entries(data.data).map(([id, i]) => [id, i.name]));
+}

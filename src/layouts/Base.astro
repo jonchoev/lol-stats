@@ -22,7 +22,11 @@ const { title, description = 'Fast, ad-free League of Legends champion info and 
       <nav>
         <a href="/">Champions</a>
         <a href="/items">Items</a>
+        <a href="/player">Player lookup</a>
       </nav>
+      <form class="lookup" action="/player" method="get" role="search">
+        <input name="riotId" type="search" placeholder="Riot ID, e.g. Name#NA1" aria-label="Search player by Riot ID" required />
+      </form>
     </header>
     <main>
       <slot />
@@ -60,6 +64,12 @@ const { title, description = 'Fast, ad-free League of Legends champion info and 
   }
   .brand { font-weight: 700; color: var(--accent); text-decoration: none; font-size: 1.1rem; }
   nav { display: flex; gap: 1.25rem; }
+  .lookup { margin-left: auto; }
+  .lookup input {
+    padding: 0.4rem 0.7rem; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); width: 220px; font-size: 0.9rem;
+  }
+  @media (max-width: 640px) { header { flex-wrap: wrap; gap: 0.75rem; } .lookup, .lookup input { width: 100%; } }
   nav a { text-decoration: none; color: var(--muted); }
   nav a:hover { color: var(--text); }
   main { max-width: 1100px; margin: 0 auto; padding: 1.5rem; }

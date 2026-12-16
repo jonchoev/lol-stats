@@ -10,6 +10,8 @@
 //   MAX_MINUTES    stop collecting after this long (default 50)
 //   MAX_MATCHES    stop after this many new matches (default 100000)
 //   MATCHES_PER_PLAYER  recent matches to look at per player (default 20)
+//   RATE_SHARE     fraction of the key's rate limit to use (default 0.7), leaving
+//                  the rest for player lookups on the website
 //   TIERS          comma list from challenger,grandmaster,master,diamond,emerald
 //                  (default: all of them, i.e. Emerald+)
 //
@@ -29,6 +31,7 @@ const PLATFORM = process.env.PLATFORM ?? 'na1';
 const REGION = process.env.REGION ?? 'americas';
 const MAX_MS = Number(process.env.MAX_MINUTES ?? 50) * 60_000;
 const MAX_MATCHES = Number(process.env.MAX_MATCHES ?? 100_000);
+const RATE_SHARE = Number(process.env.RATE_SHARE ?? 0.7);
 const PER_PLAYER = Number(process.env.MATCHES_PER_PLAYER ?? 20);
 const TIERS = (process.env.TIERS ?? 'challenger,grandmaster,master,diamond,emerald').split(',');
 // Share of sampled players per group, roughly following the real Emerald+ population.
@@ -68,8 +71,9 @@ async function waitForSlot() {
     let wait = 0;
     for (const w of windows) {
       w.hits = w.hits.filter((t) => now - t < w.ms);
-      // keep a small margin under the limit
-      if (w.hits.length >= w.limit - 1) wait = Math.max(wait, w.ms - (now - w.hits[0]) + 50);
+      // use only our share of the limit, leaving room for the website
+      const cap = Math.max(1, Math.floor(w.limit * RATE_SHARE));
+      if (w.hits.length >= cap) wait = Math.max(wait, w.ms - (now - w.hits[0]) + 50);
     }
     if (wait === 0) {
       for (const w of windows) w.hits.push(now);
@@ -374,6 +378,20 @@ async function main() {
   // 2. matches
   const patchStart = Math.floor(Date.now() / 1000) - 16 * 86400; // patches last ~2 weeks
   let added = 0;
+  const save = async () => {
+
+  state.seen = [...seen];
+  await fs.mkdir(path.dirname(STATE_FILE), { recursive: true });
+  await fs.mkdir(path.dirname(OUT_FILE), { recursive: true });
+  await fs.writeFile(STATE_FILE, JSON.stringify(state));
+  await fs.writeFile(OUT_FILE, JSON.stringify(summarise(state)));
+  };
+  // GitHub sends SIGTERM when a job is cancelled or times out: save before exiting
+  process.on('SIGTERM', async () => {
+    console.log('Stopping early; saving data.');
+    await save();
+    process.exit(0);
+  });
   try {
   outer: for (;;) {
     if (timeLeft() < 60_000 || added >= MAX_MATCHES) break;
@@ -402,13 +420,7 @@ async function main() {
     }
   }
   } finally {
-    // save whatever we collected, even if the key expired mid-run
-
-  state.seen = [...seen];
-  await fs.mkdir(path.dirname(STATE_FILE), { recursive: true });
-  await fs.mkdir(path.dirname(OUT_FILE), { recursive: true });
-  await fs.writeFile(STATE_FILE, JSON.stringify(state));
-  await fs.writeFile(OUT_FILE, JSON.stringify(summarise(state)));
+    await save();
   console.log(`Done: ${added} new matches, ${state.matches} total for patch ${patch}, ${calls} API calls.`);
   }
 }

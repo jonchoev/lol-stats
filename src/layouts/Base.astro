@@ -179,14 +179,14 @@ const { title, description = 'Fast, ad-free League of Legends champion info and 
     padding: 0.75rem 1.5rem; border-bottom: 1px solid var(--border); background: var(--panel);
   }
   .brand { font-weight: 700; color: var(--accent); text-decoration: none; font-size: 1.1rem; }
-  nav { display: flex; gap: 1.25rem; }
+  nav { display: flex; gap: 0.4rem 1.25rem; flex-wrap: wrap; }
   .lookup { margin-left: auto; }
   .lookup input {
     padding: 0.4rem 0.7rem; border-radius: 6px; border: 1px solid var(--border);
     background: var(--bg); color: var(--text); width: 220px; font-size: 0.9rem;
   }
   @media (max-width: 640px) { header { flex-wrap: wrap; gap: 0.75rem; } .lookup, .lookup input { width: 100%; } }
-  nav a { text-decoration: none; color: var(--muted); }
+  nav a { text-decoration: none; color: var(--muted); white-space: nowrap; }
   nav a:hover { color: var(--text); }
   main { max-width: 1240px; margin: 0 auto; padding: 1.5rem; }
   footer { max-width: 1240px; margin: 2rem auto; padding: 0 1.5rem; color: var(--muted); font-size: 0.75rem; }

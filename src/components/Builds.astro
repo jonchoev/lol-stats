@@ -123,7 +123,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                     <div class="board">
                       {[primary && layoutTree(primary, chosen, true), secondary && layoutTree(secondary, chosen, false)].filter(Boolean).map((col: any, ci) => (
                         <div class={`bcol ${ci === 1 ? 'second' : ''}`} style={`--tc:${col.color};width:${BW}px;height:${BH}px`}>
-                          <svg class="path" width={BW} height={BH} aria-hidden="true">
+                          <svg class="bpath" width={BW} height={BH} aria-hidden="true">
                             <polyline points={col.line} />
                           </svg>
                           <span class="bhead" style={`top:${col.head.y - 13}px`}>
@@ -370,10 +370,11 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
   .rune-page { display: flex; flex-wrap: wrap; gap: 1.5rem 2rem; align-items: flex-start; }
   .board { display: flex; gap: 0; background: #0007; border: 1px solid var(--border); border-radius: 10px; padding: 0.6rem 0.8rem; max-width: 100%; overflow-x: auto; }
   .bcol { position: relative; flex-shrink: 0; }
+  @media (width <= 520px) { .board { zoom: 0.74; } }
   .bcol.second { margin-left: 1.2rem; padding-left: 0; }
   .bcol.second::before { content: ''; position: absolute; left: -0.6rem; top: 8px; bottom: 8px; border-left: 1px solid var(--border); }
-  .path { position: absolute; inset: 0; pointer-events: none; }
-  .path polyline { fill: none; stroke: var(--tc); stroke-width: 2.5; stroke-opacity: 0.55; stroke-linejoin: round; }
+  .bpath { position: absolute; inset: 0; pointer-events: none; }
+  .bpath polyline { fill: none; stroke: var(--tc); stroke-width: 2.5; stroke-opacity: 0.55; stroke-linejoin: round; }
   .bhead { position: absolute; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 0.4rem; font-weight: 700; font-size: 0.85rem; color: var(--tc); }
   .bhead img { background: #0e1117; border-radius: 50%; }
   .rune { position: absolute; border-radius: 50%; background: #0e1117; }

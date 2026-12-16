@@ -53,6 +53,7 @@ const updated = data ? new Date(data.updated).toLocaleString('en-US', { month: '
               <th data-sort="br" class="num"><abbr data-tip="Ban rate: share of games this champion was banned">Ban</abbr></th>
               <th data-sort="games" class="num">Games</th>
               <th><abbr data-tip="Lane opponents this champion loses to most">Countered by</abbr></th>
+              <th><abbr data-tip="Teammates it wins with most: bot with support, top and mid with jungle, and so on">Best with</abbr></th>
             </tr>
           </thead>
           <tbody>
@@ -78,6 +79,16 @@ const updated = data ? new Date(data.updated).toLocaleString('en-US', { month: '
                     {r.counters.length ? r.counters.map((m) => (
                       <a href={`/champions/${m.champ}`} title={`${champ[m.champ]?.name ?? m.champ}: ${pct(1 - m.winRate, 0)} win rate against ${champ[r.champ]?.name ?? r.champ} (${m.games} games)`}>
                         {champ[m.champ] && <img src={img.champion(version, champ[m.champ].image.full)} alt={champ[m.champ].name} width="26" height="26" loading="lazy" />}
+                      </a>
+                    )) : <span class="muted small">Not enough games</span>}
+                  </span>
+                </td>
+                <td>
+                  <span class="counters">
+                    {r.partners.length ? r.partners.map((m) => (
+                      <a class="partner" href={`/champions/${m.champ}`} title={`${champ[m.champ]?.name ?? m.champ} (${ROLE_NAMES[m.role]}): ${pct(m.winRate, 0)} win rate together (${m.games} games)`}>
+                        {champ[m.champ] && <img src={img.champion(version, champ[m.champ].image.full)} alt={champ[m.champ].name} width="26" height="26" loading="lazy" />}
+                        <img class="prole" src={`/roles/${m.role.toLowerCase()}.webp`} alt="" width="12" height="12" />
                       </a>
                     )) : <span class="muted small">Not enough games</span>}
                   </span>
@@ -121,6 +132,8 @@ const updated = data ? new Date(data.updated).toLocaleString('en-US', { month: '
   .champ { display: inline-flex; align-items: center; gap: 0.55rem; color: var(--text); text-decoration: none; font-weight: 600; }
   .champ img, .counters img { border-radius: 6px; border: 1px solid var(--border); display: block; }
   .counters { display: flex; gap: 0.3rem; align-items: center; }
+  .partner { position: relative; }
+  .counters .prole { position: absolute; right: -3px; bottom: -3px; border: none; border-radius: 3px; background: #0e1117; padding: 1px; }
   .good { color: #4fc38a; }
   .bad { color: #e06a6a; }
   .tier { display: inline-grid; place-items: center; width: 1.9rem; height: 1.6rem; border-radius: 5px; font-weight: 800; color: #0e1117; }

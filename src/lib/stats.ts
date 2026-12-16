@@ -44,13 +44,32 @@ export function synergy(r: RoleStats, perRole = 3) {
   }));
 }
 
+// Which teammates matter most for each role (the duo lanes and the jungler).
+export const PARTNER_ROLES: Record<string, string[]> = {
+  TOP: ['JUNGLE', 'MIDDLE'], JUNGLE: ['MIDDLE', 'TOP', 'BOTTOM'], MIDDLE: ['JUNGLE', 'TOP'],
+  BOTTOM: ['UTILITY', 'JUNGLE'], UTILITY: ['BOTTOM', 'JUNGLE'],
+};
+
+export type Partner = Matchup & { role: string };
+// Teammates in the partner roles with the best (small-sample-adjusted) win rate together.
+export function bestPartners(r: RoleStats, n = 3, minGames = 3): Partner[] {
+  const roles = PARTNER_ROLES[r.role] ?? [];
+  const list: Partner[] = [];
+  for (const [key, g, w] of r.with ?? []) {
+    const [role, champ] = key.split(':');
+    if (!roles.includes(role) || g < minGames || w / g <= 0.5) continue;
+    list.push({ role, champ, games: g, winRate: w / g, adj: adjusted(w, g) });
+  }
+  return list.sort((a, b) => b.adj - a.adj).slice(0, n);
+}
+
 export const TIERS = ['S', 'A', 'B', 'C', 'D', 'F'] as const;
 // share of ranked champions per tier, best first
 const TIER_SHARE = [0.08, 0.2, 0.3, 0.22, 0.12, 0.08];
 
 export interface TierRow {
   champ: string; role: string; games: number; winRate: number; pickRate: number; banRate: number;
-  score: number; tier: string; counters: Matchup[];
+  score: number; tier: string; counters: Matchup[]; partners: Partner[];
 }
 
 // Score: small-sample-adjusted win rate, plus a bonus for being picked and banned often
@@ -68,6 +87,7 @@ export function tierList(data: StatsFile, minGames: number) {
       rows.push({
         champ, role: r.role, games: r.games, winRate: r.winRate, pickRate, banRate, score, tier: 'C',
         counters: counters(r, 3).worst,
+        partners: bestPartners(r, 3),
       });
     }
   }

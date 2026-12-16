@@ -291,6 +291,33 @@ const lookup = {
       return groups;
     };
 
+    const objIcon = (o: any) => (o.kind === 'dragon' ? `drake-${o.type}` : `${o.kind}-${side(o.team)}`);
+    const objMark = (o: any, cx: number, cy: number) => `<g class="mark" data-ev="o${o.i}">
+      <circle cx="${cx}" cy="${cy}" r="9" fill="var(--bg)" stroke="${col(o.team)}" stroke-width="1.5"/>
+      <image href="/objectives/${objIcon(o)}.webp" x="${cx - 7}" y="${cy - 7}" width="14" height="14"/>
+      <circle cx="${cx}" cy="${cy}" r="11" fill="transparent"/></g>`;
+    const killFill = (k: any, team: number) => (k.killer == null ? '#9aa3b2' : col(team));
+    const killMark = (k: any, team: number, cx: number, cy: number) => `<g class="mark" data-ev="k${k.i}">
+      <circle cx="${cx}" cy="${cy}" r="4" fill="${killFill(k, team)}" stroke="var(--panel)" stroke-width="1.5"/>
+      <circle cx="${cx}" cy="${cy}" r="7" fill="transparent"/></g>`;
+
+    // A group shows as one stacked marker; hovering it fans the individual markers out
+    // around it (each with its own hover details), and leaving folds them back.
+    const fan = (n: number, cx: number, spacing: number) => {
+      const width = (n - 1) * spacing;
+      const start = Math.min(Math.max(cx - width / 2, P.l + 10), W - P.r - 10 - width);
+      return Array.from({ length: n }, (_, i) => start + i * spacing);
+    };
+    const groupMark = (stack: string, items: string[], xs: number[], cy: number, half: number) => `
+      <g class="grp">
+        <g class="stack">${stack}</g>
+        <g class="fan" visibility="hidden">
+          <rect x="${xs[0] - half - 4}" y="${cy - half - 4}" width="${xs.at(-1)! - xs[0] + 2 * half + 8}" height="${2 * half + 8}"
+            rx="${half + 4}" fill="var(--bg)" fill-opacity="0.85" stroke="var(--border)"/>
+          ${items.join('')}
+        </g>
+      </g>`;
+
     const objMarks: string[] = [];
     for (const team of [100, 200]) {
       const mine = (d.objectives ?? []).map((o: any, i: number) => ({ ...o, i })).filter((o: any) => o.team === team);
@@ -300,18 +327,19 @@ const lookup = {
         const first = mine[g[0]];
         const cx = Math.max(x(first.t / 60), lastX + 22);
         lastX = cx;
-        const icon = first.kind === 'dragon' ? `drake-${first.type}` : `${first.kind}-${side(team)}`;
-        const ids = g.map((j) => `o${mine[j].i}`).join(' ');
-        objMarks.push(`<g class="mark" data-ev="${ids}">
+        if (g.length === 1) { objMarks.unshift(objMark(first, cx, cy)); continue; }
+        const stack = `
+          <circle cx="${cx + 3}" cy="${cy - 2}" r="9" fill="var(--bg)" stroke="${col(team)}" stroke-width="1" opacity="0.6"/>
           <circle cx="${cx}" cy="${cy}" r="9" fill="var(--bg)" stroke="${col(team)}" stroke-width="1.5"/>
-          <image href="/objectives/${icon}.webp" x="${cx - 7}" y="${cy - 7}" width="14" height="14"/>
-          ${g.length > 1 ? `<circle cx="${cx + 8}" cy="${cy - 7}" r="6" fill="${col(team)}"/>
-            <text x="${cx + 8}" y="${cy - 4}" class="count" text-anchor="middle">${g.length}</text>` : ''}
-          <circle cx="${cx}" cy="${cy}" r="12" fill="transparent"/></g>`);
+          <image href="/objectives/${objIcon(first)}.webp" x="${cx - 7}" y="${cy - 7}" width="14" height="14"/>
+          <circle cx="${cx + 8}" cy="${cy - 7}" r="6" fill="${col(team)}"/>
+          <text x="${cx + 8}" y="${cy - 4}" class="count" text-anchor="middle">${g.length}</text>
+          <circle cx="${cx}" cy="${cy}" r="12" fill="transparent"/>`;
+        const xs = fan(g.length, cx, 22);
+        objMarks.push(groupMark(stack, g.map((j, n) => objMark(mine[j], xs[n], cy)), xs, cy, 10));
       }
     }
 
-    // deaths: colored by the team that got the kill; a fight becomes one numbered dot
     const killMarks: string[] = [];
     for (const team of [100, 200]) {
       const mine = (d.kills ?? []).map((k: any, i: number) => ({ ...k, i }))
@@ -322,15 +350,14 @@ const lookup = {
         const first = mine[g[0]];
         const cx = Math.max(x(first.t / 60), lastX + (g.length > 1 ? 16 : 9));
         lastX = cx;
-        const allExec = g.every((j) => mine[j].killer == null);
-        const fill = allExec ? '#9aa3b2' : col(team);
-        const ids = g.map((j) => `k${mine[j].i}`).join(' ');
-        killMarks.push(`<g class="mark" data-ev="${ids}">
-          ${g.length > 1
-            ? `<circle cx="${cx}" cy="${cy}" r="7.5" fill="${fill}" stroke="var(--panel)" stroke-width="1.5"/>
-               <text x="${cx}" y="${cy + 3.5}" class="count" text-anchor="middle">${g.length}</text>`
-            : `<circle cx="${cx}" cy="${cy}" r="4" fill="${fill}" stroke="var(--panel)" stroke-width="1.5"/>`}
-          <circle cx="${cx}" cy="${cy}" r="10" fill="transparent"/></g>`);
+        if (g.length === 1) { killMarks.unshift(killMark(first, team, cx, cy)); continue; }
+        const fill = g.every((j) => mine[j].killer == null) ? '#9aa3b2' : col(team);
+        const stack = `
+          <circle cx="${cx}" cy="${cy}" r="7.5" fill="${fill}" stroke="var(--panel)" stroke-width="1.5"/>
+          <text x="${cx}" y="${cy + 3.5}" class="count" text-anchor="middle">${g.length}</text>
+          <circle cx="${cx}" cy="${cy}" r="10" fill="transparent"/>`;
+        const xs = fan(g.length, cx, 12);
+        killMarks.push(groupMark(stack, g.map((j, n) => killMark(mine[j], team, xs[n], cy)), xs, cy, 6));
       }
     }
 
@@ -458,6 +485,23 @@ const lookup = {
     hit.addEventListener('pointermove', show);
     hit.addEventListener('pointerdown', show);
     hit.addEventListener('pointerleave', () => { hideCross(); tip.hidden = true; });
+    // stacked groups: fan out on hover, fold back when the pointer leaves
+    svg.querySelectorAll<SVGGElement>('.grp').forEach((grp) => {
+      const stack = grp.querySelector<SVGGElement>('.stack')!;
+      const fanEl = grp.querySelector<SVGGElement>('.fan')!;
+      const open = () => {
+        stack.setAttribute('visibility', 'hidden');
+        fanEl.setAttribute('visibility', 'visible');
+      };
+      const close = () => {
+        stack.setAttribute('visibility', 'visible');
+        fanEl.setAttribute('visibility', 'hidden');
+        tip.hidden = true;
+      };
+      stack.addEventListener('pointerenter', open);
+      stack.addEventListener('pointerdown', open);
+      grp.addEventListener('pointerleave', close);
+    });
     svg.querySelectorAll<SVGGElement>('.mark').forEach((g) => {
       const on = (e: PointerEvent) => {
         hideCross();

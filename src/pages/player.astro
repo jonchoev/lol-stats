@@ -916,7 +916,7 @@ const lookup = {
   };
   function deathMap(d: any) {
     const m = MAPS[d.mapId];
-    if (!m || !(d.kills ?? []).some((k: any) => k.x != null)) return '';
+    if (!m || ![...(d.kills ?? []), ...(d.objectives ?? [])].some((k: any) => k.x != null)) return '';
     const S = 300;
     const px = (x: number) => ((x - m.min[0]) / (m.max[0] - m.min[0])) * S;
     const py = (y: number) => S - ((y - m.min[1]) / (m.max[1] - m.min[1])) * S;
@@ -927,12 +927,23 @@ const lookup = {
       return `<g class="mapdot" data-ev="k${i}" transform="translate(${px(k.x).toFixed(1)} ${py(k.y).toFixed(1)})">
         <circle r="4.5" fill="${fill}" stroke="#0b0e14" stroke-width="1.5"/><circle r="8" fill="transparent"/></g>`;
     }).join('');
-    return `<div class="death-map"><h3>Where kills happened</h3>
+    // objectives and buildings, under the kill dots
+    const objDots = (d.objectives ?? []).map((o: any, i: number) => {
+      if (o.x == null) return '';
+      const sideName = o.team === 100 ? 'blue' : 'red';
+      const icon = o.kind === 'dragon' ? `drake-${o.type}` : `${o.kind}-${sideName}`;
+      const stroke = o.team === 100 ? BLUE : o.team === 200 ? RED : '#9aa3b2';
+      return `<g class="mapdot obj" data-ev="o${i}" transform="translate(${px(o.x).toFixed(1)} ${py(o.y).toFixed(1)})">
+        <circle r="7.5" fill="#0b0e14" stroke="${stroke}" stroke-width="1.5"/>
+        <image href="/objectives/${icon}.webp" x="-5.5" y="-5.5" width="11" height="11"/><circle r="9" fill="transparent"/></g>`;
+    }).join('');
+    return `<div class="death-map"><h3>Where kills and objectives happened</h3>
       <svg viewBox="0 0 ${S} ${S}" role="img" aria-label="Minimap with a dot where each champion died">
         <image href="/maps/map${d.mapId}.webp" width="${S}" height="${S}" opacity="0.75"/>
+        ${objDots}
         ${dots}
       </svg>
-      <p class="muted small">Dot color is the team that got the kill. Hover a dot here or on the chart to link them.</p></div>`;
+      <p class="muted small">Dots and icons are colored by the team that got the kill or objective. Hover one here or on the chart to link them.</p></div>`;
   }
 
   function teamTable(d: any, team: any) {
@@ -1432,6 +1443,7 @@ const lookup = {
   .death-map svg { width: 100%; height: auto; display: block; border-radius: 8px; border: 1px solid var(--border); background: #0b0e14; }
   .death-map .mapdot { cursor: pointer; transition: transform 0.1s; }
   .death-map .mapdot.active circle:first-child { r: 7; stroke: #fff; stroke-width: 2; }
+  .death-map .mapdot.obj.active circle:first-child { r: 10; stroke: #fff; stroke-width: 2; }
   .death-map svg.focus .mapdot:not(.mine) { opacity: 0.2; }
   .death-map .mapdot.kill circle:first-child { r: 6; stroke: #c8aa6e; stroke-width: 2.5; }
   .death-map .mapdot.death circle:first-child { r: 6; stroke: #c9ced8; stroke-width: 2.5; }

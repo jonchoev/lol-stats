@@ -436,7 +436,7 @@ async function matchAnalysis(env, matchId, platform) {
   if (!region) throw new RiotError(400, 'Unknown region.');
   if (!/^[A-Z0-9]+_\d+$/.test(matchId)) throw new RiotError(400, 'Invalid match id.');
 
-  const base = await cached(`analysis-v7/${matchId}`, MATCH_TTL, async () => {
+  const base = await cached(`analysis-v8/${matchId}`, MATCH_TTL, async () => {
     const m = await riot(env, region, `/lol/match/v5/matches/${matchId}`);
     if (!m) return null;
     if (isArena(m.info)) return arenaAnalysis(m);
@@ -506,7 +506,7 @@ async function matchAnalysis(env, matchId, platform) {
             ? (ev.monsterSubType ?? 'DRAGON').replace('_DRAGON', '').toLowerCase()
             : { BARON_NASHOR: 'baron', RIFTHERALD: 'herald', HORDE: 'grub', ATAKHAN: 'atakhan' }[ev.monsterType] ?? 'monster';
           if (ev.monsterType === 'DRAGON' && drakes[ev.killerTeamId]) drakes[ev.killerTeamId].push(type);
-          objectives.push({ t, kind: ev.monsterType === 'DRAGON' ? 'dragon' : type, type, team: ev.killerTeamId, by: idx[ev.killerId] ?? null });
+          objectives.push({ t, kind: ev.monsterType === 'DRAGON' ? 'dragon' : type, type, team: ev.killerTeamId, by: idx[ev.killerId] ?? null, x: ev.position?.x ?? null, y: ev.position?.y ?? null });
         } else if (ev.type === 'BUILDING_KILL') {
           objectives.push({
             t,
@@ -515,6 +515,8 @@ async function matchAnalysis(env, matchId, platform) {
               .filter(Boolean).join(' '),
             team: ev.teamId === 100 ? 200 : 100, // teamId is the side that lost the building
             by: idx[ev.killerId] ?? null,
+            x: ev.position?.x ?? null,
+            y: ev.position?.y ?? null,
           });
         }
       }

@@ -53,7 +53,7 @@ const lookup = {
     490: 'Quickplay', 450: 'ARAM', 1700: 'Arena', 1900: 'URF', 900: 'ARURF', 0: 'Custom',
   };
   const TIER_NAMES: Record<string, string> = {
-    RANKED_SOLO_5x5: 'Ranked Solo/Duo', RANKED_FLEX_SR: 'Ranked Flex',
+    RANKED_SOLO_5x5: 'Ranked Solo/Duo', RANKED_FLEX_SR: 'Ranked Flex', RANKED_PREMADE_5x5: 'Ranked 5v5',
   };
 
   const form = document.getElementById('form') as HTMLFormElement;
@@ -136,7 +136,7 @@ const lookup = {
     }
     const top = Object.entries(byChamp).sort((a, b) => b[1].games - a[1].games).slice(0, 5);
 
-    const order = ['RANKED_SOLO_5x5', 'RANKED_FLEX_SR'];
+    const order = ['RANKED_SOLO_5x5', 'RANKED_FLEX_SR', 'RANKED_PREMADE_5x5'];
     const queues = d.ranked
       .filter((r: any) => order.includes(r.queue))
       .sort((a: any, b: any) => order.indexOf(a.queue) - order.indexOf(b.queue));

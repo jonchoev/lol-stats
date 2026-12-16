@@ -169,6 +169,10 @@ const lookup = {
   const SEASON_TABS: [string, string][] = [['all', 'All ranked'], ['420', 'Solo/Duo'], ['440', 'Flex'], ['710', '5v5']];
   let seasonTab = 'all';
   let seasonData: any = null;
+  let seasonOpen = false; // collapsed shows 8; open shows pages of 16
+  let seasonPage = 0;
+  const fullView = new URLSearchParams(location.search).get('view') === 'season'; // the "View all" page
+  let seasonSort: [string, number] = ['games', -1];
 
   // KDA colors: <1 red, >3 yellow, >4 green, >5 blue, >6 purple
   function kdaClass(k: number) {
@@ -183,8 +187,58 @@ const lookup = {
       const m = (merged[r.championId] ??= { championId: r.championId, games: 0, wins: 0, kills: 0, deaths: 0, assists: 0, cs: 0, damage: 0, seconds: 0 });
       for (const k of ['games', 'wins', 'kills', 'deaths', 'assists', 'cs', 'damage', 'seconds']) m[k] += r[k];
     }
-    const list = Object.values(merged).sort((a: any, b: any) => b.games - a.games || b.wins - a.wins);
+    const stat = (c: any, k: string) => {
+      const min = Math.max(1, c.seconds / 60);
+      return k === 'name' ? champ(c.championId).name : k === 'wr' ? c.wins / c.games
+        : k === 'kda' ? (c.kills + c.assists) / Math.max(1, c.deaths) : k === 'cspm' ? c.cs / min
+        : k === 'dpm' ? c.damage / min : k === 'losses' ? c.games - c.wins : c[k];
+    };
+    const [sk, dir] = seasonSort;
+    const list = Object.values(merged).sort((a: any, b: any) => {
+      const x = stat(a, sk), y = stat(b, sk);
+      return (typeof x === 'string' ? x.localeCompare(y) : x - y) * dir || b.games - a.games;
+    });
     const syncing = season.done < season.total;
+    const pages = Math.max(1, Math.ceil(list.length / 16));
+    seasonPage = Math.min(seasonPage, pages - 1);
+    const shown = fullView ? list : seasonOpen ? list.slice(seasonPage * 16, seasonPage * 16 + 16) : list.slice(0, 8);
+    const p = new URLSearchParams({ riotId: currentPlayer, platform: currentPlatform, view: 'season' });
+    const head = (k: string, label: string) => `<button class="sort ${sk === k ? 'on' : ''}" data-sort="${k}">${label}${sk === k ? (dir < 0 ? ' ▾' : ' ▴') : ''}</button>`;
+    if (fullView) {
+      return `
+      <h2>Season champions <span class="muted small">· ${list.length} champions</span></h2>
+      <div class="tabs" role="tablist">${SEASON_TABS.map(([k, label]) =>
+        `<button role="tab" class="tab ${k === seasonTab ? 'active' : ''}" data-tab="${k}" aria-selected="${k === seasonTab}">${label}</button>`).join('')}</div>
+      ${syncing ? `<p class="muted small sync">Loading season games: ${season.done} of ${season.total}. This page updates by itself.</p>` : ''}
+      <div class="table-wrap"><table class="season-table">
+        <thead><tr>
+          <th>${head('name', 'Champion')}</th><th>${head('games', 'Games')}</th><th>${head('wins', 'W')}</th><th>${head('losses', 'L')}</th>
+          <th>${head('wr', 'Win %')}</th><th>K / D / A</th><th>${head('kda', 'KDA')}</th><th>${head('cspm', 'CS/m')}</th><th>${head('dpm', 'DMG/m')}</th>
+        </tr></thead>
+        <tbody>${list.map((c: any) => {
+          const kda = stat(c, 'kda');
+          return `<tr>
+            <td><span class="who">${champImg(c.championId, 28)}<a href="/champions/${esc(champ(c.championId).id)}">${esc(champ(c.championId).name)}</a></span></td>
+            <td>${c.games}</td><td>${c.wins}</td><td>${c.games - c.wins}</td>
+            <td class="${c.wins / c.games >= 0.6 ? 'good' : ''}">${pct(c.wins / c.games)}</td>
+            <td class="muted">${(c.kills / c.games).toFixed(1)} / ${(c.deaths / c.games).toFixed(1)} / ${(c.assists / c.games).toFixed(1)}</td>
+            <td class="${kdaClass(kda)}">${kda.toFixed(2)}</td>
+            <td>${stat(c, 'cspm').toFixed(1)}</td><td>${Math.round(stat(c, 'dpm'))}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div>
+      ${list.length ? '' : `<p class="muted small">${syncing ? 'No games loaded yet for this queue.' : 'No ranked games this season in this queue.'}</p>`}`;
+    }
+    const footer = `
+      <div class="season-foot">
+        ${list.length > 8 ? `<button class="more" data-season="${seasonOpen ? 'less' : 'more'}" aria-label="${seasonOpen ? 'Show fewer' : 'Show more'}">${seasonOpen ? '▴ Show less' : '▾ Show more'}</button>` : '<span></span>'}
+        ${seasonOpen && pages > 1 ? `<span class="pager">
+          <button data-season="prev" ${seasonPage === 0 ? 'disabled' : ''} aria-label="Previous page">‹</button>
+          <span class="small muted">${seasonPage + 1} / ${pages}</span>
+          <button data-season="next" ${seasonPage >= pages - 1 ? 'disabled' : ''} aria-label="Next page">›</button>
+        </span>` : ''}
+        <a class="small" href="/player?${p}" target="_blank" rel="noopener">View all ↗</a>
+      </div>`;
     return `
       <h2>Season champions</h2>
       <div class="tabs" role="tablist">${SEASON_TABS.map(([k, label]) =>
@@ -195,7 +249,7 @@ const lookup = {
           <span>Champion</span><span>${ab('Games', 'Games played')}</span><span>${ab('Win %', 'Win rate')}</span>
           <span>${ab('KDA')}</span><span>${ab('CS/m', 'Creep Score per minute')}</span><span>${ab('DMG/m', 'Damage to champions per minute')}</span>
         </div>
-        ${list.map((c: any) => {
+        ${shown.map((c: any) => {
           const min = Math.max(1, c.seconds / 60);
           const kda = (c.kills + c.assists) / Math.max(1, c.deaths);
           return `<div class="season-row">
@@ -207,13 +261,23 @@ const lookup = {
             <span>${Math.round(c.damage / min)}</span>
           </div>`;
         }).join('')}`
-      : `<p class="muted small">${syncing ? 'No games loaded yet for this queue.' : 'No ranked games this season in this queue.'}</p>`}`;
+      : `<p class="muted small">${syncing ? 'No games loaded yet for this queue.' : 'No ranked games this season in this queue.'}</p>`}
+      ${list.length ? footer : ''}`;
   }
 
   result.addEventListener('click', (e) => {
-    const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]');
-    if (!tab || !seasonData) return;
-    seasonTab = tab.dataset.tab!;
+    const t = e.target as HTMLElement;
+    if (!seasonData) return;
+    const tab = t.closest<HTMLElement>('[data-tab]');
+    const act = t.closest<HTMLElement>('[data-season]')?.dataset.season;
+    const sort = t.closest<HTMLElement>('[data-sort]')?.dataset.sort;
+    if (tab) { seasonTab = tab.dataset.tab!; seasonPage = 0; }
+    else if (act === 'more') { seasonOpen = true; seasonPage = 0; }
+    else if (act === 'less') seasonOpen = false;
+    else if (act === 'prev') seasonPage--;
+    else if (act === 'next') seasonPage++;
+    else if (sort) seasonSort = [sort, seasonSort[0] === sort ? -seasonSort[1] : sort === 'name' ? 1 : -1];
+    else return;
     document.getElementById('season')!.innerHTML = renderSeason(seasonData);
   });
 
@@ -362,7 +426,7 @@ const lookup = {
         </div>`).join('')
       : '<div class="rank muted">Unranked this season</div>';
 
-    result.innerHTML = `
+    const profile = `
       <section class="panel profile">
         <img class="icon" src="${DD}/${L.version}/img/profileicon/${d.summoner.iconId}.png" alt="" width="72" height="72">
         <div>
@@ -370,7 +434,14 @@ const lookup = {
           <div class="muted">Level ${d.summoner.level} · ${esc(d.platform.toUpperCase())}</div>
         </div>
         <div class="ranks">${ranked}</div>
-      </section>
+      </section>`;
+    if (fullView) {
+      result.innerHTML = `${profile}
+        <p><a href="/player?${new URLSearchParams({ riotId: currentPlayer, platform: d.platform })}">← Back to profile</a></p>
+        ${d.season ? `<section class="panel season full" id="season">${renderSeason(d.season)}</section>` : '<p class="muted">Season stats are not available right now.</p>'}`;
+      return;
+    }
+    result.innerHTML = `${profile}
 
       <div class="layout">
         <aside class="side">
@@ -843,6 +914,8 @@ const lookup = {
       document.title = `${data.account.gameName}#${data.account.tagLine} · LoL Stats`;
       currentPlayer = `${data.account.gameName}#${data.account.tagLine}`;
       seasonTab = 'all';
+      seasonOpen = false;
+      seasonPage = 0;
       render(data);
       pollSeason(riotId, plat);
     } catch {
@@ -923,7 +996,20 @@ const lookup = {
   .season-row .who { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
   .season-row .who img { border-radius: 50%; flex-shrink: 0; }
   .season-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .season-row .good { color: #7aa9ff; }
+  .season-row .good, .season-table .good { color: #7aa9ff; }
+  .season-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.6rem; }
+  .season-foot button { background: transparent; border: 1px solid var(--border); color: var(--text); border-radius: 6px; cursor: pointer; padding: 0.2rem 0.55rem; font-size: 0.8rem; }
+  .season-foot button:disabled { opacity: 0.35; cursor: default; }
+  .season-foot .pager { display: flex; align-items: center; gap: 0.35rem; }
+  .season-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.9rem; }
+  .season-table th, .season-table td { padding: 0.45rem 0.6rem; text-align: right; border-bottom: 1px solid #ffffff0d; white-space: nowrap; }
+  .season-table th:first-child, .season-table td:first-child { text-align: left; }
+  .season-table th { font-size: 0.78rem; color: var(--muted); font-weight: 500; }
+  .season-table .who { display: flex; align-items: center; gap: 0.5rem; }
+  .season-table .who img { border-radius: 50%; }
+  .season-table tbody tr:hover td { background: #ffffff0a; }
+  .sort { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+  .sort.on { color: var(--text); }
   .kda3, .kda4, .kda5, .kda6, .kda0 { font-weight: 600; }
   .kda3 { color: #f2c14e; }
   .kda4 { color: #4cc38a; }

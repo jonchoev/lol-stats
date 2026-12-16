@@ -87,7 +87,14 @@ const lookup = {
   // actually is: bot lane boots, support control wards, mid lane tier 3 boots,
   // top lane Unleashed Teleport, jungle upgraded Smite.
   const smite = Object.values(L.spells).find((s: any) => s.img === 'SummonerSmite.png') as any;
-  function roleSlot(role: string, roleItem: number, items: number[]) {
+  const SMITE_NAMES: Record<string, string> = {
+    red: 'Red Smite (Scorchclaw)', blue: 'Blue Smite (Gustwalker)', green: 'Green Smite (Mosstomper)',
+  };
+  const spellOrSmite = (id: number, smiteColor: string | null) =>
+    id === 11 && smiteColor
+      ? `<img src="/smite/${smiteColor}.webp" alt="${SMITE_NAMES[smiteColor]}" data-tip="${SMITE_NAMES[smiteColor]}" width="22" height="22" loading="lazy">`
+      : spellImg(id);
+  function roleSlot(role: string, roleItem: number, items: number[], smiteColor: string | null = null) {
     if (!roleItem) return '';
     let inner = itemImg(roleItem);
     let label = 'Role quest reward';
@@ -95,9 +102,10 @@ const lookup = {
       const boots = items.find((id) => L.tier3Boots.includes(String(id)));
       label = 'Mid lane quest: tier 3 boots';
       if (boots) inner = itemImg(boots);
-    } else if (role === 'JUNGLE' && smite) {
-      label = 'Jungle quest: upgraded Smite';
-      inner = `<img src="${DD}/${L.version}/img/spell/${smite.img}" alt="Upgraded Smite" width="28" height="28" loading="lazy">`;
+    } else if (role === 'JUNGLE' && (smiteColor || smite)) {
+      label = `Jungle quest: upgraded ${smiteColor ? SMITE_NAMES[smiteColor] : 'Smite'}`;
+      const src = smiteColor ? `/smite/${smiteColor}.webp` : `${DD}/${L.version}/img/spell/${smite.img}`;
+      inner = `<img src="${src}" alt="${esc(label)}" width="28" height="28" loading="lazy">`;
     } else if (role === 'UTILITY') {
       label = 'Support quest: control ward slot';
       if (roleItem !== 2055) inner = itemImg(2055);
@@ -109,9 +117,9 @@ const lookup = {
     return `<span class="role-slot" title="${esc(label)}">${inner}</span>`;
   }
   // match list: items 1-3, quest slot / items 4-6, trinket (two even rows of three)
-  const cardSlots = (items: number[], roleItem: number, role: string) =>
+  const cardSlots = (items: number[], roleItem: number, role: string, smiteColor: string | null) =>
     items.slice(0, 3).map(itemImg).join('') +
-    (roleSlot(role, roleItem, items) || '<span class="empty"></span>') +
+    (roleSlot(role, roleItem, items, smiteColor) || '<span class="empty"></span>') +
     items.slice(3, 6).map(itemImg).join('') +
     itemImg(items[6]);
   // scoreboard: six inventory slots, the role quest slot, then the trinket
@@ -204,7 +212,7 @@ const lookup = {
               </div>
               <div class="loadout">
                 <a href="/champions/${esc(champ(m.championId).id)}">${champImg(m.championId, 48)}</a>
-                <div class="col">${spellImg(m.spells[0])}${spellImg(m.spells[1])}</div>
+                <div class="col">${spellOrSmite(m.spells[0], m.smite)}${spellOrSmite(m.spells[1], m.smite)}</div>
                 <div class="col">${runeImg(m.keystone, 22)}${runeImg(m.secondaryStyle, 16)}</div>
               </div>
               <div class="kda">
@@ -216,7 +224,7 @@ const lookup = {
                 <div>${m.damage.toLocaleString()} ${ab('dmg')}</div>
                 <div>Vision ${m.vision}</div>
               </div>
-              <div class="items card-items">${cardSlots(m.items, m.roleItem, m.role)}</div>
+              <div class="items card-items">${cardSlots(m.items, m.roleItem, m.role, m.smite)}</div>
               <div class="players small">
                 ${[100, 200].map((team) => `<div>${m.players.filter((p: any) => p.teamId === team).map((p: any) => `
                   <a href="/player?riotId=${encodeURIComponent(`${p.name}#${p.tag}`)}&platform=${esc(d.platform)}" title="${esc(p.name)}#${esc(p.tag)}">
@@ -343,7 +351,7 @@ const lookup = {
             <tr class="${p.name + '#' + p.tag === currentPlayer ? 'me' : ''}">
               <td><div class="who">
                 ${champImg(p.championId, 32)}
-                <div class="col">${spellImg(p.spells[0])}${spellImg(p.spells[1])}</div>
+                <div class="col">${spellOrSmite(p.spells[0], p.smite)}${spellOrSmite(p.spells[1], p.smite)}</div>
                 <div class="col">${runeImg(p.keystone, 18)}${runeImg(p.secondaryStyle, 14)}</div>
                 <div>
                   <a href="/player?riotId=${encodeURIComponent(`${p.name}#${p.tag}`)}&platform=${esc(d.platform)}">${esc(p.name)}</a>
@@ -361,7 +369,7 @@ const lookup = {
               <td>${fmtGold(p.gold)}</td>
               <td><div>${p.vision}</div><div class="muted small">${p.wards} wards</div></td>
               <td><div class="items">${p.items.slice(0, 6).map(itemImg).join('')}${itemImg(p.items[6])}</div></td>
-              <td class="quest-col">${roleSlot(p.role, p.roleItem, p.items) || '<span class="empty"></span>'}</td>
+              <td class="quest-col">${roleSlot(p.role, p.roleItem, p.items, p.smite) || '<span class="empty"></span>'}</td>
             </tr>`).join('')}</tbody>
         </table></div>
       </section>`;

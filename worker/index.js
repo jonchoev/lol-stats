@@ -16,6 +16,21 @@ const MATCH_COUNT = 10;
 const PROFILE_TTL = 120; // seconds; profiles change, so keep this short
 const MATCH_TTL = 60 * 60 * 24 * 7; // finished matches never change
 
+// Jungle companion bought at the start decides the Smite: Scorchclaw (red),
+// Gustwalker (blue), Mosstomper (green). Each has two item ids.
+const PETS = { 1101: 'red', 1107: 'red', 1102: 'blue', 1106: 'blue', 1103: 'green', 1105: 'green' };
+function smiteColors(timeline) {
+  const out = {};
+  for (const f of timeline?.info?.frames ?? []) {
+    for (const ev of f.events ?? []) {
+      if (ev.type === 'ITEM_PURCHASED' && PETS[ev.itemId] && !out[ev.participantId]) {
+        out[ev.participantId] = PETS[ev.itemId];
+      }
+    }
+  }
+  return out;
+}
+
 class RiotError extends Error {
   constructor(status, message) {
     super(message);
@@ -57,7 +72,7 @@ async function riot(env, host, path) {
   throw new RiotError(502, `Riot's servers returned an error (${res.status}). Try again shortly.`);
 }
 
-function trimMatch(m, puuid) {
+function trimMatch(m, puuid, smite = null) {
   const info = m.info;
   const me = info.participants.find((p) => p.puuid === puuid);
   const team = info.participants.filter((p) => p.teamId === me.teamId);
@@ -82,7 +97,8 @@ function trimMatch(m, puuid) {
     damage: me.totalDamageDealtToChampions,
     vision: me.visionScore,
     items: [me.item0, me.item1, me.item2, me.item3, me.item4, me.item5, me.item6],
-    roleItem: me.roleBoundItem || 0, // bot lane quest: extra slot for boots
+    roleItem: me.roleBoundItem || 0, // role quest reward slot
+    smite,
     spells: [me.summoner1Id, me.summoner2Id],
     keystone: me.perks?.styles?.[0]?.selections?.[0]?.perk ?? null,
     secondaryStyle: me.perks?.styles?.[1]?.style ?? null,
@@ -124,9 +140,17 @@ async function playerLookup(env, riotId, platform) {
   const matches = (
     await Promise.all(
       (ids ?? []).map((id) =>
-        cached(`match-v2/${id}/${puuid}`, MATCH_TTL, async () => {
+        cached(`match-v3/${id}/${puuid}`, MATCH_TTL, async () => {
           const m = await riot(env, region, `/lol/match/v5/matches/${id}`);
-          return m ? trimMatch(m, puuid) : null;
+          if (!m) return null;
+          // junglers: one extra call for the timeline, to see which Smite they picked
+          const me = m.info.participants.find((p) => p.puuid === puuid);
+          let smite = null;
+          if (me?.teamPosition === 'JUNGLE' || me?.summoner1Id === 11 || me?.summoner2Id === 11) {
+            const tl = await riot(env, region, `/lol/match/v5/matches/${id}/timeline`).catch(() => null);
+            smite = smiteColors(tl)[me.participantId] ?? null;
+          }
+          return trimMatch(m, puuid, smite);
         }),
       ),
     )
@@ -217,7 +241,7 @@ async function matchAnalysis(env, matchId, platform) {
   if (!region) throw new RiotError(400, 'Unknown region.');
   if (!/^[A-Z0-9]+_\d+$/.test(matchId)) throw new RiotError(400, 'Invalid match id.');
 
-  const base = await cached(`analysis-v2/${matchId}`, MATCH_TTL, async () => {
+  const base = await cached(`analysis-v3/${matchId}`, MATCH_TTL, async () => {
     const [m, tl] = await Promise.all([
       riot(env, region, `/lol/match/v5/matches/${matchId}`),
       riot(env, region, `/lol/match/v5/matches/${matchId}/timeline`),
@@ -271,6 +295,8 @@ async function matchAnalysis(env, matchId, platform) {
 
     // team gold at each minute, from the timeline
     const byId = Object.fromEntries(info.participants.map((p) => [p.participantId, p.teamId]));
+    const smites = smiteColors(tl);
+    info.participants.forEach((p, i) => (players[i].smite = smites[p.participantId] ?? null));
     const goldTrend = [];
     for (const f of tl?.info?.frames ?? []) {
       const g = { 100: 0, 200: 0 };

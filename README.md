@@ -18,6 +18,6 @@ LoL Stats isn't endorsed by Riot Games and doesn't reflect the views or opinions
 
 ## Builds data
 
-`scripts/collect.mjs` pulls ranked solo queue matches from NA Challenger, Grandmaster and Master players through the Riot API, and works out each champion's most common item paths, starting items, boots, runes and skill order for the current patch. The `Collect builds` GitHub Action runs it on a schedule and commits the results to `src/data/builds.json`, which the champion pages read. Counts reset when a new patch arrives.
+`scripts/collect.mjs` pulls ranked solo queue matches from a weighted sample of NA Emerald+ players (Emerald, Diamond, Master and up) through the Riot API, and works out each champion's most common item paths, starting items, boots, runes and skill order for the current patch. The `Collect builds` GitHub Action runs it on a schedule and commits the results to `src/data/builds/<region>.json` (set `PLATFORM`/`REGION` to collect another region), which the champion pages read. Counts reset when a new patch arrives.
 
 To run it yourself: `RIOT_API_KEY=... node scripts/collect.mjs` (never commit the key).

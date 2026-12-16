@@ -10,10 +10,12 @@
 //   MAX_MINUTES    stop collecting after this long (default 50)
 //   MAX_MATCHES    stop after this many new matches (default 100000)
 //   MATCHES_PER_PLAYER  recent matches to look at per player (default 20)
-//   TIERS          comma list from challenger,grandmaster,master (default all three)
+//   TIERS          comma list from challenger,grandmaster,master,diamond,emerald
+//                  (default: all of them, i.e. Emerald+)
 //
-// Output: src/data/builds.json (what the site reads) and data/state.json
-// (running counts and seen match ids for the current patch, so daily runs add up).
+// Output, per platform (region): src/data/builds/<platform>.json (what the site reads)
+// and data/state-<platform>.json (running counts and seen match ids for the current
+// patch, so runs add up).
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -28,12 +30,14 @@ const REGION = process.env.REGION ?? 'americas';
 const MAX_MS = Number(process.env.MAX_MINUTES ?? 50) * 60_000;
 const MAX_MATCHES = Number(process.env.MAX_MATCHES ?? 100_000);
 const PER_PLAYER = Number(process.env.MATCHES_PER_PLAYER ?? 20);
-const TIERS = (process.env.TIERS ?? 'challenger,grandmaster,master').split(',');
+const TIERS = (process.env.TIERS ?? 'challenger,grandmaster,master,diamond,emerald').split(',');
+// Share of sampled players per group, roughly following the real Emerald+ population.
+const GROUP_WEIGHTS = { apex: 0.15, diamond: 0.3, emerald: 0.55 };
 const QUEUE = 420; // ranked solo/duo
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const STATE_FILE = path.join(ROOT, 'data/state.json');
-const OUT_FILE = path.join(ROOT, 'src/data/builds.json');
+const STATE_FILE = path.join(ROOT, `data/state-${PLATFORM}.json`);
+const OUT_FILE = path.join(ROOT, `src/data/builds/${PLATFORM}.json`);
 const started = Date.now();
 const timeLeft = () => MAX_MS - (Date.now() - started);
 
@@ -118,10 +122,10 @@ async function ddragon() {
 async function loadState(patch) {
   try {
     const s = JSON.parse(await fs.readFile(STATE_FILE, 'utf8'));
-    if (s.patch === patch) return s;
-    console.log(`New patch ${patch} (was ${s.patch}); starting fresh counts.`);
+    if (s.patch === patch && s.schema === SCHEMA) return s;
+    console.log(`Starting fresh counts (patch ${s.patch} -> ${patch}, schema ${s.schema} -> ${SCHEMA}).`);
   } catch {}
-  return { patch, seen: [], matches: 0, champions: {} };
+  return { patch, schema: SCHEMA, seen: [], matches: 0, champions: {} };
 }
 
 const inc = (obj, key, win) => {
@@ -182,8 +186,16 @@ function extract(match, timeline, ctx) {
       starting.unshift('3865');
     }
     starting.sort();
-    const core = [...new Set(list.filter((b) => isCore(b.id)).map((b) => b.id))].slice(0, 3);
-    const boots = list.find((b) => isBoots(b.id))?.id;
+    // every finished item in the order it was completed (up to 6), plus boots
+    const legendaries = [...new Set(list.filter((b) => isCore(b.id)).map((b) => b.id))].slice(0, 6);
+    const core = legendaries.slice(0, 3);
+    const bootsBuy = list.find((b) => isBoots(b.id));
+    const boots = bootsBuy?.id;
+    // full route: boots slotted in where they were bought among the finished items
+    const route = list
+      .filter((b) => legendaries.includes(b.id) || b === bootsBuy)
+      .map((b) => b.id)
+      .filter((id, i, all) => all.indexOf(id) === i);
 
     // skill max order: which of Q/W/E reaches 5 points first
     const pts = { 1: 0, 2: 0, 3: 0 };
@@ -208,6 +220,11 @@ function extract(match, timeline, ctx) {
       starting: starting.length ? starting.join(',') : null,
       core: core.length === 3 ? core.join(',') : null,
       boots: boots ?? null,
+      slot4: legendaries[3] ?? null,
+      slot5: legendaries[4] ?? null,
+      slot6: legendaries[5] ?? null,
+      // full routes only once a player finished at least 5 items, to keep them meaningful
+      full: legendaries.length >= 5 ? route.join(',') : null,
       runes,
       shards: p.perks?.statPerks
         ? [p.perks.statPerks.offense, p.perks.statPerks.flex, p.perks.statPerks.defense].join('-')
@@ -218,14 +235,17 @@ function extract(match, timeline, ctx) {
   return out;
 }
 
+const FIELDS = ['starting', 'core', 'boots', 'runes', 'shards', 'skills', 'slot4', 'slot5', 'slot6', 'full'];
+const SCHEMA = 2; // bump when the extracted fields change, so old counts are reset
+
 function addToState(state, rows) {
   for (const r of rows) {
     const c = (state.champions[r.champ] ??= {});
-    const role = (c[r.role] ??= { games: 0, wins: 0, starting: {}, core: {}, boots: {}, runes: {}, shards: {}, skills: {} });
+    const role = (c[r.role] ??= { games: 0, wins: 0 });
     role.games++;
     if (r.win) role.wins++;
-    for (const k of ['starting', 'core', 'boots', 'runes', 'shards', 'skills']) {
-      if (r[k]) inc(role[k], r[k], r.win);
+    for (const k of FIELDS) {
+      if (r[k]) inc((role[k] ??= {}), r[k], r.win);
     }
   }
 }
@@ -248,12 +268,16 @@ function summarise(state) {
         role,
         games: r.games,
         winRate: +(r.wins / r.games).toFixed(4),
-        core: top(r.core, 5, 2),
-        starting: top(r.starting, 3, 2),
-        boots: top(r.boots, 3, 2),
-        runes: top(r.runes, 3, 2),
-        shards: top(r.shards, 1, 2),
-        skills: top(r.skills, 2, 2),
+        core: top(r.core ?? {}, 5, 2),
+        slot4: top(r.slot4 ?? {}, 5, 2),
+        slot5: top(r.slot5 ?? {}, 5, 2),
+        slot6: top(r.slot6 ?? {}, 5, 2),
+        full: top(r.full ?? {}, 5, 2),
+        starting: top(r.starting ?? {}, 3, 2),
+        boots: top(r.boots ?? {}, 3, 2),
+        runes: top(r.runes ?? {}, 3, 2),
+        shards: top(r.shards ?? {}, 1, 2),
+        skills: top(r.skills ?? {}, 2, 2),
       }))
       .sort((a, b) => b.games - a.games);
     const total = list.reduce((s, r) => s + r.games, 0);
@@ -270,6 +294,73 @@ function summarise(state) {
   };
 }
 
+// ---------- player sampling ----------
+const shuffle = (a) => {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+
+function playerSampler() {
+  const apexTiers = TIERS.filter((t) => ['challenger', 'grandmaster', 'master'].includes(t));
+  const groups = Object.entries(GROUP_WEIGHTS).filter(([g]) =>
+    g === 'apex' ? apexTiers.length > 0 : TIERS.includes(g),
+  );
+  const pools = Object.fromEntries(groups.map(([g]) => [g, []]));
+  const exhausted = new Set();
+  const maxPage = {}; // per tier+division, shrinks when we hit an empty page
+  const seenPlayers = new Set();
+
+  async function refill(group) {
+    if (group === 'apex') {
+      if (exhausted.has('apex')) return;
+      for (const tier of apexTiers) {
+        const league = await riot(PLATFORM, `/lol/league/v4/${tier}leagues/by-queue/RANKED_SOLO_5x5`);
+        for (const e of league?.entries ?? []) if (e.puuid) pools.apex.push(e.puuid);
+        console.log(`${tier}: ${league?.entries?.length ?? 0} players`);
+      }
+      shuffle(pools.apex);
+      exhausted.add('apex'); // apex lists are fetched once per run
+      return;
+    }
+    // Diamond / Emerald: a random page from a random division (205 players a page)
+    const tier = group.toUpperCase();
+    const div = ['I', 'II', 'III', 'IV'][Math.floor(Math.random() * 4)];
+    const k = tier + div;
+    for (let tries = 0; tries < 4; tries++) {
+      const max = (maxPage[k] ??= 100);
+      const page = 1 + Math.floor(Math.random() * max);
+      const entries = await riot(PLATFORM, `/lol/league/v4/entries/RANKED_SOLO_5x5/${tier}/${div}?page=${page}`);
+      if (entries?.length) {
+        console.log(`${tier} ${div} page ${page}: ${entries.length} players`);
+        for (const e of entries) if (e.puuid) pools[group].push(e.puuid);
+        shuffle(pools[group]);
+        return;
+      }
+      maxPage[k] = Math.max(1, page - 1);
+    }
+  }
+
+  return async function next() {
+    for (let guard = 0; guard < 50; guard++) {
+      const live = groups.filter(([g]) => pools[g].length || !exhausted.has(g));
+      if (!live.length) return null;
+      const total = live.reduce((t, [, w]) => t + w, 0);
+      let roll = Math.random() * total;
+      const [group] = live.find(([, w]) => (roll -= w) <= 0) ?? live[live.length - 1];
+      if (!pools[group].length) await refill(group);
+      const puuid = pools[group].pop();
+      if (puuid && !seenPlayers.has(puuid)) {
+        seenPlayers.add(puuid);
+        return puuid;
+      }
+    }
+    return null;
+  };
+}
+
 // ---------- main ----------
 async function main() {
   const ctx = await ddragon();
@@ -278,26 +369,16 @@ async function main() {
   const seen = new Set(state.seen);
   console.log(`Patch ${patch}. Already have ${state.matches} matches.`);
 
-  // 1. players
-  const puuids = [];
-  for (const tier of TIERS) {
-    const league = await riot(PLATFORM, `/lol/league/v4/${tier}leagues/by-queue/RANKED_SOLO_5x5`);
-    const entries = (league?.entries ?? []).sort((a, b) => b.leaguePoints - a.leaguePoints);
-    for (const e of entries) if (e.puuid) puuids.push(e.puuid);
-    console.log(`${tier}: ${entries.length} players`);
-  }
-  // shuffle so each daily run samples different players first
-  for (let i = puuids.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [puuids[i], puuids[j]] = [puuids[j], puuids[i]];
-  }
-
+  // 1. players, sampled lazily across tiers
+  const nextPlayer = playerSampler();
   // 2. matches
-  const patchStart = Math.floor(Date.now() / 1000) - 14 * 86400; // patches last ~2 weeks
+  const patchStart = Math.floor(Date.now() / 1000) - 16 * 86400; // patches last ~2 weeks
   let added = 0;
   try {
-  outer: for (const puuid of puuids) {
+  outer: for (;;) {
     if (timeLeft() < 60_000 || added >= MAX_MATCHES) break;
+    const puuid = await nextPlayer();
+    if (!puuid) break;
     const ids = await riot(
       REGION,
       `/lol/match/v5/matches/by-puuid/${puuid}/ids?queue=${QUEUE}&type=ranked&startTime=${patchStart}&count=${PER_PLAYER}`,

@@ -5,19 +5,24 @@ import { getItems, getRuneTrees, latestVersion, img, runeIcon, SHARDS } from '..
 interface Stat { key: string; games: number; winRate: number }
 interface RoleBuild {
   role: string; games: number; winRate: number;
-  core: Stat[]; starting: Stat[]; boots: Stat[]; runes: Stat[]; shards: Stat[]; skills: Stat[];
+  core: Stat[]; slot4?: Stat[]; slot5?: Stat[]; slot6?: Stat[]; full?: Stat[]; starting: Stat[]; boots: Stat[]; runes: Stat[]; shards: Stat[]; skills: Stat[];
 }
 interface BuildsFile {
   patch: string; matches: number; updated: string; region: string; tiers: string[];
   champions: Record<string, RoleBuild[]>;
 }
 
-interface Props { champion: string; name: string }
-const { champion, name } = Astro.props;
+interface Props { champion: string; name: string; region?: string }
+const { champion, name, region = 'na1' } = Astro.props;
 
-// builds.json only exists once the collector has run, so load it optionally
-const files = import.meta.glob<{ default: BuildsFile }>('../data/builds.json', { eager: true });
-const data = Object.values(files)[0]?.default;
+// one file per region, written by the collector; load optionally
+const files = import.meta.glob<{ default: BuildsFile }>('../data/builds/*.json', { eager: true });
+const data = files[`../data/builds/${region}.json`]?.default;
+const APEX = ['challenger', 'grandmaster', 'master'];
+const tierLabel = !data ? '' :
+  data.tiers.includes('emerald') ? 'Emerald+' :
+  data.tiers.includes('diamond') ? 'Diamond+' :
+  data.tiers.every((t) => APEX.includes(t)) ? 'Master+' : data.tiers.join(', ');
 const lookup = Object.fromEntries(
   Object.entries(data?.champions ?? {}).map(([k, v]) => [k.toLowerCase(), v]),
 );
@@ -55,7 +60,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
     ) : (
       <>
         <p class="muted small">
-          From {data!.matches.toLocaleString()} {data!.tiers.join(', ')} solo queue games on patch {data!.patch},
+          From {data!.matches.toLocaleString()} {tierLabel} ranked solo queue games on patch {data!.patch},
           {' '}{data!.region.toUpperCase()}. Updated {updated}.
         </p>
         {roles.map((r, idx) => (
@@ -161,6 +166,56 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                 ))}
               </div>
             )}
+
+            {[r.slot4, r.slot5, r.slot6].some((x) => x?.length) && (
+              <div class="block">
+                <h3>Later items</h3>
+                <div class="slots">
+                  {([['4th item', r.slot4], ['5th item', r.slot5], ['6th item', r.slot6]] as [string, Stat[] | undefined][]).map(
+                    ([label, opts]) => (
+                      <div>
+                        <p class="muted small">{label}</p>
+                        {(opts ?? []).slice(0, 4).map((s) => {
+                          const i = itemList(s.key)[0];
+                          return (
+                            <div class="row">
+                              <span class="icons">
+                                <img src={img.item(version, i.image)} alt={i.name} title={i.name} width="32" height="32" loading="lazy" />
+                              </span>
+                              <span class="small">
+                                {pct(s.winRate)} <span class="muted">· {s.games}</span>
+                              </span>
+                            </div>
+                          );
+                        })}
+                        {!(opts ?? []).length && <p class="muted small">Not enough games yet</p>}
+                      </div>
+                    ),
+                  )}
+                </div>
+              </div>
+            )}
+
+            {r.full && r.full.length > 0 && (
+              <div class="block">
+                <h3>Full build routes</h3>
+                {r.full.slice(0, 5).map((s) => (
+                  <div class="row">
+                    <span class="icons path">
+                      {itemList(s.key).map((i, n) => (
+                        <>
+                          {n > 0 && <span class="muted">›</span>}
+                          <img src={img.item(version, i.image)} alt={i.name} title={i.name} width="36" height="36" loading="lazy" />
+                        </>
+                      ))}
+                    </span>
+                    <span class="small">
+                      {pct(s.winRate)} <span class="muted">WR · {s.games} games</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </details>
         ))}
       </>
@@ -179,6 +234,8 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
   .runes img { border-radius: 50%; background: #0008; }
   .sep { width: 0.5rem; }
   .row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.25rem 0; }
+  .slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 1rem; }
+  .path { flex-wrap: wrap; }
   .icons { display: flex; align-items: center; gap: 0.3rem; }
   .icons img { border-radius: 4px; border: 1px solid var(--border); }
   .skills { display: flex; gap: 0.4rem; align-items: center; }

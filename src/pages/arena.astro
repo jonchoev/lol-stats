@@ -1,0 +1,215 @@
+---
+import Base from '../layouts/Base.astro';
+import { getChampions, latestVersion, img } from '../lib/ddragon';
+import { getArenaAugments, arenaTiers, type ArenaFile } from '../lib/arena';
+
+const files = import.meta.glob<{ default: ArenaFile }>('../data/arena/*.json', { eager: true });
+const file = files['../data/arena/na1.json']?.default;
+// show the current patch once it has a fair number of games, else last patch's numbers
+const sum = file && (file.current.matches >= 100 || !file.previous?.matches) ? file.current : file?.previous ?? null;
+const [champions, version, augments] = await Promise.all([getChampions(), latestVersion(), getArenaAugments()]);
+const champ = Object.fromEntries(champions.map((c) => [c.id, c]));
+const augById = new Map(augments.map((a) => [a.id, a]));
+
+const minGames = sum ? Math.max(5, Math.round(sum.matches * 0.01)) : 5;
+const rows = sum ? arenaTiers(sum, minGames) : [];
+const totalPicks = sum ? Object.values(sum.augs).reduce((t, a) => t + a.games, 0) : 0;
+const pct = (n: number, d = 1) => `${(n * 100).toFixed(d)}%`;
+const RARITIES = ['Prismatic', 'Gold', 'Silver', 'Special'];
+---
+
+<Base title="Arena" description="Arena champion tier list and every Arena augment, with average placements.">
+  <div class="top">
+    <h1>Arena</h1>
+    <div class="tabs" id="tabs">
+      <button class="tab active" data-tab="champs">Champion tier list</button>
+      <button class="tab" data-tab="augs">Augments ({augments.length})</button>
+    </div>
+  </div>
+
+  <section id="champs" class="pane">
+    {!sum || rows.length === 0 ? (
+      <p class="panel muted">
+        No Arena games collected yet. The tier list fills in as Arena games are sampled alongside ranked games
+        (a few hundred a day on the current API key).
+      </p>
+    ) : (
+      <>
+        <p class="muted small">
+          From {sum.matches.toLocaleString()} NA Arena games on patch {sum.patch}
+          {sum !== file?.current && ' (last patch; the current patch has too few games so far)'}.
+          Ranked by average placement out of 6 teams, pulled toward the middle for small samples.
+          A champion needs {minGames} games to be ranked.
+        </p>
+        <div class="panel table-wrap">
+          <table id="arenaTable">
+            <thead>
+              <tr>
+                <th class="num">#</th>
+                <th>Tier</th>
+                <th>Champion</th>
+                <th class="num"><abbr data-tip="Average team placement, 1 is best, 6 is last">Avg place</abbr></th>
+                <th class="num"><abbr data-tip="Share of games won (1st place)">1st</abbr></th>
+                <th class="num"><abbr data-tip="Share of games finishing 1st to 3rd">Top 3</abbr></th>
+                <th class="num">Games</th>
+                <th><abbr data-tip="Augments with the best average placement on this champion (3+ games)">Best augments</abbr></th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr>
+                  <td class="num muted">{i + 1}</td>
+                  <td><span class={`tier t-${r.tier}`}>{r.tier}</span></td>
+                  <td>
+                    <a class="champ" href={`/champions/${r.champ}`}>
+                      {champ[r.champ] && <img src={img.champion(version, champ[r.champ].image.full)} alt="" width="32" height="32" loading="lazy" />}
+                      {champ[r.champ]?.name ?? r.champ}
+                    </a>
+                  </td>
+                  <td class={`num ${r.avgPlace <= 3 ? 'good' : r.avgPlace >= 4 ? 'bad' : ''}`}>{r.avgPlace.toFixed(2)}</td>
+                  <td class="num">{pct(r.firstRate)}</td>
+                  <td class="num">{pct(r.top3Rate)}</td>
+                  <td class="num">{r.games.toLocaleString()}</td>
+                  <td>
+                    <span class="augs">
+                      {r.augs.length ? r.augs.slice(0, 4).map((a) => {
+                        const info = augById.get(a.id);
+                        return info ? (
+                          <img class={`aug r-${info.rarity}`} src={info.icon} alt={info.name} title={`${info.name}: avg place ${a.avgPlace.toFixed(2)} in ${a.games} games`} width="26" height="26" loading="lazy" />
+                        ) : null;
+                      }) : <span class="muted small">Not enough games</span>}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </>
+    )}
+  </section>
+
+  <section id="augs" class="pane" hidden>
+    <div class="filters">
+      <div class="roles" id="rarity">
+        <button class="role active" data-r="">All</button>
+        {RARITIES.map((r) => <button class={`role rb-${r}`} data-r={r}>{r}</button>)}
+      </div>
+      <div class="right">
+        <select id="augSort" aria-label="Sort augments">
+          <option value="name">Sort: name</option>
+          {sum && <option value="place">Sort: best average place</option>}
+          {sum && <option value="picks">Sort: most picked</option>}
+        </select>
+        <input id="augSearch" type="search" placeholder="Search augments…" autocomplete="off" />
+      </div>
+    </div>
+    {augments.length === 0 ? (
+      <p class="panel muted">The augment list couldn't be loaded for this build.</p>
+    ) : (
+      <ul class="aug-grid" id="augList">
+        {augments.map((a) => {
+          const s = sum?.augs[String(a.id)];
+          return (
+            <li class={`aug-card r-${a.rarity}`} data-r={a.rarity} data-name={a.name.toLowerCase()} data-text={`${a.name} ${a.desc}`.toLowerCase()}
+                data-place={s && s.games >= 5 ? s.avgPlace : 9} data-picks={s?.games ?? 0}>
+              <img src={a.icon} alt="" width="48" height="48" loading="lazy" />
+              <div>
+                <p class="aug-name">{a.name} <span class={`rar rt-${a.rarity}`}>{a.rarity}</span></p>
+                <p class="aug-desc">{a.desc}</p>
+                {s && s.games >= 5 && (
+                  <p class="muted small">
+                    Avg place <strong class={s.avgPlace <= 3 ? 'good' : s.avgPlace >= 4 ? 'bad' : ''}>{s.avgPlace.toFixed(2)}</strong>
+                    {' '}· 1st {pct(s.firstRate, 0)} · picked {s.games.toLocaleString()}× ({pct(s.games / totalPicks, 2)} of picks)
+                  </p>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    )}
+  </section>
+</Base>
+
+<style>
+  .top { display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; }
+  .tabs { display: flex; gap: 0.4rem; }
+  .tab, .role {
+    background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 999px;
+    padding: 0.35rem 0.85rem; cursor: pointer; font: inherit;
+  }
+  .tab.active, .role.active { border-color: var(--accent); color: var(--accent); }
+  .small { font-size: 0.85rem; }
+  .table-wrap { overflow-x: auto; padding: 0.5rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+  th { text-align: left; color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.5rem; white-space: nowrap; }
+  td { padding: 0.35rem 0.5rem; border-top: 1px solid var(--border); white-space: nowrap; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .champ { display: inline-flex; align-items: center; gap: 0.55rem; color: var(--text); text-decoration: none; font-weight: 600; }
+  .champ img { border-radius: 6px; border: 1px solid var(--border); }
+  .good { color: #4fc38a; }
+  .bad { color: #e06a6a; }
+  .tier { display: inline-grid; place-items: center; width: 1.9rem; height: 1.6rem; border-radius: 5px; font-weight: 800; color: #0e1117; }
+  .t-S { background: #ff8a65; } .t-A { background: #f5c451; } .t-B { background: #8fd16a; }
+  .t-C { background: #5fb3e8; } .t-D { background: #a99be8; } .t-F { background: #8a93a3; }
+  .augs { display: flex; gap: 0.3rem; }
+  .aug { border-radius: 6px; border: 1.5px solid var(--border); background: #0008; }
+  .aug.r-Prismatic, .aug-card.r-Prismatic img { border-color: #c77dff; }
+  .aug.r-Gold, .aug-card.r-Gold img { border-color: #e2b84a; }
+  .aug.r-Silver, .aug-card.r-Silver img { border-color: #b8c2cc; }
+  .filters { display: flex; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin: 0.75rem 0 1rem; }
+  .roles, .right { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+  select, #augSearch { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.4rem 0.6rem; font: inherit; }
+  .aug-grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 0.75rem; }
+  .aug-card[hidden] { display: none; }
+  .aug-card { display: flex; gap: 0.75rem; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem; }
+  .aug-card img { border-radius: 8px; border: 2px solid var(--border); background: #0008; flex-shrink: 0; }
+  .aug-card p { margin: 0 0 0.3rem; }
+  .aug-name { font-weight: 700; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .aug-desc { font-size: 0.88rem; line-height: 1.45; color: #cfd4dd; }
+  .rar { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; border-radius: 999px; padding: 0 0.45rem; border: 1px solid; }
+  .rt-Prismatic { color: #c77dff; } .rt-Gold { color: #e2b84a; } .rt-Silver { color: #b8c2cc; } .rt-Special { color: var(--muted); }
+</style>
+
+<script>
+  document.getElementById('tabs')?.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (!b) return;
+    document.querySelectorAll('#tabs .tab').forEach((t) => t.classList.toggle('active', t === b));
+    document.querySelectorAll<HTMLElement>('.pane').forEach((p) => (p.hidden = p.id !== b.dataset.tab));
+    history.replaceState(null, '', b.dataset.tab === 'augs' ? '#augments' : location.pathname);
+  });
+  if (location.hash === '#augments') (document.querySelector('[data-tab="augs"]') as HTMLElement)?.click();
+
+  const list = document.getElementById('augList');
+  if (list) {
+    const cards = [...list.children] as HTMLElement[];
+    let rarity = '';
+    let q = '';
+    const sortSel = document.getElementById('augSort') as HTMLSelectElement;
+    const apply = () => {
+      const key = sortSel.value;
+      cards.sort((a, b) =>
+        key === 'place' ? Number(a.dataset.place) - Number(b.dataset.place)
+        : key === 'picks' ? Number(b.dataset.picks) - Number(a.dataset.picks)
+        : (a.dataset.name ?? '').localeCompare(b.dataset.name ?? ''));
+      for (const c of cards) {
+        c.hidden = (rarity !== '' && c.dataset.r !== rarity) || (q !== '' && !(c.dataset.text ?? '').includes(q));
+        list.appendChild(c);
+      }
+    };
+    document.getElementById('rarity')?.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('button');
+      if (!b) return;
+      rarity = b.dataset.r ?? '';
+      document.querySelectorAll('#rarity .role').forEach((x) => x.classList.toggle('active', x === b));
+      apply();
+    });
+    document.getElementById('augSearch')?.addEventListener('input', (e) => {
+      q = (e.target as HTMLInputElement).value.trim().toLowerCase();
+      apply();
+    });
+    sortSel.addEventListener('change', apply);
+  }
+</script>

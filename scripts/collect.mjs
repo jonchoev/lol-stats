@@ -41,6 +41,13 @@ const TIERS = (process.env.TIERS ?? 'challenger,grandmaster,master,diamond,emera
 // Share of sampled players per group, roughly following the real Emerald+ population.
 const GROUP_WEIGHTS = { apex: 0.15, diamond: 0.3, emerald: 0.55 };
 const QUEUE = 420; // ranked solo/duo
+// Arena (queue 1750, 6 teams of 3): placements per champion and augment, for the Arena page.
+// Each Arena game costs one call (no timeline), so a share of players also get their
+// recent Arena games looked at.
+const ARENA_QUEUE = 1750;
+const ARENA_SHARE = Number(process.env.ARENA_SHARE ?? 0.35);
+const ARENA_STATE = (root) => path.join(root, `data/arena-${PLATFORM}.json`);
+const ARENA_OUT = (root) => path.join(root, `src/data/arena/${PLATFORM}.json`);
 // Optional: send every Riot ID we see to the site's search suggestions.
 // IMPORT_TOKEN must match the Cloudflare secret of the same name.
 const SITE_URL = process.env.SITE_URL ?? 'https://lol-stats.unniechoe.workers.dev';
@@ -359,6 +366,62 @@ function summarise(state) {
   };
 }
 
+// ---------- Arena ----------
+async function loadArena(patch) {
+  try {
+    const s = JSON.parse(await fs.readFile(ARENA_STATE(ROOT), 'utf8'));
+    if (s.patch === patch) return s;
+    console.log(`Arena: new patch ${s.patch} -> ${patch}; keeping the old one as the fallback.`);
+    // keep the last patch's summary for the site until the new patch has enough games
+    return { patch, seen: [], matches: 0, champs: {}, augs: {}, previous: s.matches ? summariseArena(s) : s.older?.matches ? summariseArena(s.older) : s.previous ?? null };
+  } catch {}
+  return { patch, seen: [], matches: 0, champs: {}, augs: {}, previous: null };
+}
+
+// counts: [games, sum of placements, firsts, top-3 finishes]
+const addPlace = (obj, key, place) => {
+  const e = (obj[key] ??= [0, 0, 0, 0]);
+  e[0]++;
+  e[1] += place;
+  if (place === 1) e[2]++;
+  if (place <= 3) e[3]++;
+};
+
+function addArena(arena, match, byKey) {
+  arena.matches++;
+  for (const p of match.info.participants) {
+    const champ = byKey[p.championId];
+    const place = p.subteamPlacement || p.placement;
+    if (!champ || !place) continue;
+    const c = (arena.champs[champ] ??= { all: [0, 0, 0, 0], augs: {} });
+    addPlace(c, 'all', place);
+    for (let i = 1; i <= 6; i++) {
+      const a = p[`playerAugment${i}`];
+      if (!a) continue;
+      addPlace(arena.augs, a, place);
+      addPlace(c.augs, a, place);
+    }
+  }
+}
+
+const statOf = ([g, sum, first, top3]) => ({ games: g, avgPlace: +(sum / g).toFixed(3), firstRate: +(first / g).toFixed(4), top3Rate: +(top3 / g).toFixed(4) });
+function summariseArena(arena) {
+  const champs = {};
+  for (const [name, c] of Object.entries(arena.champs)) {
+    champs[name] = {
+      ...statOf(c.all),
+      // best augments on this champion (at least 3 games), by average placement
+      augs: Object.entries(c.augs)
+        .filter(([, e]) => e[0] >= 3)
+        .map(([id, e]) => ({ id: Number(id), ...statOf(e) }))
+        .sort((a, b) => a.avgPlace - b.avgPlace)
+        .slice(0, 6),
+    };
+  }
+  const augs = Object.fromEntries(Object.entries(arena.augs).map(([id, e]) => [id, statOf(e)]));
+  return { patch: arena.patch, matches: arena.matches, updated: new Date().toISOString(), champs, augs };
+}
+
 // ---------- player sampling ----------
 const shuffle = (a) => {
   for (let i = a.length - 1; i > 0; i--) {
@@ -432,6 +495,8 @@ async function main() {
   const patch = ctx.version.split('.').slice(0, 2).join('.'); // "16.24"
   const state = await loadState(patch);
   const seen = new Set(state.seen);
+  const arena = await loadArena(patch);
+  const arenaSeen = new Set(arena.seen);
   console.log(`Patch ${patch}. Already have ${state.matches} matches.`);
 
   // 1. players, sampled lazily across tiers
@@ -446,6 +511,14 @@ async function main() {
   await fs.mkdir(path.dirname(OUT_FILE), { recursive: true });
   await fs.writeFile(STATE_FILE, JSON.stringify(state));
   await fs.writeFile(OUT_FILE, JSON.stringify(summarise(state)));
+  arena.seen = [...arenaSeen];
+  await fs.mkdir(path.dirname(ARENA_OUT(ROOT)), { recursive: true });
+  await fs.writeFile(ARENA_STATE(ROOT), JSON.stringify(arena));
+  await fs.writeFile(ARENA_OUT(ROOT), JSON.stringify({
+    region: PLATFORM,
+    current: summariseArena(arena),
+    previous: arena.previous ?? (arena.older?.matches ? summariseArena(arena.older) : null),
+  }));
   };
   // GitHub sends SIGTERM when a job is cancelled or times out: save before exiting
   process.on('SIGTERM', async () => {
@@ -465,7 +538,7 @@ async function main() {
       git('commit', '-m', `Update builds data (${state.matches} matches)`);
       git('pull', '--rebase', '-q');
       git('push', '-q');
-      console.log(`Checkpoint pushed: ${state.matches} matches.`);
+      console.log(`Checkpoint pushed: ${state.matches} matches, ${arena.matches} Arena games.`);
     } catch (e) {
       console.log(`Checkpoint push failed: ${e.message.split('\n')[0]}`);
     }
@@ -476,6 +549,21 @@ async function main() {
     if (timeLeft() < 60_000 || added >= MAX_MATCHES) break;
     const puuid = await nextPlayer();
     if (!puuid) break;
+    if (Math.random() < ARENA_SHARE) {
+      const arenaIds = await riot(REGION, `/lol/match/v5/matches/by-puuid/${puuid}/ids?queue=${ARENA_QUEUE}&startTime=${patchStart}&count=5`);
+      for (const id of arenaIds ?? []) {
+        if (arenaSeen.has(id) || timeLeft() < 30_000) continue;
+        arenaSeen.add(id);
+        const m = await riot(REGION, `/lol/match/v5/matches/${id}`);
+        const v = m?.info?.gameVersion?.split('.').slice(0, 2).join('.');
+        if (v === patch) addArena(arena, m, ctx.byKey);
+        // early in a patch (or if Arena is out of rotation), keep last patch's games as a fallback
+        else if (v && arena.matches < 300 && !arena.previous) {
+          arena.older ??= { patch: v, matches: 0, champs: {}, augs: {} };
+          if (arena.older.patch === v) addArena(arena.older, m, ctx.byKey);
+        }
+      }
+    }
     const ids = await riot(
       REGION,
       `/lol/match/v5/matches/by-puuid/${puuid}/ids?queue=${QUEUE}&type=ranked&startTime=${patchStart}&count=${PER_PLAYER}`,
@@ -507,7 +595,7 @@ async function main() {
     await flushNames(true);
     if (IMPORT_TOKEN) console.log(`Sent ${namesSent} Riot IDs to the search suggestions.`);
     await save();
-  console.log(`Done: ${added} new matches, ${state.matches} total for patch ${patch}, ${calls} API calls.`);
+  console.log(`Done: ${added} new matches, ${state.matches} total for patch ${patch}, ${arena.matches} Arena games, ${calls} API calls.`);
   }
 }
 

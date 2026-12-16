@@ -855,6 +855,13 @@ const lookup = {
     const mapDot = (ev: string) => map?.querySelector<SVGGElement>(`.mapdot[data-ev="${ev}"]`);
     const linkMap = (ev: string | null) => {
       map?.querySelectorAll('.mapdot.active').forEach((x) => x.classList.remove('active'));
+      // the matching count / dragon icon in the team tiles at the top
+      body.querySelectorAll('.tiles .lit').forEach((x) => x.classList.remove('lit'));
+      if (ev?.[0] === 'o') {
+        const o = d.objectives[+ev.slice(1)];
+        body.querySelector(`.tiles [data-oev="${ev}"]`)?.classList.add('lit');
+        if (o) body.querySelector(`.tiles .obj[data-okind="${o.kind === 'inhibitor' ? 'tower' : o.kind}"][data-team="${o.team}"]`)?.classList.add('lit');
+      }
       const dotEl = ev ? mapDot(ev) : null;
       if (dotEl) { dotEl.classList.add('active'); dotEl.parentNode!.appendChild(dotEl); }
     };
@@ -872,6 +879,45 @@ const lookup = {
       g.addEventListener('pointerdown', on);
       g.addEventListener('pointerleave', () => { g.classList.remove('active'); linkMap(null); tip.hidden = true; });
     });
+    // minimap filter: both teams, one side (its kills and objectives), or objectives only
+    body.querySelectorAll<HTMLElement>('[data-mapshow]').forEach((b) => b.addEventListener('click', () => {
+      body.querySelectorAll('[data-mapshow]').forEach((x) => x.classList.toggle('active', x === b));
+      map?.setAttribute('data-show', b.dataset.mapshow!);
+    }));
+
+    // hovering an objective count (or a dragon icon) at the top highlights those objectives
+    let tileOpened: any[] = [];
+    const focusEvents = (evs: string[] | null) => {
+      tileOpened.forEach((g) => g.closeFan());
+      tileOpened = [];
+      svg.querySelectorAll('.mark.mine').forEach((m) => m.classList.remove('mine'));
+      map?.querySelectorAll('.mapdot.mine').forEach((m) => m.classList.remove('mine'));
+      svg.classList.toggle('focus', !!evs);
+      map?.classList.toggle('focus', !!evs);
+      for (const ev of evs ?? []) {
+        const mark = svg.querySelector<SVGGElement>(`.mark[data-ev="${ev}"]`);
+        if (mark) {
+          mark.classList.add('mine');
+          const grp = mark.closest('.grp') as any;
+          if (grp && !tileOpened.includes(grp)) { grp.openFan(); tileOpened.push(grp); }
+        }
+        const dotEl = mapDot(ev);
+        if (dotEl) { dotEl.classList.add('mine'); dotEl.parentNode!.appendChild(dotEl); }
+      }
+    };
+    body.querySelectorAll<HTMLElement>('.tiles .obj[data-okind]').forEach((el) => {
+      const kinds = el.dataset.okind === 'tower' ? ['tower', 'inhibitor'] : [el.dataset.okind];
+      const evs = (d.objectives ?? []).map((o: any, i: number) => (kinds.includes(o.kind) && String(o.team) === el.dataset.team ? `o${i}` : ''))
+        .filter(Boolean);
+      el.addEventListener('pointerenter', () => { el.classList.add('lit'); focusEvents(evs); });
+      el.addEventListener('pointerleave', () => { el.classList.remove('lit'); focusEvents(null); });
+    });
+    body.querySelectorAll<HTMLElement>('.tiles [data-oev]').forEach((el) => {
+      if (!el.dataset.oev) return;
+      el.addEventListener('pointerenter', () => { el.classList.add('lit'); focusEvents([el.dataset.oev!]); });
+      el.addEventListener('pointerleave', () => { el.classList.remove('lit'); focusEvents(null); });
+    });
+
     // and the other way: hovering a map dot highlights (and if needed fans out) its chart marker
     let mapOpened: any = null;
     map?.querySelectorAll<SVGGElement>('.mapdot').forEach((dotEl) => {
@@ -920,7 +966,7 @@ const lookup = {
       if (k.x == null) return '';
       const team = d.players[k.victim]?.teamId === 100 ? 200 : 100; // the team that got the kill
       const fill = k.killer == null ? '#9aa3b2' : team === 100 ? BLUE : RED;
-      return `<g class="mapdot" data-ev="k${i}" transform="translate(${px(k.x).toFixed(1)} ${py(k.y).toFixed(1)})">
+      return `<g class="mapdot" data-ev="k${i}" data-team="${team}" transform="translate(${px(k.x).toFixed(1)} ${py(k.y).toFixed(1)})">
         <circle r="4.5" fill="${fill}" stroke="#0b0e14" stroke-width="1.5"/><circle r="8" fill="transparent"/></g>`;
     }).join('');
     // objectives and buildings, under the kill dots
@@ -929,12 +975,14 @@ const lookup = {
       const sideName = o.team === 100 ? 'blue' : 'red';
       const icon = o.kind === 'dragon' ? `drake-${o.type}` : `${o.kind}-${sideName}`;
       const stroke = o.team === 100 ? BLUE : o.team === 200 ? RED : '#9aa3b2';
-      return `<g class="mapdot obj" data-ev="o${i}" transform="translate(${px(o.x).toFixed(1)} ${py(o.y).toFixed(1)})">
+      return `<g class="mapdot obj" data-ev="o${i}" data-team="${o.team}" transform="translate(${px(o.x).toFixed(1)} ${py(o.y).toFixed(1)})">
         <circle r="7.5" fill="#0b0e14" stroke="${stroke}" stroke-width="1.5"/>
         <image href="/objectives/${icon}.webp" x="-5.5" y="-5.5" width="11" height="11"/><circle r="9" fill="transparent"/></g>`;
     }).join('');
     return `<div class="death-map"><h3>Where kills and objectives happened</h3>
-      <svg viewBox="0 0 ${S} ${S}" role="img" aria-label="Minimap with a dot where each champion died">
+      <div class="tabs map-tabs">${[['all', 'Both'], ['100', 'Blue side'], ['200', 'Red side'], ['obj', 'Objectives']].map(([k, label], n) =>
+        `<button class="tab ${n ? '' : 'active'}" data-mapshow="${k}">${label}</button>`).join('')}</div>
+      <svg data-show="all" viewBox="0 0 ${S} ${S}" role="img" aria-label="Minimap with a dot where each champion died">
         <image href="/maps/map${d.mapId}.webp" width="${S}" height="${S}" opacity="0.75"/>
         ${objDots}
         ${dots}
@@ -1028,6 +1076,11 @@ const lookup = {
   function renderMatch(d: any) {
     if (d.mode === 'arena') return renderArena(d);
     const [blue, red] = [100, 200].map((id) => d.teams.find((t: any) => t.teamId === id));
+    // the n-th dragon a team took is the n-th dragon objective of that team on the timeline
+    const dragonEv = (team: number, n: number) => {
+      const i = (d.objectives ?? []).map((o: any, j: number) => (o.kind === 'dragon' && o.team === team ? j : -1)).filter((j: number) => j >= 0)[n];
+      return i == null ? '' : `o${i}`;
+    };
     title.textContent = `${QUEUES[d.queueId] ?? 'Match'} · ${dur(d.duration)} · ${new Date(d.start).toLocaleDateString()}`;
     const tile = (t: any) => `
       <div class="tile ${t.win ? 'win' : 'loss'}">
@@ -1037,11 +1090,11 @@ const lookup = {
           <span class="obj" data-tip="Champion kills"><strong>${t.kills}</strong> kills</span>
           ${([['grub', 'Void Grubs', t.grubs], ['herald', 'Rift Herald', t.heralds], ['dragon', 'Dragons', t.dragons],
               ['baron', 'Baron Nashor', t.barons], ['tower', 'Towers', t.towers]] as [string, string, number][])
-            .map(([key, name, n]) => `<span class="obj" data-tip="${name}">
+            .map(([key, name, n]) => `<span class="obj" data-tip="${name}" data-okind="${key}" data-team="${t.teamId}">
               <img src="/objectives/${key}-${t.teamId === 100 ? 'blue' : 'red'}.webp" alt="${name}" width="22" height="22">${n}</span>`).join('')}
         </div>
-        ${t.drakes?.length ? `<div class="drakes">${t.drakes.map((k: string) =>
-          `<img src="/objectives/drake-${esc(k)}.webp" alt="${esc(DRAKES[k] ?? k)}" data-tip="${esc(DRAKES[k] ?? k)}" width="22" height="22">`).join('')}</div>` : ''}
+        ${t.drakes?.length ? `<div class="drakes">${t.drakes.map((k: string, n: number) =>
+          `<img src="/objectives/drake-${esc(k)}.webp" alt="${esc(DRAKES[k] ?? k)}" data-tip="${esc(DRAKES[k] ?? k)}" data-oev="${dragonEv(t.teamId, n)}" width="22" height="22">`).join('')}</div>` : ''}
       </div>`;
     const ordered = [...d.teams].sort((a: any, b: any) => Number(b.win) - Number(a.win));
     body.innerHTML = `
@@ -1441,6 +1494,14 @@ const lookup = {
   .death-map .mapdot.active circle:first-child { r: 7; stroke: #fff; stroke-width: 2; }
   .death-map .mapdot.obj.active circle:first-child { r: 10; stroke: #fff; stroke-width: 2; }
   .death-map svg.focus .mapdot:not(.mine) { opacity: 0.2; }
+  .death-map svg[data-show="100"] .mapdot:not([data-team="100"]),
+  .death-map svg[data-show="200"] .mapdot:not([data-team="200"]),
+  .death-map svg[data-show="obj"] .mapdot:not(.obj) { display: none; }
+  .map-tabs { margin-bottom: 0.5rem; }
+  .death-map .mapdot.obj.mine circle:first-child { r: 10; stroke: #fff; stroke-width: 2; }
+  .tiles .obj, .tiles .drakes img { border-radius: 6px; transition: background 0.1s, box-shadow 0.1s; cursor: default; }
+  .tiles .obj.lit { background: #ffffff1a; box-shadow: 0 0 0 1px #ffffff40; }
+  .tiles .drakes img.lit { box-shadow: 0 0 0 2px #fff; }
   .death-map .mapdot.kill circle:first-child { r: 6; stroke: #c8aa6e; stroke-width: 2.5; }
   .death-map .mapdot.death circle:first-child { r: 6; stroke: #c9ced8; stroke-width: 2.5; }
   .who { display: flex; align-items: center; gap: 0.5rem; }

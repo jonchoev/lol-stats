@@ -49,7 +49,7 @@ const lookup = {
   const L = JSON.parse(document.getElementById('lookup')!.textContent!);
   const DD = 'https://ddragon.leagueoflegends.com/cdn';
   const QUEUES: Record<number, string> = {
-    420: 'Ranked Solo/Duo', 440: 'Ranked Flex', 400: 'Normal Draft', 430: 'Normal Blind',
+    420: 'Ranked Solo/Duo', 440: 'Ranked Flex', 710: 'Ranked 5v5', 400: 'Normal Draft', 430: 'Normal Blind',
     490: 'Quickplay', 450: 'ARAM', 1700: 'Arena', 1900: 'URF', 900: 'ARURF', 0: 'Custom',
   };
   const TIER_NAMES: Record<string, string> = {
@@ -153,6 +153,71 @@ const lookup = {
   const lpTag = (c: any) =>
     c ? ` <span class="lp ${c.delta >= 0 ? 'up' : 'down'}" title="${esc(`${cap(c.tier)} ${c.rank} ${c.lp} LP after this game`)}">${c.delta >= 0 ? '+' : '−'}${Math.abs(c.delta)} LP</span>` : '';
 
+  // ---------- season champion stats ----------
+  const SEASON_TABS: [string, string][] = [['all', 'All ranked'], ['420', 'Solo/Duo'], ['440', 'Flex'], ['710', '5v5']];
+  let seasonTab = 'all';
+  let seasonData: any = null;
+
+  function renderSeason(season: any) {
+    seasonData = season;
+    const merged: Record<number, any> = {};
+    for (const r of season.rows) {
+      if (seasonTab !== 'all' && String(r.queue) !== seasonTab) continue;
+      const m = (merged[r.championId] ??= { championId: r.championId, games: 0, wins: 0, kills: 0, deaths: 0, assists: 0, cs: 0, damage: 0, seconds: 0 });
+      for (const k of ['games', 'wins', 'kills', 'deaths', 'assists', 'cs', 'damage', 'seconds']) m[k] += r[k];
+    }
+    const list = Object.values(merged).sort((a: any, b: any) => b.games - a.games || b.wins - a.wins);
+    const syncing = season.done < season.total;
+    return `
+      <h2>Season champions</h2>
+      <div class="tabs" role="tablist">${SEASON_TABS.map(([k, label]) =>
+        `<button role="tab" class="tab ${k === seasonTab ? 'active' : ''}" data-tab="${k}" aria-selected="${k === seasonTab}">${label}</button>`).join('')}</div>
+      ${syncing ? `<p class="muted small sync">Loading season games: ${season.done} of ${season.total}. This fills in over a few minutes.</p>` : ''}
+      ${list.length ? `
+        <div class="season-head muted small">
+          <span>Champion</span><span>${ab('Games', 'Games played')}</span><span>${ab('Win %', 'Win rate')}</span>
+          <span>${ab('KDA')}</span><span>${ab('CS/m', 'Creep Score per minute')}</span><span>${ab('DMG/m', 'Damage to champions per minute')}</span>
+        </div>
+        ${list.map((c: any) => {
+          const min = Math.max(1, c.seconds / 60);
+          const kda = (c.kills + c.assists) / Math.max(1, c.deaths);
+          return `<div class="season-row">
+            <span class="who">${champImg(c.championId, 24)}<span class="name">${esc(champ(c.championId).name)}</span></span>
+            <span>${c.games}</span>
+            <span class="${c.wins / c.games >= 0.6 ? 'good' : ''}">${pct(c.wins / c.games)}</span>
+            <span data-tip="${(c.kills / c.games).toFixed(1)} / ${(c.deaths / c.games).toFixed(1)} / ${(c.assists / c.games).toFixed(1)} average">${kda.toFixed(2)}</span>
+            <span>${(c.cs / min).toFixed(1)}</span>
+            <span>${Math.round(c.damage / min)}</span>
+          </div>`;
+        }).join('')}`
+      : `<p class="muted small">${syncing ? 'No games loaded yet for this queue.' : 'No ranked games this season in this queue.'}</p>`}`;
+  }
+
+  result.addEventListener('click', (e) => {
+    const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]');
+    if (!tab || !seasonData) return;
+    seasonTab = tab.dataset.tab!;
+    document.getElementById('season')!.innerHTML = renderSeason(seasonData);
+  });
+
+  // while season games are loading, refresh just that panel every 30 seconds
+  let seasonTimer: number | undefined;
+  function pollSeason(riotId: string, plat: string) {
+    clearTimeout(seasonTimer);
+    if (!seasonData || seasonData.done >= seasonData.total) return;
+    seasonTimer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/player?riotId=${encodeURIComponent(riotId)}&platform=${encodeURIComponent(plat)}&t=${Date.now()}`);
+        const d = await res.json();
+        const el = document.getElementById('season');
+        if (res.ok && d.season && el && currentPlayer === `${d.account.gameName}#${d.account.tagLine}`) {
+          el.innerHTML = renderSeason(d.season);
+        }
+      } catch {}
+      pollSeason(riotId, plat);
+    }, 30_000);
+  }
+
   function render(d: any) {
     const games = d.matches.filter((m: any) => !m.remake);
     const wins = games.filter((m: any) => m.win).length;
@@ -190,7 +255,8 @@ const lookup = {
       </section>
 
       <div class="layout">
-        <aside class="panel">
+        <aside class="side">
+        <section class="panel">
           <h2>Last ${games.length} games</h2>
           <p class="big">${wins}${ab('W')} ${games.length - wins}${ab('L')} <span class="muted">· ${games.length ? pct(wins / games.length) : '–'}</span></p>
           ${top.map(([id, c]) => `
@@ -199,6 +265,8 @@ const lookup = {
               <span class="name">${esc(champ(Number(id)).name)}</span>
               <span class="small">${pct(c.wins / c.games)} <span class="muted">· ${c.games}${ab('G')} · ${((c.k + c.a) / Math.max(1, c.d)).toFixed(2)} ${ab('KDA')}</span></span>
             </div>`).join('')}
+        </section>
+        ${d.season ? `<section class="panel season" id="season">${renderSeason(d.season)}</section>` : ''}
         </aside>
 
         <section class="matches">
@@ -217,7 +285,12 @@ const lookup = {
               </div>
               <div class="kda">
                 <div class="big">${m.kills} / <span class="deaths">${m.deaths}</span> / ${m.assists}</div>
-                <div class="muted small">${((m.kills + m.assists) / Math.max(1, m.deaths)).toFixed(2)} ${ab('KDA')} · ${pct(m.killParticipation)} ${ab('KP')}</div>
+                <div class="muted small">${((m.kills + m.assists) / Math.max(1, m.deaths)).toFixed(2)} ${ab('KDA')}</div>
+                <div class="muted small">${pct(m.killParticipation)} ${ab('KP')}</div>
+                ${m.score != null && !m.remake ? `<div class="card-score small">
+                  <span data-tip="Performance score out of 10, ranked 1st to 10th in this game">Score <b>${m.score.toFixed(1)}</b></span>
+                  ${m.badge ? `<span class="badge ${m.badge.toLowerCase()}" data-tip="${esc(TIPS[m.badge])}">${m.badge}</span>` : `<span class="place">${m.place}${['st', 'nd', 'rd'][m.place - 1] ?? 'th'}</span>`}
+                </div>` : ''}
               </div>
               <div class="stats muted small">
                 <div>${m.cs} ${ab('CS')} (${(m.cs / Math.max(1, m.duration / 60)).toFixed(1)}${ab('/m')})</div>
@@ -635,7 +708,9 @@ const lookup = {
       status.textContent = '';
       document.title = `${data.account.gameName}#${data.account.tagLine} · LoL Stats`;
       currentPlayer = `${data.account.gameName}#${data.account.tagLine}`;
+      seasonTab = 'all';
       render(data);
+      pollSeason(riotId, plat);
     } catch {
       status.textContent = 'Could not reach the server. Check your connection and try again.';
     }
@@ -690,14 +765,35 @@ const lookup = {
   .role-slot img, .role-slot .empty { outline: 1px solid var(--accent); outline-offset: -1px; }
   .small { font-size: 0.85rem; }
   .big { font-size: 1.15rem; font-weight: 600; margin: 0.25rem 0 0.75rem; }
-  .layout { display: grid; grid-template-columns: 260px 1fr; gap: 1.25rem; align-items: start; }
+  .layout { display: grid; grid-template-columns: 350px 1fr; gap: 1.25rem; align-items: start; }
+  .side { display: grid; gap: 1.25rem; }
+  .side .panel { margin-bottom: 0; }
+  .tabs { display: flex; gap: 0.25rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
+  .tab {
+    padding: 0.25rem 0.6rem; border-radius: 999px; border: 1px solid var(--border);
+    background: transparent; color: var(--muted); cursor: pointer; font-size: 0.8rem;
+  }
+  .tab.active { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+  .sync { margin: 0 0 0.5rem; }
+  .season-head, .season-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) 40px 42px 36px 36px 42px; gap: 0.25rem; align-items: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .season-head { font-size: 0.72rem; padding-bottom: 0.3rem; border-bottom: 1px solid var(--border); }
+  .season-head span:not(:first-child), .season-row span:not(:first-child) { text-align: right; }
+  .season-row { padding: 0.3rem 0; border-bottom: 1px solid #ffffff0d; font-size: 0.8rem; }
+  .season-row .who { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
+  .season-row .who img { border-radius: 50%; flex-shrink: 0; }
+  .season-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .season-row .good { color: #7aa9ff; }
   @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } }
   .champrow { display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0; }
   .champrow img { border-radius: 50%; }
   .champrow .name { flex: 1; }
   .matches { display: grid; gap: 0.5rem; }
   .match {
-    display: grid; grid-template-columns: 100px auto 115px 110px auto minmax(0, 1fr); gap: 0.85rem; gap: 1rem; align-items: center;
+    display: grid; grid-template-columns: 100px auto 120px 110px auto minmax(0, 1fr); gap: 0.85rem; gap: 1rem; align-items: center;
+  .match .kda .small { white-space: nowrap; }
     padding: 0.6rem 0.9rem; border-radius: 8px; border-left: 5px solid var(--border); background: var(--panel);
   }
   .match.win { border-left-color: #4c8bf5; background: #18233a; }
@@ -783,6 +879,8 @@ const lookup = {
   .who a { text-decoration: none; font-weight: 500; }
   .who a:hover { text-decoration: underline; }
   .score { text-align: center; }
+  .card-score { display: flex; align-items: center; gap: 0.4rem; color: var(--muted); }
+  .card-score b { color: var(--text); }
   .badge { display: inline-block; font-size: 0.7rem; font-weight: 800; padding: 0.05rem 0.45rem; border-radius: 4px; letter-spacing: 0.04em; }
   .badge.mvp { background: var(--accent); color: var(--bg); }
   .badge.ace { background: #8f7bd6; color: var(--bg); }

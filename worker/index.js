@@ -5,6 +5,7 @@
 //   -> { account, summoner, ranked, matches[] } trimmed to what the page shows.
 
 import { recordSnapshot, markViewed, lpChangesFor, checkTracked, fetchGamesSince } from './lp.js';
+import { saveTrimmed, syncSeason, seasonStats } from './season.js';
 
 const PLATFORMS = {
   na1: 'americas', br1: 'americas', la1: 'americas', la2: 'americas',
@@ -77,6 +78,7 @@ function trimMatch(m, puuid, smite = null) {
   const me = info.participants.find((p) => p.puuid === puuid);
   const team = info.participants.filter((p) => p.teamId === me.teamId);
   const teamKills = team.reduce((s, p) => s + p.kills, 0) || 1;
+  const mine = scoreMatch(info)[puuid];
   return {
     id: m.metadata.matchId,
     queueId: info.queueId,
@@ -92,6 +94,9 @@ function trimMatch(m, puuid, smite = null) {
     deaths: me.deaths,
     assists: me.assists,
     killParticipation: (me.kills + me.assists) / teamKills,
+    score: mine.score,
+    place: mine.place,
+    badge: mine.badge ?? null,
     cs: me.totalMinionsKilled + me.neutralMinionsKilled,
     gold: me.goldEarned,
     damage: me.totalDamageDealtToChampions,
@@ -111,7 +116,7 @@ function trimMatch(m, puuid, smite = null) {
   };
 }
 
-async function playerLookup(env, riotId, platform) {
+async function playerLookup(env, riotId, platform, ctx) {
   const region = PLATFORMS[platform];
   if (!region) throw new RiotError(400, 'Unknown region.');
   const [gameName, tagLine] = riotId.split('#').map((s) => s?.trim());
@@ -140,7 +145,7 @@ async function playerLookup(env, riotId, platform) {
   const matches = (
     await Promise.all(
       (ids ?? []).map((id) =>
-        cached(`match-v3/${id}/${puuid}`, MATCH_TTL, async () => {
+        cached(`match-v4/${id}/${puuid}`, MATCH_TTL, async () => {
           const m = await riot(env, region, `/lol/match/v5/matches/${id}`);
           if (!m) return null;
           // junglers: one extra call for the timeline, to see which Smite they picked
@@ -178,7 +183,22 @@ async function playerLookup(env, riotId, platform) {
     }
   }
 
+  // season champion stats (needs D1); missing games are fetched in the background
+  let season = null;
+  if (env.DB) {
+    try {
+      await saveTrimmed(env, puuid, matches);
+      season = await seasonStats(env, puuid, ranked ?? []);
+      if (season.done < season.total && ctx) {
+        ctx.waitUntil(syncSeason(env, riot, puuid, region, ranked ?? [], { left: 15 }).catch(() => {}));
+      }
+    } catch (e) {
+      console.error('Season stats failed', e);
+    }
+  }
+
   return {
+    season,
     lpTracking,
     lpChanges,
     account: { gameName: account.gameName, tagLine: account.tagLine },
@@ -209,6 +229,33 @@ const SCORE_WEIGHTS = {
   vision: 0.1,
   tanked: 0.05, // damage taken + mitigated, rewards frontline play
 };
+
+function rawStats(p, kp, minutes) {
+  const cs = p.totalMinionsKilled + p.neutralMinionsKilled;
+  return {
+    kda: (p.kills + p.assists) / Math.max(1, p.deaths),
+    kp,
+    damage: p.totalDamageDealtToChampions,
+    gold: p.goldEarned,
+    cspm: p.teamPosition === 'UTILITY' ? p.visionScore / minutes : cs / minutes,
+    vision: p.visionScore / minutes,
+    tanked: p.totalDamageTaken + p.damageSelfMitigated,
+  };
+}
+
+// score all 10 participants of a raw match, keyed by puuid
+function scoreMatch(info) {
+  const minutes = Math.max(1, info.gameDuration / 60);
+  const teamKills = { 100: 0, 200: 0 };
+  for (const p of info.participants) teamKills[p.teamId] += p.kills;
+  const players = info.participants.map((p) => ({
+    puuid: p.puuid,
+    win: p.win,
+    raw: rawStats(p, (p.kills + p.assists) / Math.max(1, teamKills[p.teamId]), minutes),
+  }));
+  scorePlayers(players);
+  return Object.fromEntries(players.map((p) => [p.puuid, p]));
+}
 
 function scorePlayers(players) {
   const max = (k) => Math.max(...players.map((p) => p.raw[k]), 0.0001);
@@ -280,15 +327,7 @@ async function matchAnalysis(env, matchId, platform) {
         spells: [p.summoner1Id, p.summoner2Id],
         keystone: p.perks?.styles?.[0]?.selections?.[0]?.perk ?? null,
         secondaryStyle: p.perks?.styles?.[1]?.style ?? null,
-        raw: {
-          kda: (p.kills + p.assists) / Math.max(1, p.deaths),
-          kp,
-          damage: p.totalDamageDealtToChampions,
-          gold: p.goldEarned,
-          cspm: support ? p.visionScore / minutes : cs / minutes,
-          vision: p.visionScore / minutes,
-          tanked: p.totalDamageTaken + p.damageSelfMitigated,
-        },
+        raw: rawStats(p, kp, minutes),
       };
     });
     scorePlayers(players);
@@ -389,9 +428,28 @@ const json = (body, status = 200, maxAge = 0) =>
 
 export default {
   async scheduled(event, env, ctx) {
-    if (env.DB && env.RIOT_API_KEY) ctx.waitUntil(checkTracked(env, riot, (p) => PLATFORMS[p]));
+    if (!env.DB || !env.RIOT_API_KEY) return;
+    ctx.waitUntil((async () => {
+      await checkTracked(env, riot, (p) => PLATFORMS[p]);
+      // then spend a small budget filling in season games for the most recently viewed players
+      const budget = { left: 25 };
+      const { results } = await env.DB
+        .prepare('SELECT puuid, platform FROM tracked WHERE last_viewed > ? ORDER BY last_viewed DESC LIMIT 5')
+        .bind(Date.now() - 7 * 86400_000).all();
+      for (const t of results) {
+        if (budget.left <= 1) break;
+        try {
+          budget.left--;
+          const entries = (await riot(env, t.platform, `/lol/league/v4/entries/by-puuid/${t.puuid}`)) ?? [];
+          const stats = await seasonStats(env, t.puuid, entries);
+          if (stats.done < stats.total) await syncSeason(env, riot, t.puuid, PLATFORMS[t.platform], entries, budget);
+        } catch (e) {
+          if (e?.status === 429 || e?.status === 503) break;
+        }
+      }
+    })());
   },
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === '/api/player') {
       if (!env.RIOT_API_KEY) return json({ error: 'Player lookup is not set up yet.' }, 503);
@@ -400,6 +458,7 @@ export default {
           env,
           url.searchParams.get('riotId') ?? '',
           (url.searchParams.get('platform') ?? 'na1').toLowerCase(),
+          ctx,
         );
         return json(data, 200, 60);
       } catch (e) {

@@ -27,7 +27,7 @@ const lookup = {
 <Base title="Player lookup" description="Look up any League of Legends player's rank and recent matches, ad-free.">
   <h1>Player lookup</h1>
   <form id="form" class="search">
-    <input id="riotId" name="riotId" type="search" placeholder="Riot ID, e.g. Name#NA1" required />
+    <input id="riotId" name="riotId" type="search" placeholder="Riot ID, e.g. Name#NA1" autocomplete="off" required />
     <select id="platform" name="platform" aria-label="Region">
       <option value="na1">NA</option>
     </select>
@@ -1304,6 +1304,7 @@ const lookup = {
       status.textContent = '';
       document.title = `${data.account.gameName}#${data.account.tagLine} · LoL Stats`;
       currentPlayer = `${data.account.gameName}#${data.account.tagLine}`;
+      window.dispatchEvent(new CustomEvent('player-found', { detail: { name: data.account.gameName, tag: data.account.tagLine, icon: data.summoner.iconId } }));
       seasonTab = 'all';
       seasonOpen = false;
       seasonPage = 0;

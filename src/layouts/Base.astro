@@ -1,4 +1,6 @@
 ---
+import { latestVersion } from '../lib/ddragon';
+const ddVersion = await latestVersion();
 interface Props {
   title: string;
   description?: string;
@@ -25,7 +27,7 @@ const { title, description = 'Fast, ad-free League of Legends champion info and 
         <a href="/player">Player lookup</a>
       </nav>
       <form class="lookup" action="/player" method="get" role="search">
-        <input name="riotId" type="search" placeholder="Riot ID, e.g. Name#NA1" aria-label="Search player by Riot ID" required />
+        <input name="riotId" type="search" placeholder="Riot ID, e.g. Name#NA1" aria-label="Search player by Riot ID" autocomplete="off" required />
       </form>
     </header>
     <main>
@@ -40,6 +42,90 @@ const { title, description = 'Fast, ad-free League of Legends champion info and 
       </p>
     </footer>
     <div id="tip" role="tooltip" hidden></div>
+    <ul id="suggest" role="listbox" hidden data-version={ddVersion}></ul>
+    <script>
+      // Riot ID suggestions for every search box: players this site has seen, plus your recent searches
+      const box = document.getElementById('suggest') as HTMLUListElement;
+      const ver = box.dataset.version;
+      type P = { name: string; tag: string; icon?: number | null; recent?: boolean };
+      let input: HTMLInputElement | null = null;
+      let items: P[] = [];
+      let active = -1;
+      let timer: number | undefined;
+      let seq = 0;
+      const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+      const recent = (): P[] => { try { return JSON.parse(localStorage.getItem('recentPlayers') ?? '[]'); } catch { return []; } };
+      const place = () => {
+        if (!input) return;
+        const r = input.getBoundingClientRect();
+        box.style.left = `${r.left}px`;
+        box.style.top = `${r.bottom + 4}px`;
+        box.style.width = `${Math.max(r.width, 260)}px`;
+      };
+      const show = (list: P[]) => {
+        items = list;
+        active = -1;
+        if (!list.length || !input) { box.hidden = true; return; }
+        box.innerHTML = list.map((p, i) => `<li role="option" data-i="${i}">
+          ${p.icon != null ? `<img src="https://ddragon.leagueoflegends.com/cdn/${ver}/img/profileicon/${p.icon}.png" alt="" width="24" height="24">` : '<span class="ph"></span>'}
+          <span class="nm">${esc(p.name)}<span class="tg">#${esc(p.tag)}</span></span>${p.recent ? '<span class="rc">Recent</span>' : ''}</li>`).join('');
+        place();
+        box.hidden = false;
+      };
+      const highlight = () => box.querySelectorAll('li').forEach((li, i) => li.classList.toggle('on', i === active));
+      const choose = (i: number) => {
+        const p = items[i];
+        if (!p || !input) return;
+        input.value = `${p.name}#${p.tag}`;
+        box.hidden = true;
+        input.form?.requestSubmit();
+      };
+      const update = () => {
+        if (!input) return;
+        const q = input.value.trim();
+        const mine = recent().filter((p) => `${p.name}#${p.tag}`.toLowerCase().startsWith(q.toLowerCase())).slice(0, 3).map((p) => ({ ...p, recent: true }));
+        if (q.length < 2) { show(q ? mine : recent().slice(0, 5).map((p) => ({ ...p, recent: true }))); return; }
+        show(mine);
+        clearTimeout(timer);
+        const n = ++seq;
+        timer = window.setTimeout(async () => {
+          try {
+            const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+            const d = await res.json();
+            if (n !== seq) return;
+            const seen = new Set(mine.map((p) => `${p.name}#${p.tag}`.toLowerCase()));
+            show([...mine, ...(d.players ?? []).filter((p: P) => !seen.has(`${p.name}#${p.tag}`.toLowerCase()))].slice(0, 8));
+          } catch {}
+        }, 150);
+      };
+      document.querySelectorAll<HTMLInputElement>('input[name="riotId"]').forEach((el) => {
+        el.setAttribute('autocomplete', 'off');
+        el.setAttribute('aria-autocomplete', 'list');
+        el.setAttribute('aria-controls', 'suggest');
+        el.addEventListener('focus', () => { input = el; update(); });
+        el.addEventListener('input', () => { input = el; update(); });
+        el.addEventListener('blur', () => setTimeout(() => { if (input === el) box.hidden = true; }, 150));
+        el.addEventListener('keydown', (e) => {
+          if (box.hidden || !items.length) return;
+          if (e.key === 'ArrowDown') { active = (active + 1) % items.length; highlight(); e.preventDefault(); }
+          else if (e.key === 'ArrowUp') { active = (active - 1 + items.length) % items.length; highlight(); e.preventDefault(); }
+          else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); choose(active); }
+          else if (e.key === 'Escape') { box.hidden = true; }
+        });
+      });
+      box.addEventListener('mousedown', (e) => {
+        const li = (e.target as HTMLElement).closest<HTMLElement>('li');
+        if (li) { e.preventDefault(); choose(+li.dataset.i!); }
+      });
+      window.addEventListener('resize', () => { if (!box.hidden) place(); });
+      document.addEventListener('scroll', () => { if (!box.hidden) place(); }, true);
+      // remember successful lookups (the player page dispatches this event)
+      window.addEventListener('player-found', (e) => {
+        const p = (e as CustomEvent).detail as P;
+        const list = [p, ...recent().filter((x) => `${x.name}#${x.tag}`.toLowerCase() !== `${p.name}#${p.tag}`.toLowerCase())].slice(0, 8);
+        localStorage.setItem('recentPlayers', JSON.stringify(list));
+      });
+    </script>
     <script>
       // one floating tooltip for every element with data-tip (abbreviations etc.)
       const tip = document.getElementById('tip')!;
@@ -106,6 +192,16 @@ const { title, description = 'Fast, ad-free League of Legends champion info and 
   img { display: block; }
   .muted { color: var(--muted); }
   abbr[data-tip] { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
+  #suggest {
+    position: fixed; z-index: 1000; margin: 0; padding: 0.25rem; list-style: none;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px #0008;
+  }
+  #suggest li { display: flex; align-items: center; gap: 0.6rem; padding: 0.4rem 0.5rem; border-radius: 6px; cursor: pointer; }
+  #suggest li.on, #suggest li:hover { background: #ffffff12; }
+  #suggest img, #suggest .ph { border-radius: 50%; width: 24px; height: 24px; flex-shrink: 0; background: #ffffff10; }
+  #suggest .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #suggest .tg { color: var(--muted); }
+  #suggest .rc { font-size: 0.7rem; color: var(--muted); }
   #tip {
     position: fixed; z-index: 1000; pointer-events: none; max-width: 260px;
     background: #000e; color: var(--text); border: 1px solid var(--border); border-radius: 6px;

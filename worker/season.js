@@ -1,3 +1,4 @@
+import { rememberMatch } from './players.js';
 // Season champion stats: every ranked game a player has played this season.
 //
 // Riot has no "season stats" endpoint, so each ranked game is fetched once and stored
@@ -86,6 +87,7 @@ export async function syncSeason(env, riot, puuid, region, entries, budget) {
         }
         const m = await call(region, `/lol/match/v5/matches/${id}`);
         if (!m) continue;
+        await rememberMatch(env, m);
         const p = m.info.participants.find((x) => x.puuid === puuid);
         if (!p) continue;
         const remake = m.info.gameDuration < 300 || p.gameEndedInEarlySurrender;

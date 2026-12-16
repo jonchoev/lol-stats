@@ -8,6 +8,7 @@
 //   -> { matches[], lpChanges } for the match history filter tabs.
 
 import { recordSnapshot, markViewed, lpChangesFor, checkTracked, fetchGamesSince, rankHistory } from './lp.js';
+import { rememberMatch, rememberPlayers, searchPlayers } from './players.js';
 import { saveTrimmed, syncSeason, seasonStats, queueGames, RANKED_QUEUES } from './season.js';
 
 const PLATFORMS = {
@@ -164,6 +165,7 @@ async function loadMatches(env, region, puuid, ids) {
         const tl = await riot(env, region, `/lol/match/v5/matches/${id}/timeline`).catch(() => null);
         smite = smiteColors(tl)[me.participantId] ?? null;
       }
+      await rememberMatch(env, m);
       return trimMatch(m, puuid, smite);
     })));
   return list.filter(Boolean);
@@ -302,6 +304,7 @@ async function playerLookup(env, riotId, platform, ctx) {
   if (env.DB) {
     try {
       await saveTrimmed(env, puuid, matches);
+      await rememberPlayers(env, [{ name: account.gameName, tag: account.tagLine, platform, icon: summoner.profileIconId }]);
       season = await seasonStats(env, puuid, ranked ?? []);
       if (season.done < season.total && ctx) {
         ctx.waitUntil(syncSeason(env, backgroundRiot, puuid, region, ranked ?? [], { left: 15 }).catch(() => {}));
@@ -439,6 +442,7 @@ async function matchAnalysis(env, matchId, platform) {
   const base = await cached(`analysis-v8/${matchId}`, MATCH_TTL, async () => {
     const m = await riot(env, region, `/lol/match/v5/matches/${matchId}`);
     if (!m) return null;
+    await rememberMatch(env, m);
     if (isArena(m.info)) return arenaAnalysis(m);
     const tl = await riot(env, region, `/lol/match/v5/matches/${matchId}/timeline`);
     const info = m.info;
@@ -619,6 +623,15 @@ export default {
       } catch (e) {
         if (e instanceof RiotError) return json({ error: e.message }, e.status);
         return json({ error: 'Something went wrong. Please try again.' }, 500);
+      }
+    }
+    if (url.pathname === '/api/search') {
+      try {
+        const q = (url.searchParams.get('q') ?? '').slice(0, 40);
+        return json({ players: await searchPlayers(env, q) }, 200, 30);
+      } catch (e) {
+        console.error('search failed', e);
+        return json({ players: [] }, 200);
       }
     }
     if (url.pathname === '/api/rank') {

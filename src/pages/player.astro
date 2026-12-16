@@ -128,9 +128,9 @@ const lookup = {
 
   // abbreviation with an explanation on hover (shown by the tooltip in the layout)
   const TIPS: Record<string, string> = {
-    KDA: 'KDA: (kills + assists) ÷ deaths',
+    KDA: 'Kills / Deaths / Assists (ratio: kills + assists ÷ deaths)',
     KP: 'Kill participation: share of your team\'s kills you took part in',
-    CS: 'Creep score: minions and monsters killed',
+    CS: 'Creep Score: minions and monsters killed',
     '/m': 'Per minute',
     LP: 'League Points',
     G: 'Games played',
@@ -337,6 +337,7 @@ const lookup = {
             <th>Player</th><th>${ab('Score', 'Performance score out of 10, ranked 1st to 10th in this game')}</th><th>${ab('KDA')}</th>
             <th>${ab('KP')}</th><th>${ab('CS')}</th><th>${ab('Damage', 'Damage dealt to champions')}</th><th>Gold</th>
             <th>${ab('Vision', 'Vision score: wards placed and cleared, and enemies revealed')}</th><th>Items</th>
+            <th class="quest-col">${ab('Quest', 'Role quest reward')}</th>
           </tr></thead>
           <tbody>${players.map((p: any) => `
             <tr class="${p.name + '#' + p.tag === currentPlayer ? 'me' : ''}">
@@ -359,7 +360,8 @@ const lookup = {
               <td><div>${p.damage.toLocaleString()}</div><div class="bar"><span style="width:${(p.damage / maxDmg) * 100}%"></span></div></td>
               <td>${fmtGold(p.gold)}</td>
               <td><div>${p.vision}</div><div class="muted small">${p.wards} wards</div></td>
-              <td><div class="items">${itemSlots(p.items, p.roleItem, p.role)}</div></td>
+              <td><div class="items">${p.items.slice(0, 6).map(itemImg).join('')}${itemImg(p.items[6])}</div></td>
+              <td class="quest-col">${roleSlot(p.role, p.roleItem, p.items) || '<span class="empty"></span>'}</td>
             </tr>`).join('')}</tbody>
         </table></div>
       </section>`;
@@ -475,7 +477,8 @@ const lookup = {
   .rank { display: flex; align-items: center; gap: 0.6rem; }
   .rankline { display: flex; align-items: center; gap: 0.25rem; }
   .role-slot img { width: 100%; height: 100%; }
-  .card-items .role-slot, .card-items > :nth-child(8) { margin-left: 4px; }
+  .card-items { grid-template-columns: repeat(3, 28px) 28px; column-gap: 2px; }
+  .card-items > :nth-child(4), .card-items > :nth-child(8) { margin-left: 8px; }
   .board .col img { width: 16px; height: 16px; }
   .role-slot img, .role-slot .empty { outline: 1px solid var(--accent); outline-offset: -1px; }
   .small { font-size: 0.85rem; }
@@ -564,7 +567,9 @@ const lookup = {
   .place { font-size: 0.8rem; color: var(--muted); }
   .bar { height: 4px; background: #0006; border-radius: 2px; margin-top: 3px; width: 70px; }
   .bar span { display: block; height: 100%; background: var(--muted); border-radius: 2px; }
-  .board .items { grid-template-columns: repeat(8, 24px); }
+  .board .items { grid-template-columns: repeat(7, 24px); }
+  .board .quest-col { padding-left: 1rem; border-left: 1px solid var(--border); text-align: center; }
+  .board .quest-col .role-slot, .board .quest-col .empty { display: inline-block; width: 24px; height: 24px; vertical-align: middle; }
   .board .items img, .board .items .empty { width: 24px; height: 24px; }
   @media (max-width: 640px) { .tiles { grid-template-columns: 1fr; } }
 

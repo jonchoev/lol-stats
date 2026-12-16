@@ -1,11 +1,12 @@
 ---
 // Recommended builds from collected high-elo ranked matches (scripts/collect.mjs).
-import { getItems, getRuneTrees, latestVersion, img, runeIcon, SHARDS } from '../lib/ddragon';
+import { getItems, getRuneTrees, getChampions, latestVersion, img, runeIcon, SHARDS } from '../lib/ddragon';
+import { counters, synergy, type Pair } from '../lib/stats';
 
 interface Stat { key: string; games: number; winRate: number }
 interface RoleBuild {
   role: string; games: number; winRate: number;
-  core: Stat[]; slot4?: Stat[]; slot5?: Stat[]; slot6?: Stat[]; full?: Stat[]; starting: Stat[]; boots: Stat[]; runes: Stat[]; shards: Stat[]; skills: Stat[];
+  core: Stat[]; slot4?: Stat[]; slot5?: Stat[]; slot6?: Stat[]; full?: Stat[]; vs?: Pair[]; with?: Pair[]; starting: Stat[]; boots: Stat[]; runes: Stat[]; shards: Stat[]; skills: Stat[];
 }
 interface BuildsFile {
   patch: string; matches: number; updated: string; region: string; tiers: string[];
@@ -28,7 +29,10 @@ const lookup = Object.fromEntries(
 );
 const roles = lookup[champion.toLowerCase()] ?? [];
 
-const [version, items, trees] = await Promise.all([latestVersion(), getItems(), getRuneTrees()]);
+const [version, items, trees, champList] = await Promise.all([latestVersion(), getItems(), getRuneTrees(), getChampions()]);
+const champById = Object.fromEntries(champList.map((c) => [c.id, c]));
+const cName = (id: string) => champById[id]?.name ?? id;
+const roleIcon = (r: string) => `/roles/${r.toLowerCase()}.webp`;
 const itemById = new Map(items.map((i) => [i.id, i]));
 const runeById = new Map<number, { name: string; icon: string }>();
 for (const t of trees) {
@@ -216,6 +220,47 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                 ))}
               </div>
             )}
+            {(() => {
+              const c = counters(r, 5);
+              const syn = synergy(r, 3);
+              if (!c.worst.length && !c.best.length && !syn.length) return null;
+              const champCell = (m: { champ: string; games: number; winRate: number }, vsWr: boolean) => (
+                <a class="mchamp" href={`/champions/${m.champ}`}
+                   title={vsWr ? `${name} wins ${pct(m.winRate)} of ${m.games} lane games against ${cName(m.champ)}` : `${name} with ${cName(m.champ)}: ${pct(m.winRate)} win rate in ${m.games} games`}>
+                  {champById[m.champ] && <img src={img.champion(version, champById[m.champ].image.full)} alt="" width="30" height="30" loading="lazy" />}
+                  <span class="mname">{cName(m.champ)}</span>
+                  <span class={`small ${m.winRate >= 0.52 ? 'good' : m.winRate < 0.48 ? 'bad' : ''}`}>{pct(m.winRate)}</span>
+                  <span class="muted small">{m.games}</span>
+                </a>
+              );
+              return (
+                <div class="grid match-grid">
+                  <div class="block">
+                    <h3>Countered by</h3>
+                    {c.worst.length ? c.worst.map((m) => champCell(m, true)) : <p class="muted small">Not enough lane games yet</p>}
+                  </div>
+                  <div class="block">
+                    <h3>Strong against</h3>
+                    {c.best.length ? c.best.map((m) => champCell(m, true)) : <p class="muted small">Not enough lane games yet</p>}
+                  </div>
+                  <div class="block">
+                    <h3>Often played with</h3>
+                    {syn.length ? syn.filter((g) => g.role !== r.role).map((g) => (
+                      <div class="syn-row">
+                        <img class="ricon" src={roleIcon(g.role)} alt={ROLE_NAMES[g.role]} title={ROLE_NAMES[g.role]} width="18" height="18" />
+                        <span class="icons">
+                          {g.list.map((m) => (
+                            <a href={`/champions/${m.champ}`} title={`${cName(m.champ)}: ${pct(m.winRate)} win rate together, ${m.games} games`}>
+                              {champById[m.champ] && <img src={img.champion(version, champById[m.champ].image.full)} alt={cName(m.champ)} width="28" height="28" loading="lazy" />}
+                            </a>
+                          ))}
+                        </span>
+                      </div>
+                    )) : <p class="muted small">Not enough games yet</p>}
+                  </div>
+                </div>
+              );
+            })()}
           </details>
         ))}
       </>
@@ -244,4 +289,13 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
     background: var(--accent); color: var(--bg); font-weight: 700;
   }
   .small { font-size: 0.85rem; }
+  .match-grid { border-top: 1px dashed var(--border); padding-top: 0.25rem; }
+  .mchamp { display: grid; grid-template-columns: 30px 1fr auto 2.5rem; align-items: center; gap: 0.5rem; padding: 0.2rem 0; color: var(--text); text-decoration: none; }
+  .mchamp:hover .mname { color: var(--accent); }
+  .mchamp img { border-radius: 5px; border: 1px solid var(--border); }
+  .mchamp .muted { text-align: right; }
+  .good { color: #4fc38a; }
+  .bad { color: #e06a6a; }
+  .syn-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.2rem 0; }
+  .ricon { opacity: 0.85; }
 </style>

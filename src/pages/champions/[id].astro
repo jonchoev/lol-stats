@@ -36,32 +36,37 @@ const statRows: [string, string, string?][] = [
 
   <Builds champion={champ.id} name={champ.name} />
 
-  <section class="panel">
-    <h2>Abilities</h2>
-    <div class="ability">
-      <img src={img.passive(version, champ.passive.image.full)} alt="" width="48" height="48" loading="lazy" />
-      <div>
-        <h3><span class="key">P</span>{champ.passive.name}</h3>
-        <p set:html={cleanHtml(champ.passive.description)} />
-      </div>
+  <section class="panel abilities">
+    <div class="ab-head">
+      <h2>Abilities</h2>
+      <button type="button" id="abToggle" class="ab-toggle">Expand all</button>
     </div>
+    <details class="ability">
+      <summary>
+        <img src={img.passive(version, champ.passive.image.full)} alt="" width="36" height="36" loading="lazy" />
+        <span class="key">P</span>
+        <span class="ab-name">{champ.passive.name}</span>
+        <span class="muted small ab-meta">Passive</span>
+        <span class="chev" aria-hidden="true">▾</span>
+      </summary>
+      <p set:html={cleanHtml(champ.passive.description)} />
+    </details>
     {
       champ.spells.map((s, i) => (
-        <div class="ability">
-          <img src={img.spell(version, s.image.full)} alt="" width="48" height="48" loading="lazy" />
-          <div>
-            <h3>
-              <span class="key">{keys[i]}</span>
-              {s.name}
-            </h3>
-            <p set:html={cleanHtml(s.description)} />
-            <p class="muted small">
-              Cooldown {s.cooldownBurn}s
+        <details class="ability">
+          <summary>
+            <img src={img.spell(version, s.image.full)} alt="" width="36" height="36" loading="lazy" />
+            <span class="key">{keys[i]}</span>
+            <span class="ab-name">{s.name}</span>
+            <span class="muted small ab-meta">
+              <abbr data-tip="Cooldown in seconds, by rank">CD</abbr> {s.cooldownBurn}s
               {s.costBurn !== '0' && <> · Cost {s.costBurn}</>}
-              {s.rangeBurn !== 'self' && <> · Range {s.rangeBurn}</>}
-            </p>
-          </div>
-        </div>
+            </span>
+            <span class="chev" aria-hidden="true">▾</span>
+          </summary>
+          <p set:html={cleanHtml(s.description)} />
+          {s.rangeBurn !== 'self' && <p class="muted small">Range {s.rangeBurn}</p>}
+        </details>
       ))
     }
   </section>
@@ -121,11 +126,20 @@ const statRows: [string, string, string?][] = [
   .hero img { border-radius: 8px; border: 2px solid var(--accent); }
   h1 { margin: 0; font-size: 2rem; }
   .title { margin: 0; text-transform: capitalize; }
-  .ability { display: flex; gap: 1rem; padding: 0.75rem 0; border-top: 1px solid var(--border); }
+  .ab-head { display: flex; align-items: center; justify-content: space-between; }
+  .ab-toggle { background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 999px; padding: 0.2rem 0.7rem; cursor: pointer; font: inherit; font-size: 0.8rem; }
+  .ab-toggle:hover { color: var(--text); border-color: var(--accent); }
+  .ability { border-top: 1px solid var(--border); }
   .ability:first-of-type { border-top: none; }
-  .ability img { border-radius: 6px; flex-shrink: 0; }
-  .ability h3 { margin: 0 0 0.25rem; font-size: 1rem; display: flex; align-items: center; gap: 0.5rem; }
-  .ability p { margin: 0 0 0.25rem; }
+  .ability summary { display: flex; align-items: center; gap: 0.6rem; padding: 0.4rem 0; cursor: pointer; list-style: none; }
+  .ability summary::-webkit-details-marker { display: none; }
+  .ability summary:hover .ab-name { color: var(--accent); }
+  .ability summary img { border-radius: 6px; flex-shrink: 0; }
+  .ab-name { font-weight: 600; }
+  .ab-meta { margin-left: auto; text-align: right; }
+  .chev { color: var(--muted); transition: transform 0.15s; }
+  .ability[open] .chev { transform: rotate(180deg); }
+  .ability p { margin: 0 0 0.5rem 3rem; line-height: 1.5; }
   .key {
     display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 4px;
     background: var(--accent); color: var(--bg); font-size: 0.8rem; font-weight: 700;
@@ -138,3 +152,13 @@ const statRows: [string, string, string?][] = [
   th { text-align: left; font-weight: 500; color: var(--muted); padding: 0.3rem 0; }
   td { text-align: right; }
 </style>
+
+<script>
+  const toggle = document.getElementById('abToggle');
+  toggle?.addEventListener('click', () => {
+    const all = [...document.querySelectorAll<HTMLDetailsElement>('.abilities details')];
+    const open = !all.every((d) => d.open);
+    all.forEach((d) => (d.open = open));
+    toggle.textContent = open ? 'Collapse all' : 'Expand all';
+  });
+</script>

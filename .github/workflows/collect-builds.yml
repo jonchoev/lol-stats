@@ -35,8 +35,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Set up git for data commits
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - name: Collect matches
         env:
+          # push the data every hour so the site updates during the run
+          CHECKPOINT_MINUTES: 60
           RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
           # optional: lets the collector add the Riot IDs it sees to the site's search suggestions
           IMPORT_TOKEN: ${{ secrets.IMPORT_TOKEN }}
@@ -45,8 +51,6 @@ jobs:
       - name: Commit new data (Cloudflare rebuilds the site on push)
         if: ${{ always() }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data src/data 2>/dev/null || exit 0
           git diff --cached --quiet && exit 0
           git commit -m "Update builds data"

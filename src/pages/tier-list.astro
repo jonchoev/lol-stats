@@ -1,0 +1,187 @@
+---
+import Base from '../layouts/Base.astro';
+import { getChampions, latestVersion, img } from '../lib/ddragon';
+import { tierList, ROLE_ORDER, ROLE_NAMES, TIERS, type StatsFile } from '../lib/stats';
+
+const files = import.meta.glob<{ default: StatsFile }>('../data/builds/*.json', { eager: true });
+const data = files['../data/builds/na1.json']?.default;
+const [champions, version] = await Promise.all([getChampions(), latestVersion()]);
+const champ = Object.fromEntries(champions.map((c) => [c.id, c]));
+
+// A champion needs some games in a role to be ranked there; the bar rises as data grows.
+const minGames = data ? Math.max(10, Math.round(data.matches * 0.004)) : 10;
+const rows = data ? tierList(data, minGames) : [];
+const ranked = new Set(rows.map((r) => r.champ));
+const unranked = champions.filter((c) => !ranked.has(c.id)).length;
+const pct = (n: number, d = 1) => `${(n * 100).toFixed(d)}%`;
+const updated = data ? new Date(data.updated).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York', timeZoneName: 'short' }) : '';
+---
+
+<Base title="Tier list" description="Champion tier list for the current patch: win rate, pick rate, ban rate and counters.">
+  <div class="top">
+    <h1>Tier list</h1>
+    {data && <span class="muted">Patch {data.patch} · {data.region.toUpperCase()} Emerald+ ranked solo queue</span>}
+  </div>
+
+  {!data || rows.length === 0 ? (
+    <p class="panel muted">Not enough games on this patch yet. The tier list fills in as matches are collected.</p>
+  ) : (
+    <>
+      <div class="filters">
+        <div class="roles" id="roles">
+          <button class="role active" data-role="">All roles</button>
+          {ROLE_ORDER.map((r) => (
+            <button class="role" data-role={r}>
+              <img src={`/roles/${r.toLowerCase()}.webp`} alt="" width="18" height="18" />
+              {ROLE_NAMES[r]}
+            </button>
+          ))}
+        </div>
+        <input id="search" type="search" placeholder="Search champions…" autocomplete="off" />
+      </div>
+
+      <div class="panel table-wrap">
+        <table id="tiers">
+          <thead>
+            <tr>
+              <th data-sort="rank" class="num">#</th>
+              <th data-sort="tier">Tier</th>
+              <th data-sort="name">Champion</th>
+              <th data-sort="role">Role</th>
+              <th data-sort="wr" class="num"><abbr data-tip="Win rate">WR</abbr></th>
+              <th data-sort="pr" class="num"><abbr data-tip="Pick rate: share of games this champion was played in this role">Pick</abbr></th>
+              <th data-sort="br" class="num"><abbr data-tip="Ban rate: share of games this champion was banned">Ban</abbr></th>
+              <th data-sort="games" class="num">Games</th>
+              <th><abbr data-tip="Lane opponents this champion loses to most">Countered by</abbr></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr data-role={r.role} data-name={champ[r.champ]?.name.toLowerCase() ?? r.champ.toLowerCase()}
+                  data-rank={i} data-tier={TIERS.indexOf(r.tier as any)} data-wr={r.winRate} data-pr={r.pickRate}
+                  data-br={r.banRate} data-games={r.games}>
+                <td class="num muted rank">{i + 1}</td>
+                <td><span class={`tier t-${r.tier}`}>{r.tier}</span></td>
+                <td>
+                  <a class="champ" href={`/champions/${r.champ}`}>
+                    {champ[r.champ] && <img src={img.champion(version, champ[r.champ].image.full)} alt="" width="32" height="32" loading="lazy" />}
+                    {champ[r.champ]?.name ?? r.champ}
+                  </a>
+                </td>
+                <td class="muted">{ROLE_NAMES[r.role]}</td>
+                <td class={`num ${r.winRate >= 0.52 ? 'good' : r.winRate < 0.48 ? 'bad' : ''}`}>{pct(r.winRate)}</td>
+                <td class="num">{pct(r.pickRate)}</td>
+                <td class="num">{data.banMatches ? pct(r.banRate) : '–'}</td>
+                <td class="num">{r.games.toLocaleString()}</td>
+                <td>
+                  <span class="counters">
+                    {r.counters.length ? r.counters.map((m) => (
+                      <a href={`/champions/${m.champ}`} title={`${champ[m.champ]?.name ?? m.champ}: ${pct(1 - m.winRate, 0)} win rate against ${champ[r.champ]?.name ?? r.champ} (${m.games} games)`}>
+                        {champ[m.champ] && <img src={img.champion(version, champ[m.champ].image.full)} alt={champ[m.champ].name} width="26" height="26" loading="lazy" />}
+                      </a>
+                    )) : <span class="muted small">Not enough games</span>}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <p class="muted small note">
+        From {data.matches.toLocaleString()} games collected on patch {data.patch} (updated {updated}).
+        Riot doesn't publish server-wide totals, so games, pick and ban rates are from this sample, which grows through the day.
+        Tiers are given within each role: about the top 8% of a role is S, then 20% A, 30% B, 22% C, 12% D and 8% F.
+        The score is win rate (pulled toward 50% for small samples) with a bonus for high pick and ban rates.
+        A champion needs {minGames} games in a role to be ranked{unranked > 0 && `; ${unranked} champions don't have that yet`}.
+      </p>
+    </>
+  )}
+</Base>
+
+<style>
+  .top { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+  .filters { display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0.5rem 0 1rem; }
+  .roles { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+  .role {
+    display: inline-flex; align-items: center; gap: 0.35rem; background: var(--panel); color: var(--text);
+    border: 1px solid var(--border); border-radius: 999px; padding: 0.35rem 0.8rem; cursor: pointer; font: inherit;
+  }
+  .role.active { border-color: var(--accent); color: var(--accent); }
+  #search { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.45rem 0.7rem; font: inherit; }
+  .table-wrap { overflow-x: auto; padding: 0.5rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+  th { text-align: left; color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.5rem; cursor: pointer; white-space: nowrap; user-select: none; }
+  th:last-child { cursor: default; }
+  th.sorted::after { content: ' ▾'; }
+  th.sorted.asc::after { content: ' ▴'; }
+  td { padding: 0.35rem 0.5rem; border-top: 1px solid var(--border); white-space: nowrap; }
+  tr:hover td { background: #ffffff06; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .champ { display: inline-flex; align-items: center; gap: 0.55rem; color: var(--text); text-decoration: none; font-weight: 600; }
+  .champ img, .counters img { border-radius: 6px; border: 1px solid var(--border); display: block; }
+  .counters { display: flex; gap: 0.3rem; align-items: center; }
+  .good { color: #4fc38a; }
+  .bad { color: #e06a6a; }
+  .tier { display: inline-grid; place-items: center; width: 1.9rem; height: 1.6rem; border-radius: 5px; font-weight: 800; color: #0e1117; }
+  .t-S { background: #ff8a65; }
+  .t-A { background: #f5c451; }
+  .t-B { background: #8fd16a; }
+  .t-C { background: #5fb3e8; }
+  .t-D { background: #a99be8; }
+  .t-F { background: #8a93a3; }
+  .note { max-width: 70ch; line-height: 1.5; }
+  .small { font-size: 0.8rem; }
+</style>
+
+<script>
+  const table = document.getElementById('tiers') as HTMLTableElement | null;
+  if (table) {
+    const body = table.tBodies[0];
+    const rows = [...body.rows];
+    let role = '';
+    let q = '';
+    let sortKey = 'rank';
+    let asc = true;
+    const apply = () => {
+      const key = sortKey;
+      const dir = asc ? 1 : -1;
+      rows.sort((a, b) => {
+        if (key === 'name' || key === 'role') return dir * (a.dataset[key] ?? '').localeCompare(b.dataset[key] ?? '');
+        return dir * (Number(a.dataset[key]) - Number(b.dataset[key]));
+      });
+      let n = 0;
+      for (const r of rows) {
+        const show = (!role || r.dataset.role === role) && (!q || (r.dataset.name ?? '').includes(q));
+        r.hidden = !show;
+        if (show) (r.querySelector('.rank') as HTMLElement).textContent = String(++n);
+        body.appendChild(r);
+      }
+      table.querySelectorAll('th').forEach((th) => {
+        th.classList.toggle('sorted', th.dataset.sort === sortKey && sortKey !== 'rank');
+        th.classList.toggle('asc', asc);
+      });
+    };
+    document.getElementById('roles')?.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('button');
+      if (!b) return;
+      role = b.dataset.role ?? '';
+      document.querySelectorAll('#roles .role').forEach((x) => x.classList.toggle('active', x === b));
+      apply();
+    });
+    document.getElementById('search')?.addEventListener('input', (e) => {
+      q = (e.target as HTMLInputElement).value.trim().toLowerCase();
+      apply();
+    });
+    table.tHead?.addEventListener('click', (e) => {
+      const th = (e.target as HTMLElement).closest('th');
+      const key = th?.dataset.sort;
+      if (!key) return;
+      // numbers start high-to-low, names and rank/tier start low-to-high
+      if (key === sortKey) asc = !asc;
+      else asc = ['rank', 'tier', 'name', 'role'].includes(key);
+      sortKey = key;
+      apply();
+    });
+  }
+</script>

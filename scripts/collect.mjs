@@ -21,6 +21,7 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 
 const KEY = process.env.RIOT_API_KEY;
 if (!KEY) {
@@ -33,6 +34,9 @@ const MAX_MS = Number(process.env.MAX_MINUTES ?? 50) * 60_000;
 const MAX_MATCHES = Number(process.env.MAX_MATCHES ?? 100_000);
 const RATE_SHARE = Number(process.env.RATE_SHARE ?? 0.7);
 const PER_PLAYER = Number(process.env.MATCHES_PER_PLAYER ?? 20);
+// In GitHub Actions: commit and push the data every N minutes so the site
+// updates during a long run instead of only at the end (0 = off).
+const CHECKPOINT_MS = Number(process.env.CHECKPOINT_MINUTES ?? 0) * 60_000;
 const TIERS = (process.env.TIERS ?? 'challenger,grandmaster,master,diamond,emerald').split(',');
 // Share of sampled players per group, roughly following the real Emerald+ population.
 const GROUP_WEIGHTS = { apex: 0.15, diamond: 0.3, emerald: 0.55 };
@@ -205,6 +209,10 @@ function extract(match, timeline, ctx) {
   for (const p of match.info.participants) {
     const champ = byKey[p.championId];
     if (!champ) continue;
+    // lane opponent: the enemy in the same position
+    const opp = p.teamPosition && match.info.participants.find(
+      (q) => q.teamId !== p.teamId && q.teamPosition === p.teamPosition,
+    );
     const list = buys[p.participantId] ?? [];
     const starting = list.filter((b) => b.t < 60_000 && !isTrinket(b.id)).map((b) => b.id);
     const finalItems = [0, 1, 2, 3, 4, 5, 6].map((i) => String(p[`item${i}`]));
@@ -256,13 +264,30 @@ function extract(match, timeline, ctx) {
         ? [p.perks.statPerks.offense, p.perks.statPerks.flex, p.perks.statPerks.defense].join('-')
         : null,
       skills: maxOrder.map((s) => 'QWE'[s - 1]).join(''),
+      vs: opp ? byKey[opp.championId] ?? null : null,
+      // teammates as "ROLE:Champ", for synergy
+      with: match.info.participants
+        .filter((q) => q !== p && q.teamId === p.teamId && q.teamPosition && byKey[q.championId])
+        .map((q) => `${q.teamPosition}:${byKey[q.championId]}`),
     });
   }
   return out;
 }
 
-const FIELDS = ['starting', 'core', 'boots', 'runes', 'shards', 'skills', 'slot4', 'slot5', 'slot6', 'full'];
+const FIELDS = ['starting', 'core', 'boots', 'runes', 'shards', 'skills', 'slot4', 'slot5', 'slot6', 'full', 'vs'];
 const SCHEMA = 2; // bump when the extracted fields change, so old counts are reset
+
+// bans count per champion; banMatches = matches since ban tracking began
+function addBans(state, match, byKey) {
+  state.banMatches = (state.banMatches ?? 0) + 1;
+  state.bans ??= {};
+  for (const t of match.info.teams ?? []) {
+    for (const b of t.bans ?? []) {
+      const c = byKey[b.championId];
+      if (c) state.bans[c] = (state.bans[c] ?? 0) + 1;
+    }
+  }
+}
 
 function addToState(state, rows) {
   for (const r of rows) {
@@ -273,6 +298,7 @@ function addToState(state, rows) {
     for (const k of FIELDS) {
       if (r[k]) inc((role[k] ??= {}), r[k], r.win);
     }
+    for (const t of r.with ?? []) inc((role.with ??= {}), t, r.win);
   }
 }
 
@@ -304,6 +330,17 @@ function summarise(state) {
         runes: top(r.runes ?? {}, 3, 2),
         shards: top(r.shards ?? {}, 1, 2),
         skills: top(r.skills ?? {}, 2, 2),
+        // lane matchups: [opponent, games, wins], for counters and the tier list
+        vs: Object.entries(r.vs ?? {})
+          .filter(([, [g]]) => g >= 2)
+          .sort((a, b) => b[1][0] - a[1][0])
+          .map(([k, [g, w]]) => [k, g, w]),
+        // teammates: ["ROLE:Champ", games, wins], most common first
+        with: Object.entries(r.with ?? {})
+          .filter(([, [g]]) => g >= 3)
+          .sort((a, b) => b[1][0] - a[1][0])
+          .slice(0, 60)
+          .map(([k, [g, w]]) => [k, g, w]),
       }))
       .sort((a, b) => b.games - a.games);
     const total = list.reduce((s, r) => s + r.games, 0);
@@ -316,6 +353,8 @@ function summarise(state) {
     updated: new Date().toISOString(),
     region: PLATFORM,
     tiers: TIERS,
+    banMatches: state.banMatches ?? 0,
+    bans: state.bans ?? {},
     champions,
   };
 }
@@ -414,8 +453,26 @@ async function main() {
     await save();
     process.exit(0);
   });
+  let lastCheckpoint = Date.now();
+  const checkpoint = async () => {
+    if (!CHECKPOINT_MS || Date.now() - lastCheckpoint < CHECKPOINT_MS) return;
+    lastCheckpoint = Date.now();
+    await save();
+    const git = (...a) => execFileSync('git', a, { cwd: ROOT, stdio: 'pipe' }).toString();
+    try {
+      git('add', 'data', 'src/data');
+      if (!git('diff', '--cached', '--name-only').trim()) return;
+      git('commit', '-m', `Update builds data (${state.matches} matches)`);
+      git('pull', '--rebase', '-q');
+      git('push', '-q');
+      console.log(`Checkpoint pushed: ${state.matches} matches.`);
+    } catch (e) {
+      console.log(`Checkpoint push failed: ${e.message.split('\n')[0]}`);
+    }
+  };
   try {
   outer: for (;;) {
+    await checkpoint();
     if (timeLeft() < 60_000 || added >= MAX_MATCHES) break;
     const puuid = await nextPlayer();
     if (!puuid) break;
@@ -438,6 +495,7 @@ async function main() {
       const timeline = await riot(REGION, `/lol/match/v5/matches/${id}/timeline`);
       if (!timeline) continue;
       addToState(state, extract(match, timeline, ctx));
+      addBans(state, match, ctx.byKey);
       state.matches++;
       added++;
       if (added % 25 === 0) {

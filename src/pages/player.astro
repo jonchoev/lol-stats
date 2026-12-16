@@ -724,15 +724,23 @@ const lookup = {
     };
     const teamName = (team: number) => `<span style="color:${team === 100 ? '#7aa9ff' : '#ff8a8a'}">${team === 100 ? 'Blue' : 'Red'} side</span>`;
     if (key[0] === 'k') {
+      // killer on the left, victim on the right, each ringed in their team's color
       const k = d.kills[+key.slice(1)];
-      const assists = k.assists.map((i: number) => esc(champ(d.players[i].championId).name)).join(', ');
-      if (!full) {
-        return `<span class="line"><span class="muted time">${mmss(k.t)}</span>${who(k.victim)}
-          <span class="muted">${k.killer == null ? 'executed' : '← '}</span>${k.killer == null ? '' : who(k.killer)}</span>`;
-      }
-      return `<strong>${mmss(k.t)}</strong><span class="line">${who(k.victim)}</span>
-        <span class="muted">${k.killer == null ? 'was executed by' : 'was killed by'}</span>
-        <span class="line">${who(k.killer)}</span>${assists ? `<span class="muted">Assists: ${assists}</span>` : ''}`;
+      const victimTeam = d.players[k.victim].teamId;
+      const killTeam = victimTeam === 100 ? 200 : 100;
+      const ring = (team: number) => (team === 100 ? BLUE : RED);
+      const icon = (i: number | null, team: number, size: number) => i == null
+        ? `<span class="kicon" style="--ring:${ring(team)}"><img src="/objectives/tower-${team === 100 ? 'blue' : 'red'}.webp" alt="Executed" width="${size}" height="${size}"></span>`
+        : `<span class="kicon" style="--ring:${ring(team)}">${champImg(d.players[i].championId, size)}</span>`;
+      const sword = `<svg class="ksword" viewBox="-6 -6 12 12" width="14" height="14" aria-label="killed"><g stroke="#e6e8ee" stroke-linecap="round">
+        <path d="M4.5-4.5L-2 2" stroke-width="1.6"/><path d="M-4.2-0.2L0.2 4.2" stroke-width="1.4"/><path d="M-2.2 2.2L-4.6 4.6" stroke-width="2"/></g></svg>`;
+      const size = full ? 30 : 20;
+      const row = `<span class="krow">${icon(k.killer, killTeam, size)}${sword}${icon(k.victim, victimTeam, size)}</span>`;
+      if (!full) return `<span class="line"><span class="muted time">${mmss(k.t)}</span>${row}</span>`;
+      const nm = (i: number | null) => (i == null ? 'Executed' : esc(d.players[i].name));
+      return `<strong>${mmss(k.t)}</strong>${row}
+        <span class="muted small knames">${nm(k.killer)} → ${nm(k.victim)}</span>
+        ${k.assists.length ? `<span class="kassist"><span class="muted small">Assists</span>${k.assists.map((i: number) => icon(i, killTeam, 18)).join('')}</span>` : ''}`;
     }
     const o = d.objectives[+key.slice(1)];
     const label = o.kind === 'dragon' ? DRAKES[o.type] ?? 'Dragon'
@@ -1467,6 +1475,11 @@ const lookup = {
   .tip .line { display: flex; align-items: center; gap: 0.3rem; margin: 0.1rem 0; flex-wrap: wrap; }
   .tip .time { min-width: 2.6rem; font-variant-numeric: tabular-nums; }
   .tip-list { margin-top: 0.25rem; display: grid; gap: 0.15rem; }
+  .krow { display: inline-flex; align-items: center; gap: 0.35rem; margin: 0.25rem 0; }
+  .kicon { display: inline-flex; border-radius: 50%; box-shadow: 0 0 0 2px var(--ring); background: #0b0e14; }
+  .kicon img { border-radius: 50%; display: block; }
+  .knames { display: block; }
+  .kassist { display: flex; align-items: center; gap: 0.35rem; margin-top: 0.3rem; }
   .chart .count { font-size: 9px; font-weight: 700; fill: #0e1117; pointer-events: none; }
   .tip .line img { border-radius: 50%; }
   .tip {

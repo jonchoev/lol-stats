@@ -241,7 +241,7 @@ async function matchAnalysis(env, matchId, platform) {
   if (!region) throw new RiotError(400, 'Unknown region.');
   if (!/^[A-Z0-9]+_\d+$/.test(matchId)) throw new RiotError(400, 'Invalid match id.');
 
-  const base = await cached(`analysis-v4/${matchId}`, MATCH_TTL, async () => {
+  const base = await cached(`analysis-v5/${matchId}`, MATCH_TTL, async () => {
     const [m, tl] = await Promise.all([
       riot(env, region, `/lol/match/v5/matches/${matchId}`),
       riot(env, region, `/lol/match/v5/matches/${matchId}/timeline`),
@@ -296,12 +296,37 @@ async function matchAnalysis(env, matchId, platform) {
     // team gold at each minute, from the timeline
     const byId = Object.fromEntries(info.participants.map((p) => [p.participantId, p.teamId]));
     const smites = smiteColors(tl);
-    // dragon elements in the order each team took them
+    // dragon elements in the order each team took them, plus every kill and objective
+    // for the chart. Player references are indexes into `players` (participantId - 1).
+    const idx = Object.fromEntries(info.participants.map((p, i) => [p.participantId, i]));
     const drakes = { 100: [], 200: [] };
+    const kills = [];
+    const objectives = [];
     for (const f of tl?.info?.frames ?? []) {
       for (const ev of f.events ?? []) {
-        if (ev.type === 'ELITE_MONSTER_KILL' && ev.monsterType === 'DRAGON' && drakes[ev.killerTeamId]) {
-          drakes[ev.killerTeamId].push((ev.monsterSubType ?? 'DRAGON').replace('_DRAGON', '').toLowerCase());
+        const t = Math.round(ev.timestamp / 1000);
+        if (ev.type === 'CHAMPION_KILL' && idx[ev.victimId] != null) {
+          kills.push({
+            t,
+            victim: idx[ev.victimId],
+            killer: idx[ev.killerId] ?? null, // null: executed by a tower, minion or monster
+            assists: (ev.assistingParticipantIds ?? []).map((id) => idx[id]).filter((i) => i != null),
+          });
+        } else if (ev.type === 'ELITE_MONSTER_KILL') {
+          const type = ev.monsterType === 'DRAGON'
+            ? (ev.monsterSubType ?? 'DRAGON').replace('_DRAGON', '').toLowerCase()
+            : { BARON_NASHOR: 'baron', RIFTHERALD: 'herald', HORDE: 'grub', ATAKHAN: 'atakhan' }[ev.monsterType] ?? 'monster';
+          if (ev.monsterType === 'DRAGON' && drakes[ev.killerTeamId]) drakes[ev.killerTeamId].push(type);
+          objectives.push({ t, kind: ev.monsterType === 'DRAGON' ? 'dragon' : type, type, team: ev.killerTeamId, by: idx[ev.killerId] ?? null });
+        } else if (ev.type === 'BUILDING_KILL') {
+          objectives.push({
+            t,
+            kind: ev.buildingType === 'INHIBITOR_BUILDING' ? 'inhibitor' : 'tower',
+            type: [ev.laneType?.replace('_LANE', '').toLowerCase(), (ev.towerType ?? '').replace('_TURRET', '').toLowerCase()]
+              .filter(Boolean).join(' '),
+            team: ev.teamId === 100 ? 200 : 100, // teamId is the side that lost the building
+            by: idx[ev.killerId] ?? null,
+          });
         }
       }
     }
@@ -337,6 +362,8 @@ async function matchAnalysis(env, matchId, platform) {
       duration: info.gameDuration,
       teams,
       goldTrend,
+      kills,
+      objectives,
       players,
     };
   });

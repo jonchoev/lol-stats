@@ -248,52 +248,139 @@ const lookup = {
   const rankText = (r: any) =>
     r ? `${cap(r.tier)}${['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(r.tier) ? '' : ' ' + r.rank}` : 'Unranked';
 
-  function goldChart(trend: any[]) {
+  const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  const OBJ_NAMES: Record<string, string> = {
+    grub: 'Void Grub', herald: 'Rift Herald', baron: 'Baron Nashor', atakhan: 'Atakhan',
+    tower: 'tower', inhibitor: 'inhibitor',
+  };
+
+  function goldChart(d: any) {
+    const trend = d.goldTrend;
     if (trend.length < 2) return '<p class="muted">No timeline for this game.</p>';
-    const W = 720, H = 220, P = { l: 48, r: 12, t: 14, b: 26 };
-    const diffs = trend.map((t) => t.blue - t.red);
+    const W = 740, P = { l: 70, r: 22, t: 14 };
+    const plotH = 180, axisH = 22, objH = 46, killH = 46;
+    const yAxis = P.t + plotH;
+    const objTop = yAxis + axisH;
+    const killTop = objTop + objH + 6;
+    const H = killTop + killH + 4;
+    const diffs = trend.map((t: any) => t.blue - t.red);
     const lim = Math.max(1000, ...diffs.map(Math.abs)) * 1.1;
-    const maxMin = trend.at(-1).minute;
+    const maxMin = Math.max(trend.at(-1).minute, d.duration / 60);
     const x = (m: number) => P.l + (m / maxMin) * (W - P.l - P.r);
-    const y = (v: number) => P.t + ((lim - v) / (2 * lim)) * (H - P.t - P.b);
-    const pts = trend.map((t, i) => `${x(t.minute).toFixed(1)},${y(diffs[i]).toFixed(1)}`).join(' ');
-    const area = `${x(0)},${y(0)} ${pts} ${x(maxMin)},${y(0)}`;
+    const y = (v: number) => P.t + ((lim - v) / (2 * lim)) * plotH;
+    const pts = trend.map((t: any, i: number) => `${x(t.minute).toFixed(1)},${y(diffs[i]).toFixed(1)}`).join(' ');
+    const area = `${x(0)},${y(0)} ${pts} ${x(trend.at(-1).minute)},${y(0)}`;
     const step = lim > 12000 ? 10000 : lim > 6000 ? 5000 : 2000;
     const ticks: number[] = [];
     for (let v = -Math.floor(lim / step) * step; v <= lim; v += step) ticks.push(v);
     const minTicks: number[] = [];
     for (let m = 0; m <= maxMin; m += 5) minTicks.push(m);
+    const col = (team: number) => (team === 100 ? BLUE : team === 200 ? RED : '#9aa3b2');
+    const side = (team: number) => (team === 100 ? 'blue' : 'red');
+
+    // objectives: one row per team, icons nudged sideways so they don't overlap
+    const objMarks: string[] = [];
+    for (const team of [100, 200]) {
+      let lastX = -99;
+      const cy = objTop + (team === 100 ? 11 : 33);
+      (d.objectives ?? []).forEach((o: any, i: number) => {
+        if (o.team !== team) return;
+        const cx = Math.max(x(o.t / 60), lastX + 15);
+        lastX = cx;
+        const icon = o.kind === 'dragon' ? `drake-${o.type}` : `${o.kind}-${side(team)}`;
+        objMarks.push(`<g class="mark" data-ev="o${i}">
+          <circle cx="${cx}" cy="${cy}" r="9" fill="var(--bg)" stroke="${col(team)}" stroke-width="1.5"/>
+          <image href="/objectives/${icon}.webp" x="${cx - 7}" y="${cy - 7}" width="14" height="14"/>
+          <circle cx="${cx}" cy="${cy}" r="11" fill="transparent"/></g>`);
+      });
+    }
+
+    // deaths: dot colored by the team that got the kill; stacked when close in time
+    const killMarks: string[] = [];
+    const stacks: Record<number, number[]> = { 100: [], 200: [] };
+    (d.kills ?? []).forEach((k: any, i: number) => {
+      const victimTeam = d.players[k.victim]?.teamId;
+      const team = victimTeam === 100 ? 200 : 100; // the side that got the kill
+      const cx = x(k.t / 60);
+      const lane = stacks[team];
+      const level = lane.filter((px) => Math.abs(px - cx) < 7).length;
+      lane.push(cx);
+      // blue kills stack upward from just above the divider, red kills downward from below it
+      const cy = team === 100 ? killTop + 16 - Math.min(level, 2) * 6 : killTop + 28 + Math.min(level, 2) * 6;
+      killMarks.push(`<g class="mark" data-ev="k${i}">
+        <circle cx="${cx}" cy="${cy}" r="3.5" fill="${k.killer == null ? '#9aa3b2' : col(team)}" stroke="var(--panel)" stroke-width="1.5"/>
+        <circle cx="${cx}" cy="${cy}" r="7" fill="transparent"/></g>`);
+    });
+
     return `
       <div class="chart" data-trend='${esc(JSON.stringify(trend))}'>
-        <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gold difference between teams over the game">
+        <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gold difference between teams over the game, with kills and objectives">
           <defs>
             <clipPath id="above"><rect x="0" y="0" width="${W}" height="${y(0)}"/></clipPath>
-            <clipPath id="below"><rect x="0" y="${y(0)}" width="${W}" height="${H}"/></clipPath>
+            <clipPath id="below"><rect x="0" y="${y(0)}" width="${W}" height="${yAxis - y(0)}"/></clipPath>
           </defs>
           ${ticks.map((v) => `
             <line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" class="${v === 0 ? 'zero' : 'grid'}"/>
             <text x="${P.l - 6}" y="${y(v) + 4}" class="tick" text-anchor="end">${v === 0 ? 'Even' : (v > 0 ? '+' : '−') + fmtGold(Math.abs(v))}</text>`).join('')}
-          ${minTicks.map((m) => `<text x="${x(m)}" y="${H - 6}" class="tick" text-anchor="middle">${m}m</text>`).join('')}
+          ${minTicks.map((m) => `
+            <line x1="${x(m)}" x2="${x(m)}" y1="${objTop}" y2="${H - 4}" class="grid faint"/>
+            <text x="${x(m)}" y="${yAxis + 15}" class="tick" text-anchor="middle">${m}m</text>`).join('')}
           <polygon points="${area}" fill="${BLUE}" fill-opacity="0.22" clip-path="url(#above)"/>
           <polygon points="${area}" fill="${RED}" fill-opacity="0.22" clip-path="url(#below)"/>
           <polyline points="${pts}" fill="none" stroke="${BLUE}" stroke-width="2" clip-path="url(#above)" stroke-linejoin="round"/>
           <polyline points="${pts}" fill="none" stroke="${RED}" stroke-width="2" clip-path="url(#below)" stroke-linejoin="round"/>
           <text x="${P.l + 8}" y="${P.t + 12}" class="label">Blue team ahead</text>
-          <text x="${P.l + 8}" y="${H - P.b - 8}" class="label">Red team ahead</text>
-          <line class="cross" x1="0" x2="0" y1="${P.t}" y2="${H - P.b}" visibility="hidden"/>
+          <text x="${P.l + 8}" y="${yAxis - 8}" class="label">Red team ahead</text>
+          <line class="cross" x1="0" x2="0" y1="${P.t}" y2="${yAxis}" visibility="hidden"/>
           <circle class="dot" r="4" visibility="hidden"/>
-          <rect class="hit" x="${P.l}" y="${P.t}" width="${W - P.l - P.r}" height="${H - P.t - P.b}" fill="transparent"
-            data-l="${P.l}" data-w="${W - P.l - P.r}" data-max="${maxMin}" data-lim="${lim}" data-t="${P.t}" data-h="${H - P.t - P.b}"/>
+          <rect class="hit" x="${P.l}" y="${P.t}" width="${W - P.l - P.r}" height="${plotH}" fill="transparent"
+            data-l="${P.l}" data-w="${W - P.l - P.r}" data-max="${maxMin}" data-lim="${lim}" data-t="${P.t}" data-h="${plotH}"/>
+
+          <line x1="${P.l}" x2="${W - P.r}" y1="${objTop + 22}" y2="${objTop + 22}" class="grid faint"/>
+          <text x="${P.l - 6}" y="${objTop + 15}" class="tick" text-anchor="end">Objectives</text>
+          <text x="${P.l - 6}" y="${objTop + 27}" class="tick small-tick" text-anchor="end">Blue / Red</text>
+          ${objMarks.join('')}
+
+          <line x1="${P.l}" x2="${W - P.r}" y1="${killTop + 22}" y2="${killTop + 22}" class="grid faint"/>
+          <text x="${P.l - 6}" y="${killTop + 15}" class="tick" text-anchor="end">Kills</text>
+          <text x="${P.l - 6}" y="${killTop + 27}" class="tick small-tick" text-anchor="end">Blue / Red</text>
+          ${killMarks.join('')}
         </svg>
         <div class="tip" hidden></div>
       </div>
+      <p class="muted small">Objective icons and kill dots are colored by the team that took them; gray dots are executions
+        (deaths to towers, minions or monsters). Hover any of them for details.</p>
       <details class="table-view"><summary class="muted small">Show as table</summary>
         <table class="mini"><thead><tr><th>Minute</th><th>Blue gold</th><th>Red gold</th><th>Difference</th></tr></thead>
-        <tbody>${trend.map((t) => `<tr><td>${t.minute}</td><td>${t.blue.toLocaleString()}</td><td>${t.red.toLocaleString()}</td><td>${(t.blue - t.red > 0 ? '+' : '') + (t.blue - t.red).toLocaleString()}</td></tr>`).join('')}</tbody></table>
+        <tbody>${trend.map((t: any) => `<tr><td>${t.minute}</td><td>${t.blue.toLocaleString()}</td><td>${t.red.toLocaleString()}</td><td>${(t.blue - t.red > 0 ? '+' : '') + (t.blue - t.red).toLocaleString()}</td></tr>`).join('')}</tbody></table>
       </details>`;
   }
 
-  function wireChart() {
+  function eventTip(d: any, key: string) {
+    const who = (i: number | null) => {
+      if (i == null) return '<span class="muted">a tower, minion or monster</span>';
+      const p = d.players[i];
+      return `${champImg(p.championId, 18)}<strong>${esc(champ(p.championId).name)}</strong> <span class="muted">(${esc(p.name)})</span>`;
+    };
+    const teamName = (team: number) => `<span style="color:${team === 100 ? '#7aa9ff' : '#ff8a8a'}">${team === 100 ? 'Blue' : 'Red'} side</span>`;
+    if (key[0] === 'k') {
+      const k = d.kills[+key.slice(1)];
+      const assists = k.assists.map((i: number) => esc(champ(d.players[i].championId).name)).join(', ');
+      return `<strong>${mmss(k.t)}</strong><span class="line">${who(k.victim)}</span>
+        <span class="muted">${k.killer == null ? 'was executed by' : 'was killed by'}</span>
+        <span class="line">${who(k.killer)}</span>${assists ? `<span class="muted">Assists: ${assists}</span>` : ''}`;
+    }
+    const o = d.objectives[+key.slice(1)];
+    const label = o.kind === 'dragon' ? DRAKES[o.type] ?? 'Dragon'
+      : o.kind === 'tower' || o.kind === 'inhibitor'
+        ? `${o.team === 100 ? 'Red' : 'Blue'}'s ${esc(o.type)} ${o.kind}`.replace(/\s+/g, ' ')
+        : OBJ_NAMES[o.kind] ?? o.kind;
+    const verb = o.kind === 'tower' || o.kind === 'inhibitor' ? 'destroyed' : 'took';
+    return `<strong>${mmss(o.t)}</strong><br>${o.team === 300 ? 'Neutral' : teamName(o.team)} ${verb} <strong>${label}</strong>
+      ${o.by != null ? `<br><span class="muted">Last hit:</span> <span class="line">${who(o.by)}</span>` : ''}`;
+  }
+
+  function wireChart(d: any) {
     const wrap = body.querySelector<HTMLElement>('.chart');
     if (!wrap) return;
     const trend = JSON.parse(wrap.dataset.trend!);
@@ -304,6 +391,14 @@ const lookup = {
     const tip = wrap.querySelector<HTMLElement>('.tip')!;
     const l = +hit.dataset.l!, w = +hit.dataset.w!, max = +hit.dataset.max!, lim = +hit.dataset.lim!;
     const t = +hit.dataset.t!, h = +hit.dataset.h!;
+    const placeTip = (clientX: number, clientY: number) => {
+      const box = wrap.getBoundingClientRect();
+      const left = clientX - box.left;
+      tip.style.left = `${Math.min(Math.max(8, left + 14), box.width - tip.offsetWidth - 8)}px`;
+      const top = clientY - box.top - tip.offsetHeight - 12;
+      tip.style.top = `${top > 4 ? top : clientY - box.top + 16}px`;
+    };
+    const hideCross = () => { cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); };
     const show = (e: PointerEvent) => {
       const box = svg.getBoundingClientRect();
       const sx = ((e.clientX - box.left) / box.width) * svg.viewBox.baseVal.width;
@@ -321,13 +416,23 @@ const lookup = {
         <span class="swatch" style="background:${BLUE}"></span>Blue ${pt.blue.toLocaleString()}<br>
         <span class="swatch" style="background:${RED}"></span>Red ${pt.red.toLocaleString()}<br>
         ${diff === 0 ? 'Even' : `${diff > 0 ? 'Blue' : 'Red'} +${Math.abs(diff).toLocaleString()}`}`;
-      const left = (px / svg.viewBox.baseVal.width) * box.width;
-      tip.style.left = `${Math.min(left + 12, box.width - 150)}px`;
+      placeTip(e.clientX, Math.min(e.clientY, box.top + 60));
     };
     hit.addEventListener('pointermove', show);
     hit.addEventListener('pointerdown', show);
-    hit.addEventListener('pointerleave', () => {
-      cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); tip.hidden = true;
+    hit.addEventListener('pointerleave', () => { hideCross(); tip.hidden = true; });
+    svg.querySelectorAll<SVGGElement>('.mark').forEach((g) => {
+      const on = (e: PointerEvent) => {
+        hideCross();
+        svg.querySelectorAll('.mark.active').forEach((x) => x.classList.remove('active'));
+        g.classList.add('active');
+        tip.hidden = false;
+        tip.innerHTML = eventTip(d, g.dataset.ev!);
+        placeTip(e.clientX, e.clientY);
+      };
+      g.addEventListener('pointerenter', on);
+      g.addEventListener('pointerdown', on);
+      g.addEventListener('pointerleave', () => { g.classList.remove('active'); tip.hidden = true; });
     });
   }
 
@@ -400,12 +505,12 @@ const lookup = {
     const ordered = [...d.teams].sort((a: any, b: any) => Number(b.win) - Number(a.win));
     body.innerHTML = `
       <div class="tiles">${tile(blue)}${tile(red)}</div>
-      <section><h3>Gold advantage over time</h3>${goldChart(d.goldTrend)}</section>
+      <section><h3>Gold advantage over time</h3>${goldChart(d)}</section>
       ${ordered.map((t: any) => teamTable(d, t)).join('')}
       <p class="muted small">Score compares each player with the other nine in this game on KDA, kill participation,
         damage, gold, CS per minute (vision for supports), vision and damage absorbed. MVP is the best player on the
         winning team; ACE is the best on the losing team.</p>`;
-    wireChart();
+    wireChart(d);
   }
 
   async function openMatch(id: string) {
@@ -569,8 +674,14 @@ const lookup = {
   .chart .label { fill: var(--muted); font-size: 12px; }
   .chart .cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
   .chart .dot { stroke: var(--panel); stroke-width: 2; }
+  .chart .faint { stroke-dasharray: 2 4; opacity: 0.6; }
+  .chart .small-tick { font-size: 9px; }
+  .chart .mark { cursor: pointer; }
+  .chart .mark.active circle:first-child { stroke: var(--text); stroke-width: 2; }
+  .tip .line { display: flex; align-items: center; gap: 0.3rem; margin: 0.1rem 0; }
+  .tip .line img { border-radius: 50%; }
   .tip {
-    position: absolute; top: 0.75rem; pointer-events: none; background: var(--bg); border: 1px solid var(--border);
+    position: absolute; top: 0.75rem; pointer-events: none; z-index: 3; max-width: 300px; background: var(--bg); border: 1px solid var(--border);
     border-radius: 6px; padding: 0.4rem 0.6rem; font-size: 0.8rem; line-height: 1.5; min-width: 130px;
   }
   .table-view { margin-top: 0.4rem; }

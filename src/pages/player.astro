@@ -54,7 +54,8 @@ const lookup = {
   const QUEUES: Record<number, string> = {
     420: 'Ranked Solo/Duo', 440: 'Ranked Flex', 710: 'Ranked 5v5', 400: 'Normal Draft', 430: 'Normal Blind',
     490: 'Quickplay', 480: 'Swiftplay', 450: 'ARAM', 2400: 'ARAM: Mayhem', 1700: 'Arena', 1710: 'Arena',
-    700: 'Clash', 720: 'ARAM Clash', 1900: 'URF', 900: 'ARURF', 1020: 'One for All', 2300: 'Brawl',
+    700: 'Clash', 720: 'ARAM Clash', 1750: 'Arena 3x6', 2401: 'ARAM: Mayhem', 2403: 'ARAM: Mayhem', 2405: 'ARAM: Mayhem',
+    2450: 'ARAM: Mayhem', 3240: 'ARAM: Mayhem', 3270: 'ARAM: Mayhem', 3280: 'ARAM: Mayhem', 2410: 'Mayhem Tournament', 1900: 'URF', 900: 'ARURF', 1020: 'One for All', 2300: 'Brawl',
     4210: 'Doom Bots', 4220: 'Doom Bots', 0: 'Custom',
   };
   // match history filters: [key, label, [[api filter, sub-tab label], ...]]
@@ -62,9 +63,9 @@ const lookup = {
     ['all', 'All', []],
     ['ranked', 'Ranked', [['ranked', 'All ranked'], ['420', 'Solo/Duo'], ['440', 'Flex'], ['710', '5v5']]],
     ['normal', 'Normal', [['400,430,480,490', 'All normal'], ['400', 'Draft'], ['430', 'Blind'], ['490', 'Quickplay'], ['480', 'Swiftplay']]],
-    ['aram', 'ARAM', [['450,2400', 'All ARAM'], ['450', 'ARAM'], ['2400', 'ARAM: Mayhem']]],
-    ['arena', 'Arena', [['1700,1710', 'Arena']]],
-    ['clash', 'Clash', [['700,720', 'All Clash'], ['700', "Summoner's Rift"], ['720', 'ARAM']]],
+    ['aram', 'ARAM', [['450,2400,2401,2403,2405,2450,3240,3270,3280', 'All ARAM'], ['450', 'ARAM'], ['2400,2401,2403,2405,2450,3240,3270,3280', 'ARAM: Mayhem']]],
+    ['arena', 'Arena', [['1700,1710,1750', 'All Arena'], ['1700,1710', 'Arena'], ['1750', 'Arena 3x6']]],
+    ['clash', 'Clash', [['700,720,2410', 'All Clash'], ['700', "Summoner's Rift"], ['720,2410', 'ARAM']]],
     ['modes', 'Game modes', [['900,1900,1020,2300,4210,4220', 'All modes'], ['900', 'ARURF'], ['1900', 'URF'], ['1020', 'One for All'], ['2300', 'Brawl'], ['4210,4220', 'Doom Bots']]],
   ];
   const TIER_NAMES: Record<string, string> = {
@@ -875,7 +876,7 @@ const lookup = {
   };
 
   function renderArena(d: any) {
-    title.textContent = `Arena · ${dur(d.duration)} · ${new Date(d.start).toLocaleDateString()}`;
+    title.textContent = `${QUEUES[d.queueId] ?? 'Arena'} · ${dur(d.duration)} · ${new Date(d.start).toLocaleDateString()}`;
     const duos: Record<number, any[]> = {};
     d.players.forEach((p: any, i: number) => (duos[p.subteam] ??= []).push({ ...p, i }));
     const ordered = Object.values(duos).sort((a, b) => a[0].placement - b[0].placement);

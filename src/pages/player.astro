@@ -382,7 +382,13 @@ const lookup = {
       <div class="tile ${t.win ? 'win' : 'loss'}">
         <div class="muted small"><span class="swatch" style="background:${t.teamId === 100 ? BLUE : RED}"></span>${t.teamId === 100 ? 'Blue' : 'Red'} side · ${t.win ? 'Victory' : 'Defeat'}</div>
         <div class="hero">${fmtGold(t.gold)} <span class="muted small">gold</span></div>
-        <div class="small">${t.kills} kills · ${t.towers} towers · ${t.dragons} dragons · ${t.barons} barons${t.grubs ? ` · ${t.grubs} grubs` : ''}</div>
+        <div class="objectives">
+          <span class="obj" data-tip="Champion kills"><strong>${t.kills}</strong> kills</span>
+          ${([['grub', 'Void Grubs', t.grubs], ['herald', 'Rift Herald', t.heralds], ['dragon', 'Dragons', t.dragons],
+              ['baron', 'Baron Nashor', t.barons], ['tower', 'Towers', t.towers]] as [string, string, number][])
+            .map(([key, name, n]) => `<span class="obj" data-tip="${name}">
+              <img src="/objectives/${key}-${t.teamId === 100 ? 'blue' : 'red'}.webp" alt="${name}" width="22" height="22">${n}</span>`).join('')}
+        </div>
       </div>`;
     const ordered = [...d.teams].sort((a: any, b: any) => Number(b.win) - Number(a.win));
     body.innerHTML = `
@@ -541,6 +547,10 @@ const lookup = {
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
   .tile { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 1rem; }
   .tile .hero { font-size: 1.8rem; font-weight: 700; }
+  .objectives { display: flex; flex-wrap: wrap; gap: 0.9rem; align-items: center; margin-top: 0.3rem; }
+  .obj { display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 600; }
+  .obj img { width: 22px; height: 22px; object-fit: contain; }
+  .obj strong { font-weight: 700; }
   .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 0.35rem; vertical-align: middle; }
   .chart { position: relative; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem; }
   .chart svg { width: 100%; height: auto; display: block; touch-action: none; }

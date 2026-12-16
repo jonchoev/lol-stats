@@ -75,7 +75,7 @@ const statRows: [string, string, string?][] = [
                 <td>
                   {champ.stats[base]}
                   {per && champ.stats[per] ? (
-                    <span class="muted"> (+{champ.stats[per]} per level)</span>
+                    <span class="muted"> (+{champ.stats[per]}{base === 'attackspeed' ? '%' : ''} per level)</span>
                   ) : null}
                 </td>
               </tr>

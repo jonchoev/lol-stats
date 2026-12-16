@@ -94,6 +94,9 @@ export async function getItems(): Promise<(Item & { id: string })[]> {
     .filter(
       (i) => i.maps['11'] && i.gold.purchasable && i.inStore !== false && !i.requiredChampion,
     )
+    // Some items appear several times under mode-specific ids; keep the lowest id.
+    .sort((a, b) => Number(a.id) - Number(b.id))
+    .filter((i, idx, all) => all.findIndex((x) => x.name === i.name) === idx)
     .sort((a, b) => b.gold.total - a.gold.total);
 }
 

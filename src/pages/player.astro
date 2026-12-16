@@ -737,9 +737,7 @@ const lookup = {
       const size = full ? 30 : 20;
       const row = `<span class="krow">${icon(k.killer, killTeam, size)}${sword}${icon(k.victim, victimTeam, size)}</span>`;
       if (!full) return `<span class="line"><span class="muted time">${mmss(k.t)}</span>${row}</span>`;
-      const nm = (i: number | null) => (i == null ? 'Executed' : esc(d.players[i].name));
       return `<strong>${mmss(k.t)}</strong>${row}
-        <span class="muted small knames">${nm(k.killer)} → ${nm(k.victim)}</span>
         ${k.assists.length ? `<span class="kassist"><span class="muted small">Assists</span>${k.assists.map((i: number) => icon(i, killTeam, 18)).join('')}</span>` : ''}`;
     }
     const o = d.objectives[+key.slice(1)];
@@ -887,6 +885,15 @@ const lookup = {
       g.addEventListener('pointerdown', on);
       g.addEventListener('pointerleave', () => { g.classList.remove('active'); linkMap(null); tip.hidden = true; });
     });
+    // expand: the map takes the full width above the chart; click again to shrink
+    body.querySelector<HTMLElement>('[data-mapexpand]')?.addEventListener('click', (e) => {
+      const row = body.querySelector('.chart-row')!;
+      const big = row.classList.toggle('map-big');
+      const btn = e.currentTarget as HTMLElement;
+      btn.textContent = big ? '⤡ Shrink' : '⤢ Expand';
+      btn.setAttribute('aria-label', big ? 'Shrink map' : 'Expand map');
+    });
+
     // minimap filter: both teams, one side (its kills and objectives), or objectives only
     body.querySelectorAll<HTMLElement>('[data-mapshow]').forEach((b) => b.addEventListener('click', () => {
       body.querySelectorAll('[data-mapshow]').forEach((x) => x.classList.toggle('active', x === b));
@@ -987,7 +994,8 @@ const lookup = {
         <circle r="7.5" fill="#0b0e14" stroke="${stroke}" stroke-width="1.5"/>
         <image href="/objectives/${icon}.webp" x="-5.5" y="-5.5" width="11" height="11"/><circle r="9" fill="transparent"/></g>`;
     }).join('');
-    return `<div class="death-map"><h3>Where kills and objectives happened</h3>
+    return `<div class="death-map"><div class="map-head"><h3>Where kills and objectives happened</h3>
+      <button class="tab map-expand" data-mapexpand aria-label="Expand map">⤢ Expand</button></div>
       <div class="tabs map-tabs">${[['all', 'Both'], ['100', 'Blue side'], ['200', 'Red side'], ['obj', 'Objectives']].map(([k, label], n) =>
         `<button class="tab ${n ? '' : 'active'}" data-mapshow="${k}">${label}</button>`).join('')}</div>
       <svg data-show="all" viewBox="0 0 ${S} ${S}" role="img" aria-label="Minimap with a dot where each champion died">
@@ -1511,6 +1519,10 @@ const lookup = {
   .death-map svg[data-show="200"] .mapdot:not([data-team="200"]),
   .death-map svg[data-show="obj"] .mapdot:not(.obj) { display: none; }
   .map-tabs { margin-bottom: 0.5rem; }
+  .map-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
+  .map-expand { white-space: nowrap; }
+  .chart-row.map-big { grid-template-columns: 1fr; }
+  .chart-row.map-big .death-map { order: -1; max-width: 680px; width: 100%; justify-self: center; }
   .death-map .mapdot.obj.mine circle:first-child { r: 10; stroke: #fff; stroke-width: 2; }
   .tiles .obj, .tiles .drakes img { border-radius: 6px; transition: background 0.1s, box-shadow 0.1s; cursor: default; }
   .tiles .obj.lit { background: #ffffff1a; box-shadow: 0 0 0 1px #ffffff40; }

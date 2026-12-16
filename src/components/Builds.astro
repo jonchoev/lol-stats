@@ -370,7 +370,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
   .rune-page { display: flex; flex-wrap: wrap; gap: 1.5rem 2rem; align-items: flex-start; }
   .board { display: flex; gap: 0; background: #0007; border: 1px solid var(--border); border-radius: 10px; padding: 0.6rem 0.8rem; max-width: 100%; overflow-x: auto; }
   .bcol { position: relative; flex-shrink: 0; }
-  @media (width <= 520px) { .board { zoom: 0.74; } }
+  @media (width <= 520px) { .board { zoom: 0.64; } .path { flex-wrap: nowrap; } .path img { width: 30px; height: 30px; } }
   .bcol.second { margin-left: 1.2rem; padding-left: 0; }
   .bcol.second::before { content: ''; position: absolute; left: -0.6rem; top: 8px; bottom: 8px; border-left: 1px solid var(--border); }
   .bpath { position: absolute; inset: 0; pointer-events: none; }

@@ -1523,6 +1523,8 @@ const lookup = {
   .map-expand { white-space: nowrap; }
   .chart-row.map-big { grid-template-columns: 1fr; }
   .chart-row.map-big .death-map { order: -1; max-width: 680px; width: 100%; justify-self: center; }
+  /* the map is drawn ~2x bigger when expanded; keep the dots their normal size */
+  .chart-row.map-big .mapdot > * { transform: scale(0.5); }
   .death-map .mapdot.obj.mine circle:first-child { r: 10; stroke: #fff; stroke-width: 2; }
   .tiles .obj, .tiles .drakes img { border-radius: 6px; transition: background 0.1s, box-shadow 0.1s; cursor: default; }
   .tiles .obj.lit { background: #ffffff1a; box-shadow: 0 0 0 1px #ffffff40; }

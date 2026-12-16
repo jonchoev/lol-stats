@@ -399,28 +399,46 @@ const lookup = {
     return `<div class="tabs">${HISTORY.map(([k, label]) =>
       `<button class="tab ${k === histGroup ? 'active' : ''}" data-hgroup="${k}">${esc(label)}</button>`).join('')}</div>${sub}`;
   }
-  async function showHistory(group: string, filter: string) {
+  // collapsed: 10 games; "Show more" opens pages of 20 with arrows for older games
+  let histOpen = false;
+  let histPage = 0;
+  const histFoot = (more: boolean) => `
+    <div class="season-foot hist-foot">
+      ${histOpen ? '<button data-hist="less">▴ Show less</button>' : more ? '<button data-hist="more">▾ Show more</button>' : '<span></span>'}
+      ${histOpen ? `<span class="pager">
+        <button data-hist="prev" ${histPage === 0 ? 'disabled' : ''} aria-label="Newer games">‹ Newer</button>
+        <span class="small muted">Page ${histPage + 1}</span>
+        <button data-hist="next" ${more ? '' : 'disabled'} aria-label="Older games">Older ›</button>
+      </span>` : ''}
+    </div>`;
+  async function showHistory(group: string, filter: string, open = false, page = 0) {
     histGroup = group;
     histFilter = filter;
+    histOpen = open;
+    histPage = page;
     document.getElementById('histTabs')!.innerHTML = renderHistoryTabs();
     const list = document.getElementById('matchList')!;
     const recent = document.getElementById('recent')!;
-    if (group === 'all') {
-      list.innerHTML = renderMatchList(player.matches, player.lpChanges, player.platform);
+    if (group === 'all' && !open) {
+      list.innerHTML = renderMatchList(player.matches, player.lpChanges, player.platform) + (player.matches.length >= 10 ? histFoot(true) : '');
       recent.innerHTML = renderRecent(player.matches);
       return;
     }
-    list.innerHTML = '<p class="muted">Loading…</p>';
-    const want = `${group}|${filter}`;
+    const want = `${group}|${filter}|${open}|${page}`;
+    const now = () => `${histGroup}|${histFilter}|${histOpen}|${histPage}`;
+    const count = open ? 20 : 10;
+    list.insertAdjacentHTML('afterbegin', '<p class="muted loading-note">Loading…</p>');
+    if (page > 0 || !open) list.innerHTML = '<p class="muted">Loading…</p>';
     try {
-      const res = await fetch(`/api/matches?puuid=${encodeURIComponent(player.puuid)}&platform=${encodeURIComponent(player.platform)}&filter=${encodeURIComponent(filter)}`);
+      const q = new URLSearchParams({ puuid: player.puuid, platform: player.platform, filter, start: String(page * count), count: String(count) });
+      const res = await fetch(`/api/matches?${q}`);
       const d = await res.json();
-      if (`${histGroup}|${histFilter}` !== want) return; // the user clicked another tab meanwhile
+      if (now() !== want) return; // the user clicked something else meanwhile
       if (!res.ok) { list.innerHTML = `<p class="muted">${esc(d.error ?? 'Something went wrong.')}</p>`; return; }
-      list.innerHTML = renderMatchList(d.matches, d.lpChanges, player.platform);
+      list.innerHTML = renderMatchList(d.matches, d.lpChanges, player.platform) + (d.matches.length ? histFoot(d.more) : '');
       recent.innerHTML = renderRecent(d.matches);
     } catch {
-      if (`${histGroup}|${histFilter}` === want) list.innerHTML = '<p class="muted">Could not reach the server. Try again.</p>';
+      if (now() === want) list.innerHTML = '<p class="muted">Could not reach the server. Try again.</p>';
     }
   }
   result.addEventListener('click', (e) => {
@@ -432,13 +450,23 @@ const lookup = {
       return;
     }
     const f = t.closest<HTMLElement>('[data-hfilter]');
-    if (f) showHistory(histGroup, f.dataset.hfilter!);
+    if (f) { showHistory(histGroup, f.dataset.hfilter!); return; }
+    const h = t.closest<HTMLElement>('[data-hist]')?.dataset.hist;
+    if (!h) return;
+    if (h === 'more') showHistory(histGroup, histFilter, true, 0);
+    else if (h === 'less') showHistory(histGroup, histFilter, false, 0);
+    else {
+      showHistory(histGroup, histFilter, true, histPage + (h === 'next' ? 1 : -1));
+      document.getElementById('histTabs')!.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   });
 
   function render(d: any) {
     player = d;
     histGroup = 'all';
     histFilter = '';
+    histOpen = false;
+    histPage = 0;
     const order = ['RANKED_SOLO_5x5', 'RANKED_FLEX_SR', 'RANKED_PREMADE_5x5'];
     const queues = d.ranked
       .filter((r: any) => order.includes(r.queue))
@@ -480,7 +508,7 @@ const lookup = {
 
         <div class="history">
           <div class="hist-tabs" id="histTabs">${renderHistoryTabs()}</div>
-          <section class="matches" id="matchList">${renderMatchList(d.matches, d.lpChanges, d.platform)}</section>
+          <section class="matches" id="matchList">${renderMatchList(d.matches, d.lpChanges, d.platform)}${d.matches.length >= 10 ? histFoot(true) : ''}</section>
         </div>
         </section>
       </div>`;
@@ -1040,7 +1068,9 @@ const lookup = {
   .side { display: grid; gap: 1.25rem; }
   .side .panel { margin-bottom: 0; }
   .tabs { display: flex; gap: 0.25rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
-  .hist-tabs { margin-bottom: 0.75rem; }
+  .hist-tabs { margin-bottom: 0.75rem; scroll-margin-top: 1rem; }
+  .hist-foot { margin-top: 0.25rem; }
+  .loading-note { margin: 0 0 0.5rem; }
   .hist-tabs > .tabs:first-child .tab { font-size: 0.875rem; padding: 0.3rem 0.8rem; }
   .tabs.sub { margin-bottom: 0; }
   .history { min-width: 0; }

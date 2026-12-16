@@ -171,25 +171,33 @@ async function loadMatches(env, region, puuid, ids) {
 
 // Queue groups for the match history filters. "ranked" uses Riot's type filter (one call);
 // the rest ask for each queue's ids and merge them, newest first.
-async function filteredMatches(env, puuid, platform, filter) {
+async function filteredMatches(env, puuid, platform, filter, start = 0, count = MATCH_COUNT) {
   const region = PLATFORMS[platform];
   if (!region) throw new RiotError(400, 'Unknown region.');
   if (!/^[\w-]{40,90}$/.test(puuid)) throw new RiotError(400, 'Invalid player.');
+  if (!Number.isInteger(start) || start < 0 || start > 900) throw new RiotError(400, 'Invalid page.');
+  if (!Number.isInteger(count) || count < 1 || count > 20) throw new RiotError(400, 'Invalid page size.');
+  // one extra id tells us whether there is another page
+  const idsPath = (q, from, n) => `/lol/match/v5/matches/by-puuid/${puuid}/ids?${q}start=${from}&count=${n}`;
+  const getIds = (key, q, from, n) => cached(`ids-p/${region}/${puuid}/${key}/${from}/${n}`, PROFILE_TTL, () => riot(env, region, idsPath(q, from, n)));
   let lists;
-  if (filter === 'ranked') {
-    lists = [await cached(`ids-t/${region}/${puuid}/ranked`, PROFILE_TTL, () =>
-      riot(env, region, `/lol/match/v5/matches/by-puuid/${puuid}/ids?type=ranked&count=${MATCH_COUNT}`))];
+  let offset = start; // where `start` falls in the merged list
+  if (filter === '' || filter === 'ranked') {
+    lists = [await getIds(filter || 'all', filter ? 'type=ranked&' : '', start, count + 1)];
+    offset = 0;
   } else {
     const queues = filter.split(',').map(Number);
     if (!queues.length || queues.length > 10 || queues.some((q) => !Number.isInteger(q) || q <= 0)) {
       throw new RiotError(400, 'Invalid filter.');
     }
-    lists = await Promise.all(queues.map((q) =>
-      cached(`ids-q/${region}/${puuid}/${q}`, PROFILE_TTL, () =>
-        riot(env, region, `/lol/match/v5/matches/by-puuid/${puuid}/ids?queue=${q}&count=${MATCH_COUNT}`))));
+    // several queues: take each queue's newest ids up to the end of this page, merge, then slice
+    const n = Math.min(100, start + count + 1);
+    lists = await Promise.all(queues.map((q) => getIds(q, `queue=${q}&`, 0, n)));
   }
   const num = (id) => Number(id.split('_')[1]);
-  const ids = [...new Set(lists.flatMap((l) => l ?? []))].sort((a, b) => num(b) - num(a)).slice(0, MATCH_COUNT);
+  const merged = [...new Set(lists.flatMap((l) => l ?? []))].sort((a, b) => num(b) - num(a));
+  const ids = merged.slice(offset, offset + count);
+  const more = merged.length > offset + count;
   const matches = (await loadMatches(env, region, puuid, ids)).sort((a, b) => b.start - a.start);
   let lpChanges = {};
   if (env.DB) {
@@ -197,7 +205,7 @@ async function filteredMatches(env, puuid, platform, filter) {
       lpChanges = await lpChangesFor(env, puuid, matches.map((m) => m.id));
     } catch {}
   }
-  return { matches, lpChanges };
+  return { matches, lpChanges, more };
 }
 
 async function playerLookup(env, riotId, platform, ctx) {
@@ -577,6 +585,8 @@ export default {
           url.searchParams.get('puuid') ?? '',
           (url.searchParams.get('platform') ?? 'na1').toLowerCase(),
           url.searchParams.get('filter') ?? '',
+          Number(url.searchParams.get('start') ?? 0),
+          Number(url.searchParams.get('count') ?? 10),
         );
         return json(data, 200, 60);
       } catch (e) {

@@ -7,6 +7,12 @@
   // keep variables set in the Cloudflare dashboard when a new version deploys
   "keep_vars": true,
   "build": { "command": "npm run build" },
+  // rank snapshots for LP-per-game tracking
+  "d1_databases": [
+    { "binding": "DB", "database_name": "lol-stats", "database_id": "67fc17dc-e01b-478d-8eee-960177320a94" }
+  ],
+  // re-check recently viewed players so LP changes are caught between lookups
+  "triggers": { "crons": ["*/5 * * * *"] },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

@@ -126,6 +126,9 @@ const lookup = {
   const runeImg = (id: number | null, size: number) =>
     id && L.runes[id] ? `<img class="rune" src="${DD}/img/${L.runes[id]}" alt="" width="${size}" height="${size}" loading="lazy">` : '';
 
+  const lpTag = (c: any) =>
+    c ? ` <span class="lp ${c.delta >= 0 ? 'up' : 'down'}" title="${esc(`${cap(c.tier)} ${c.rank} ${c.lp} LP after this game`)}">${c.delta >= 0 ? '+' : '−'}${Math.abs(c.delta)} LP</span>` : '';
+
   function render(d: any) {
     const games = d.matches.filter((m: any) => !m.remake);
     const wins = games.filter((m: any) => m.win).length;
@@ -180,7 +183,7 @@ const lookup = {
               <div class="meta">
                 <strong>${esc(QUEUES[m.queueId] ?? 'Other')}</strong>
                 <span class="muted small">${ago(m.start)}</span>
-                <span class="result">${m.remake ? 'Remake' : m.win ? 'Victory' : 'Defeat'}</span>
+                <span class="result">${m.remake ? 'Remake' : m.win ? 'Victory' : 'Defeat'}${lpTag(d.lpChanges?.[m.id])}</span>
                 <span class="muted small">${dur(m.duration)}</span>
               </div>
               <div class="loadout">
@@ -475,6 +478,9 @@ const lookup = {
   .match .meta { display: flex; flex-direction: column; }
   .match.win .result { color: #7aa9ff; }
   .match.loss .result { color: #ff8a8a; }
+  .lp { font-size: 0.8rem; font-weight: 700; padding: 0 0.3rem; border-radius: 4px; background: #0005; }
+  .lp.up { color: #7aa9ff; }
+  .lp.down { color: #ff8a8a; }
   .loadout { display: flex; gap: 0.3rem; align-items: center; }
   .loadout > a img { border-radius: 50%; }
   .col { display: flex; flex-direction: column; gap: 2px; align-items: center; }

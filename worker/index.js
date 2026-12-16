@@ -4,6 +4,8 @@
 // GET /api/player?riotId=Name%23TAG&platform=na1
 //   -> { account, summoner, ranked, matches[] } trimmed to what the page shows.
 
+import { recordSnapshot, markViewed, lpChangesFor, checkTracked, fetchGamesSince } from './lp.js';
+
 const PLATFORMS = {
   na1: 'americas', br1: 'americas', la1: 'americas', la2: 'americas',
   euw1: 'europe', eun1: 'europe', tr1: 'europe', ru: 'europe', me1: 'europe',
@@ -130,7 +132,28 @@ async function playerLookup(env, riotId, platform) {
     )
   ).filter(Boolean);
 
+  // LP per game (needs the D1 database; the lookup still works without it)
+  let lpChanges = {};
+  if (env.DB) {
+    try {
+      const known = matches;
+      const coversSince = (since) =>
+        (ids ?? []).length < MATCH_COUNT || known.some((m) => m.start < since);
+      await markViewed(env, puuid, platform);
+      await recordSnapshot(env, puuid, ranked ?? [], (queueId, since) =>
+        coversSince(since)
+          ? known
+              .filter((m) => m.queueId === queueId && !m.remake && m.start + m.duration * 1000 > since)
+              .map((m) => ({ id: m.id, end: m.start + m.duration * 1000 }))
+          : fetchGamesSince(env, riot, region, puuid, queueId, since));
+      lpChanges = await lpChangesFor(env, puuid, matches.map((m) => m.id));
+    } catch (e) {
+      console.error('LP tracking failed', e);
+    }
+  }
+
   return {
+    lpChanges,
     account: { gameName: account.gameName, tagLine: account.tagLine },
     platform,
     summoner: { level: summoner.summonerLevel, iconId: summoner.profileIconId },
@@ -299,6 +322,9 @@ const json = (body, status = 200, maxAge = 0) =>
   });
 
 export default {
+  async scheduled(event, env, ctx) {
+    if (env.DB && env.RIOT_API_KEY) ctx.waitUntil(checkTracked(env, riot, (p) => PLATFORMS[p]));
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/api/player') {

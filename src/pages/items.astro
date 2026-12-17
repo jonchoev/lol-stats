@@ -124,6 +124,14 @@ for (let added = true; added; ) {
     added = true;
   }
 }
+// Link items whose recipe uses one of those (Bounty of Worlds -> Bloodsong, Celestial Opposition, ...)
+for (const [id, d] of Object.entries(info)) {
+  for (const x of all[id]?.from ?? []) {
+    if (!info[x] || d.f.includes(x)) continue;
+    d.f.push(x);
+    if (!info[x].i.includes(id)) info[x].i.push(id);
+  }
+}
 const first = shop.find((i) => i.cat === 'legendary')?.id ?? shop[0].id;
 
 // Recommended tab: each champion's most played role and its most common items in our ranked games

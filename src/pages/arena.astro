@@ -26,8 +26,10 @@ const RARITIES = ['Prismatic', 'Gold', 'Silver', 'Special'];
 // Champion-specific: the hand-made list, plus any augment that only one champion has ever picked (10+ games)
 const champOnly = new Set(augments.filter((a) => CHAMPION_AUGMENTS[a.id] || (sum?.augs[String(a.id)]?.pickedBy === 1 && (sum?.augs[String(a.id)]?.games ?? 0) >= 10)).map((a) => a.id));
 const synergyIds = new Set(SYNERGIES.flatMap((g) => g.ids));
+// Cursed augments all build or spend Cursed Power
+const cursedIds = new Set(augments.filter((a) => /cursed power/i.test(a.desc)).map((a) => a.id));
 const catsOf = (id: number, name: string) =>
-  [champOnly.has(id) && 'champ', synergyIds.has(id) && 'synergy', isQuest(name) && 'quest', guestIds.has(id) && 'guest'].filter(Boolean).join(' ');
+  [cursedIds.has(id) && 'cursed', champOnly.has(id) && 'champ', synergyIds.has(id) && 'synergy', isQuest(name) && 'quest', guestIds.has(id) && 'guest'].filter(Boolean).join(' ');
 
 const count = (c: string) => augments.filter((a) => catsOf(a.id, a.name).includes(c)).length;
 const card = { sum, totalPicks, champ, version };
@@ -112,6 +114,7 @@ const card = { sum, totalPicks, champ, version };
       <button class="role" data-c="champ">Champion-specific ({count('champ')})</button>
       <button class="role" data-c="synergy">Ability synergies ({synergyIds.size})</button>
       <button class="role" data-c="quest">Quests ({count('quest')})</button>
+      <button class="role" data-c="cursed">Cursed ({count('cursed')})</button>
     </div>
     <div class="filters">
       <div class="roles" id="rarity">
@@ -128,6 +131,7 @@ const card = { sum, totalPicks, champ, version };
       </div>
     </div>
     <p class="muted small cat-note" data-for="champ" hidden>Augments only one champion can get. Riot's data doesn't label these, so new ones are added as they show up in collected games.</p>
+    <p class="muted small cat-note" data-for="cursed" hidden>Each Cursed augment earns Cursed Power its own way (attacks, dashes, crowd control and so on) and turns it into a bonus. They share one Cursed Power pool, so taking several of them stacks.</p>
     <p class="muted small cat-note" data-for="quest" hidden>Quest augments give a reward once you meet the requirement, like a takedown count or owning certain items.</p>
     {augments.length === 0 ? (
       <p class="panel muted">The augment list couldn't be loaded for this build.</p>

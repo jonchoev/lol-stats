@@ -12,7 +12,7 @@ interface BuildRole {
   starting: Counted[]; boots: Counted[]; vs?: [string, number, number][];
 }
 export interface LabRole {
-  g: number; w: number; it: Record<string, Pair3>; st: [string, Pair2][];
+  g: number; w: number; sd?: Record<string, Pair2>; it: Record<string, Pair3>; st: [string, Pair2][];
   tg: Record<string, Pair2>; ti: Record<string, Record<string, Pair2>>;
   vo: Record<string, Record<string, Pair2>>;
 }

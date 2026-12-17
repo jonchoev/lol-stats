@@ -110,6 +110,7 @@ export function addLab(lab, match, rows, byKey) {
     const c = ((lab.champs[r.champ] ??= {})[r.role] ??= { g: 0, w: 0, it: {}, st: {}, tg: {}, ti: {}, vo: {} });
     c.g++;
     if (r.win) c.w++;
+    inc((c.sd ??= {}), p.teamId === 100 ? 'blue' : 'red', r.win);
     r.route.forEach((id, i) => inc(c.it, id, r.win, i));
     if (r.starting) inc(c.st, r.starting, r.win);
     for (const t of [...enemy, ...ally]) {
@@ -151,7 +152,7 @@ export function summariseLab(lab, platform) {
         if (items._[0] >= 2) vo[opp] = pairs(items, 1);
       }
       const st = Object.entries(r.st).sort((a, b) => b[1][0] - a[1][0]).slice(0, 4);
-      (champs[c] ??= {})[role] = { g: r.g, w: r.w, it, st, tg: r.tg, ti, vo };
+      (champs[c] ??= {})[role] = { g: r.g, w: r.w, sd: r.sd ?? {}, it, st, tg: r.tg, ti, vo };
     }
   }
   return {

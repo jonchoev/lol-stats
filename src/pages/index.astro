@@ -43,6 +43,10 @@ const statsOf = (id: string) => {
               <img src={`/roles/${r.toLowerCase()}.webp`} alt="" width="20" height="20" />
             </button>
           ))}
+          <span class="match" id="match" hidden>
+            <button type="button" data-m="any" class="on" title="Champions played in any of the selected lanes">Any</button>
+            <button type="button" data-m="all" title="Only champions played in every selected lane">All</button>
+          </span>
         </div>
         <div class="tools">
           <label class="sort">
@@ -88,16 +92,34 @@ const statsOf = (id: string) => {
   const grid = document.getElementById('grid')!;
   const items = [...grid.querySelectorAll<HTMLLIElement>('li')];
   const buttons = [...document.querySelectorAll<HTMLButtonElement>('.role')];
-  let role = '';
+  // several lanes can be selected; "any" shows champions played in any of them, "all" only flex picks played in every one
+  const picked = new Set<string>();
+  const matchBox = document.getElementById('match')!;
+  let matchAll = false;
 
   function apply() {
     const q = search.value.trim().toLowerCase();
+    const lanes = [...picked];
     for (const li of items) {
+      const tags = li.dataset.tags!.split(',');
       const okName = !q || li.dataset.name!.includes(q);
-      const okRole = !role || li.dataset.tags!.split(',').includes(role);
+      const okRole = !lanes.length || (matchAll ? lanes.every((r) => tags.includes(r)) : lanes.some((r) => tags.includes(r)));
       li.hidden = !(okName && okRole);
+      // open the champion's build on the picked lane
+      const a = li.querySelector('a')!;
+      const lane = lanes.length === 1 ? lanes[0] : lanes.find((r) => tags.includes(r));
+      a.href = a.href.split('#')[0] + (lanes.length && lane ? '#' + lane.toLowerCase() : '');
     }
+    matchBox.hidden = lanes.length < 2;
+    buttons.forEach((x) => x.classList.toggle('active', x.dataset.role ? picked.has(x.dataset.role) : !picked.size));
     document.getElementById('none')!.hidden = items.some((li) => !li.hidden);
+  }
+  for (const b of matchBox.querySelectorAll<HTMLButtonElement>('button')) {
+    b.addEventListener('click', () => {
+      matchAll = b.dataset.m === 'all';
+      matchBox.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      apply();
+    });
   }
   function order() {
     const k = sort.value;
@@ -110,8 +132,10 @@ const statsOf = (id: string) => {
   sort.addEventListener('change', order);
   for (const b of buttons) {
     b.addEventListener('click', () => {
-      role = b.dataset.role ?? '';
-      buttons.forEach((x) => x.classList.toggle('active', x === b));
+      const r = b.dataset.role ?? '';
+      if (!r) picked.clear();
+      else if (picked.has(r)) picked.delete(r);
+      else picked.add(r);
       apply();
     });
   }
@@ -159,7 +183,11 @@ const statsOf = (id: string) => {
   .arc.r::before { right: -5px; }
 
   .cs-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.7rem; }
-  .roles { display: flex; gap: 0.6rem; }
+  .roles { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+  .match { display: inline-flex; margin-left: 0.4rem; border: 1px solid var(--gold-dim); }
+  .match[hidden] { display: none; }
+  .match button { background: none; border: 0; color: var(--ink); font: inherit; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; padding: 0.3rem 0.6rem; cursor: pointer; }
+  .match button.on { background: var(--gold-dim); color: var(--gold-light); }
   .role {
     display: grid; place-items: center; width: 26px; height: 26px; padding: 0;
     background: rgba(1, 10, 19, 0.6); border: 1px solid #3c3c41; border-radius: 0; color: #7b7a72; cursor: pointer;

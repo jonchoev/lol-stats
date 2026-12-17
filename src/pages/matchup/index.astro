@@ -16,9 +16,17 @@ const meta = await plannerMeta();
   </div>
   <p class="muted intro">Pick your champion and who you're laning against. Add the rest of the enemy team and your team for a build tuned to the whole game.</p>
 
-  <section class="board" id="board">
+  <section class="sides" id="sides">
+    <h2>Which side are you on?</h2>
+    <div class="side-btns">
+      <button type="button" class="side-btn blue" data-s="blue"><span>Blue side</span><small>Bottom-left base · first pick</small></button>
+      <button type="button" class="side-btn red" data-s="red"><span>Red side</span><small>Top-right base · last pick</small></button>
+    </div>
+  </section>
+
+  <section class="board" id="board" hidden>
     <div class="side ally">
-      <h2>Your team</h2>
+      <h2>Your team <span class="side-tag" id="allyTag"></span></h2>
       {ROLE_ORDER.map((r) => (
         <div class="row" data-side="a" data-role={r}>
           <img class="ri" src={`/roles/${r.toLowerCase()}.webp`} alt={ROLE_NAMES[r]} title={ROLE_NAMES[r]} width="22" height="22" />
@@ -29,7 +37,7 @@ const meta = await plannerMeta();
     </div>
     <div class="vs" aria-hidden="true">VS</div>
     <div class="side enemy">
-      <h2>Enemy team</h2>
+      <h2><span class="side-tag" id="enemyTag"></span> Enemy team</h2>
       {ROLE_ORDER.map((r) => (
         <div class="row" data-side="e" data-role={r}>
           <button type="button" class="slot" data-side="e" data-role={r}><span class="pic"></span><span class="nm">{ROLE_NAMES[r]}</span></button>
@@ -38,7 +46,7 @@ const meta = await plannerMeta();
       ))}
     </div>
   </section>
-  <p class="board-tools"><button type="button" id="reset" class="link">Clear all</button></p>
+  <p class="board-tools" id="tools" hidden><button type="button" id="swapSide" class="link">Switch side</button> · <button type="button" id="reset" class="link">Clear all</button></p>
 
   <section id="result" class="result" hidden>
     <div class="summary" id="summary"></div>
@@ -64,7 +72,7 @@ const meta = await plannerMeta();
     </div>
     <p class="muted note" id="note"></p>
   </section>
-  <p id="empty" class="panel muted">Start by picking your champion: click <b>Me</b> next to your role, then the empty slot.</p>
+  <p id="empty" class="panel muted" hidden>Now pick your champion: click <b>Me</b> next to your role, then the empty slot.</p>
 
   <dialog id="picker" aria-labelledby="pkTitle">
     <div class="pk-head">
@@ -85,7 +93,7 @@ const meta = await plannerMeta();
 <script>
   type Counted = [string, number, number];
   type P2 = [number, number];
-  interface Lab { g: number; w: number; it: Record<string, [number, number, number]>; st: [string, P2][]; tg: Record<string, P2>; ti: Record<string, Record<string, P2>>; vo: Record<string, Record<string, P2>> }
+  interface Lab { g: number; w: number; sd?: Record<string, P2>; it: Record<string, [number, number, number]>; st: [string, P2][]; tg: Record<string, P2>; ti: Record<string, Record<string, P2>>; vo: Record<string, Record<string, P2>> }
   interface RoleData { games: number; winRate: number; core: Counted[]; later: Counted[]; slots: number[]; starting: Counted[]; boots: Counted[]; vs: Counted[]; lab: Lab | null }
   interface Item { n: string; i: string; f: string[]; p: string[]; g: number; b: boolean }
   interface Meta {
@@ -101,12 +109,13 @@ const meta = await plannerMeta();
   const TRAIT_CHIP: Record<string, string> = { ad: 'AD-heavy', ap: 'AP-heavy', heal: 'Heavy healing', tank: 'Tanky', cc: 'Lots of CC' };
 
   // ---------- state ----------
-  const st = { role: '' as string, a: {} as Record<string, string>, e: {} as Record<string, string> };
+  const st = { side: '' as '' | 'blue' | 'red', role: '' as string, a: {} as Record<string, string>, e: {} as Record<string, string> };
   const cache: Record<string, Promise<Record<string, RoleData>>> = {};
   const champData = (id: string) => (cache[id] ??= fetch(`/matchup/${id}.json`).then((r) => r.json()));
 
   function readHash() {
     const h = new URLSearchParams(location.hash.slice(1));
+    st.side = h.get('s') === 'blue' || h.get('s') === 'red' ? (h.get('s') as 'blue' | 'red') : '';
     st.role = ROLES.includes(h.get('r') ?? '') ? h.get('r')! : '';
     for (const side of ['a', 'e'] as const) {
       const list = (h.get(side) ?? '').split(',');
@@ -116,6 +125,7 @@ const meta = await plannerMeta();
   }
   function writeHash() {
     const h = new URLSearchParams();
+    if (st.side) h.set('s', st.side);
     if (st.role) h.set('r', st.role);
     for (const side of ['a', 'e'] as const) {
       const v = ROLES.map((r) => st[side][r] ?? '').join(',');
@@ -126,6 +136,15 @@ const meta = await plannerMeta();
 
   // ---------- board ----------
   function paint() {
+    // step 1: choose a side; the board (and everything after it) shows once a side is picked
+    const board = document.getElementById('board')!;
+    board.hidden = !st.side;
+    document.getElementById('tools')!.hidden = !st.side;
+    document.getElementById('sides')!.hidden = !!st.side;
+    board.classList.toggle('is-blue', st.side === 'blue');
+    board.classList.toggle('is-red', st.side === 'red');
+    document.getElementById('allyTag')!.textContent = st.side ? `· ${st.side === 'blue' ? 'Blue' : 'Red'} side` : '';
+    document.getElementById('enemyTag')!.textContent = st.side ? `${st.side === 'blue' ? 'Red' : 'Blue'} side ·` : '';
     for (const row of document.querySelectorAll<HTMLElement>('.row')) {
       const side = row.dataset.side as 'a' | 'e';
       const r = row.dataset.role!;
@@ -213,7 +232,12 @@ const meta = await plannerMeta();
       if (!st.a[st.role]) openPicker('a', st.role);
     });
   }
-  document.getElementById('reset')!.addEventListener('click', () => { st.role = ''; st.a = {}; st.e = {}; paint(); });
+  document.getElementById('reset')!.addEventListener('click', () => { st.side = ''; st.role = ''; st.a = {}; st.e = {}; paint(); });
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.side-btn')) {
+    b.addEventListener('click', () => { st.side = b.dataset.s as 'blue' | 'red'; paint(); });
+  }
+  // switching sides keeps the champions: your team stays yours
+  document.getElementById('swapSide')!.addEventListener('click', () => { st.side = st.side === 'blue' ? 'red' : 'blue'; paint(); });
 
   // ---------- team makeup ----------
   const avgProf = (() => {
@@ -266,7 +290,7 @@ const meta = await plannerMeta();
     const res = document.getElementById('result')!;
     const empty = document.getElementById('empty')!;
     const me = st.role && st.a[st.role];
-    if (!me) { res.hidden = true; empty.hidden = false; return; }
+    if (!me) { res.hidden = true; empty.hidden = !st.side; return; }
     empty.hidden = true;
     const myId = me, role = st.role, opp = st.e[role];
     champData(myId).then((all) => {
@@ -406,6 +430,8 @@ const meta = await plannerMeta();
     const mv = opp ? rd.vs.find((v) => v[0] === opp) : null;
     html += `<div class="who"><img src="${champ[myId].i}" alt="" width="40" height="40"><div><b>${champ[myId].n}</b> <span class="muted">${RN[roleUsed]}${roleUsed !== role ? ` (not enough ${RN[role]} games)` : ''}</span>`;
     if (opp) html += `<br><span class="muted">vs</span> <b>${champ[opp].n}</b> ${mv ? `<span class="muted">· won ${mv[2]} of ${mv[1]} lane games (${pct(mv[2] / mv[1])})</span>` : `<span class="muted">· no games of this matchup yet</span>`}`;
+    const sd = lab?.sd?.[st.side];
+    if (st.side) html += `<br><span class="muted">${st.side === 'blue' ? 'Blue' : 'Red'} side: ${sd && sd[0] >= 10 ? `${pct(sd[1] / sd[0])} win rate in ${sd[0]} games` : 'side win rate still being collected'}</span>`;
     html += `</div></div>`;
     if (enemyIds.length) {
       html += `<div class="dmg"><span class="muted">Enemy damage</span><div class="bar"><i class="ph" style="width:${pct(eTeam.phys)}"></i><i class="mg" style="width:${pct(eTeam.mag)}"></i><i class="tr" style="width:${pct(eTeam.tru)}"></i></div>
@@ -480,7 +506,7 @@ const meta = await plannerMeta();
     background: rgba(1, 10, 19, 0.72); border: 1px solid #785a28; padding: 1rem 1.25rem; margin-top: 1rem;
   }
   .side h2 { font-size: 0.95rem; letter-spacing: 0.08em; text-transform: uppercase; color: #c8aa6e; margin: 0 0 0.6rem; }
-  .enemy h2 { text-align: right; color: #e0787a; }
+  .enemy h2 { text-align: right; }
   .row { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.45rem; }
   .enemy .row { justify-content: flex-end; }
   .ri { opacity: 0.6; flex: none; }
@@ -505,6 +531,27 @@ const meta = await plannerMeta();
   }
   .you-btn:hover { color: #f0e6d2; border-color: #a09b8c; }
   .row.me .you-btn { color: #010a13; background: #c8aa6e; border-color: #c8aa6e; }
+  .sides { background: rgba(1, 10, 19, 0.72); border: 1px solid #785a28; padding: 1.2rem 1.25rem 1.4rem; margin-top: 1rem; text-align: center; }
+  .sides h2 { margin: 0 0 1rem; font-size: 1.05rem; color: #f0e6d2; letter-spacing: 0.04em; }
+  .side-btns { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; }
+  .side-btn {
+    display: flex; flex-direction: column; gap: 0.25rem; min-width: 220px; padding: 1rem 1.5rem; cursor: pointer; font: inherit; color: #f0e6d2;
+    background: linear-gradient(180deg, rgba(10, 20, 40, 0.9), rgba(1, 10, 19, 0.9)); border: 1px solid; text-transform: uppercase; letter-spacing: 0.08em;
+  }
+  .side-btn span { font-weight: 700; font-size: 1.1rem; }
+  .side-btn small { color: var(--muted); text-transform: none; letter-spacing: 0; font-size: 0.8rem; }
+  .side-btn.blue { border-color: #2f6fb3; box-shadow: inset 0 3px 0 #3d8ee0; }
+  .side-btn.red { border-color: #a63a3c; box-shadow: inset 0 3px 0 #e05558; }
+  .side-btn.blue:hover { background: rgba(61, 142, 224, 0.15); }
+  .side-btn.red:hover { background: rgba(224, 85, 88, 0.15); }
+  .side-tag { font-size: 0.8rem; letter-spacing: 0.04em; }
+  .board.is-blue .ally h2, .board.is-red .enemy h2 { color: #5aa5ee; }
+  .board.is-red .ally h2, .board.is-blue .enemy h2 { color: #e0787a; }
+  .board.is-blue .ally .slot, .board.is-red .enemy .slot { border-left: 3px solid #2f6fb3; }
+  .board.is-red .ally .slot, .board.is-blue .enemy .slot { border-left: 3px solid #a63a3c; }
+  .board.is-blue .enemy .slot, .board.is-red .enemy .slot { border-left-width: 1px; border-right: 3px solid; border-right-color: inherit; }
+  .board.is-blue .enemy .slot { border-right-color: #a63a3c; }
+  .board.is-red .enemy .slot { border-right-color: #2f6fb3; }
   .vs { align-self: center; font-weight: 700; font-size: 1.6rem; color: #c8aa6e; font-style: italic; letter-spacing: 0.05em; }
   .board-tools { text-align: right; margin: 0.35rem 0 1rem; }
   .link { background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; font-size: 0.85rem; text-decoration: underline; }

@@ -32,7 +32,6 @@ const cursedIds = new Set(augments.filter((a) => /cursed power/i.test(a.desc)).m
 const catsOf = (id: number, name: string) =>
   [cursedIds.has(id) && 'cursed', champOnly.has(id) && 'champ', synergyIds.has(id) && 'synergy', isQuest(name) && 'quest', guestIds.has(id) && 'guest'].filter(Boolean).join(' ');
 
-const count = (c: string) => augments.filter((a) => catsOf(a.id, a.name).includes(c)).length;
 const card = { sum, totalPicks, champ, version };
 ---
 
@@ -41,10 +40,10 @@ const card = { sum, totalPicks, champ, version };
     <h1>Arena</h1>
     <div class="tabs" id="tabs">
       <button class="tab active" data-tab="champs">Champion tier list</button>
-      <button class="tab" data-tab="augs">Augments ({augments.length})</button>
-      <button class="tab" data-tab="items">Prismatic items ({prismatics.length})</button>
+      <button class="tab" data-tab="augs">Augments</button>
+      <button class="tab" data-tab="items">Prismatic items</button>
       <button class="tab" data-tab="select">Champ select &amp; perks</button>
-      <button class="tab" data-tab="guests">Guests of Honor ({GUESTS.length})</button>
+      <button class="tab" data-tab="guests">Guests of Honor</button>
     </div>
   </div>
 
@@ -113,10 +112,10 @@ const card = { sum, totalPicks, champ, version };
   <section id="augs" class="pane" hidden>
     <div class="roles cats" id="cats">
       <button class="role active" data-c="">All augments</button>
-      <button class="role" data-c="champ">Champion-specific ({count('champ')})</button>
-      <button class="role" data-c="synergy">Ability synergies ({synergyIds.size})</button>
-      <button class="role" data-c="quest">Quests ({count('quest')})</button>
-      <button class="role" data-c="cursed">Cursed ({count('cursed')})</button>
+      <button class="role" data-c="champ">Champion-specific</button>
+      <button class="role" data-c="synergy">Ability synergies</button>
+      <button class="role" data-c="quest">Quests</button>
+      <button class="role" data-c="cursed">Cursed</button>
     </div>
     <div class="filters">
       <div class="roles" id="rarity">

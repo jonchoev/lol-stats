@@ -54,9 +54,9 @@ const MAPS = [
     <h1>ARAM: Mayhem</h1>
     <div class="tabs" id="tabs">
       <button class="tab active" data-tab="champs">Champion tier list</button>
-      <button class="tab" data-tab="augs">Augments ({augs.length})</button>
-      <button class="tab" data-tab="headliners">Headliners ({HEADLINERS.length})</button>
-      <button class="tab" data-tab="maps">Maps (3)</button>
+      <button class="tab" data-tab="augs">Augments</button>
+      <button class="tab" data-tab="headliners">Headliners</button>
+      <button class="tab" data-tab="maps">Maps</button>
       <button class="tab" data-tab="rules">How it works</button>
     </div>
   </div>
@@ -118,7 +118,7 @@ const MAPS = [
     <div class="filters">
       <div class="roles" id="rarity">
         <button class="role active" data-r="">All</button>
-        {RARITIES.map((r) => <button class="role" data-r={r}>{r} ({augs.filter((a) => a.rarity === r).length})</button>)}
+        {RARITIES.map((r) => <button class="role" data-r={r}>{r}</button>)}
       </div>
       <div class="right">
         <input id="augSearch" type="search" placeholder="Search augments…" autocomplete="off" />
@@ -131,8 +131,8 @@ const MAPS = [
     </div>
     <div class="roles cats" id="cats">
       <button class="role active" data-c="">All augments</button>
-      <button class="role" data-c="ability">Ability upgrades ({augs.filter((a) => a.ability).length})</button>
-      <button class="role" data-c="quest">Quests ({augs.filter((a) => a.quest).length})</button>
+      <button class="role" data-c="ability">Ability upgrades</button>
+      <button class="role" data-c="quest">Quests</button>
     </div>
     <p class="muted small note">
       Names and descriptions come straight from the game files for the current patch. Some numbers scale with level or stats

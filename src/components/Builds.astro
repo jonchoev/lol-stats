@@ -251,14 +251,15 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                             <>
                               <p class="mini-h">Summoner spells</p>
                               {r.spells.slice(0, 2).map((sp, si) => (
-                                <div class={`alt-row ${si ? 'alt' : ''}`}>
+                                <div class={`alt-row sp-row ${si ? 'alt' : ''}`}>
                                   <span class="sp-icons">
                                     {sp.key.split(',').map((id) => spellById.get(id) && (
-                                      <img src={img.spell(version, spellById.get(id)!.image.full)} alt={spellById.get(id)!.name} title={spellById.get(id)!.name} width="26" height="26" loading="lazy" />
+                                      <img src={img.spell(version, spellById.get(id)!.image.full)} alt={spellById.get(id)!.name} title={spellById.get(id)!.name} width="42" height="42" loading="lazy" />
                                     ))}
                                   </span>
                                   <span class={`wr ${wrClass(sp.winRate)}`}>{pct(sp.winRate)} WR{sp.games < LOW && <span class="lowss" title="Fewer than 100 games: win rate may be inflated by the small sample size">*</span>}</span>
                                   <span class="muted small">{pct(sp.games / r.games)} pick · {sp.games.toLocaleString()}</span>
+                                  {si > 0 && <span class="alt-tag">Alt</span>}
                                 </div>
                               ))}
                             </>
@@ -685,6 +686,9 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
   /* every row gets the same tag column, so the icons line up; only the alternative row shows "Alt" */
   .alt-row::before { content: 'Alt'; width: 2.1rem; flex: none; text-align: center; box-sizing: border-box; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); border: 1px solid var(--border); padding: 0.05rem 0; border-radius: 3px; visibility: hidden; }
   .alt-row.alt::before { visibility: visible; }
+  .sp-row::before, .sp-row.alt::before { display: none; }
+  .sp-row .sp-icons img { border-radius: 6px; border: 1px solid #3a4356; box-shadow: 0 2px 6px #0006; }
+  .alt-tag { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); border: 1px solid var(--border); padding: 0.05rem 0.35rem; border-radius: 3px; }
   .sp-icons { display: flex; gap: 0.25rem; }
   .sp-icons img { border-radius: 5px; border: 1px solid #3a4356; }
   .key-alt { background: #3a4356; color: var(--text); box-shadow: none; }

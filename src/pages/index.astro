@@ -3,7 +3,18 @@ import Base from '../layouts/Base.astro';
 import { getChampions, latestVersion, img } from '../lib/ddragon';
 
 const [champions, version] = await Promise.all([getChampions(), latestVersion()]);
-const roles = [...new Set(champions.flatMap((c) => c.tags))].sort();
+// Lanes come from collected ranked games (a role counts if it has 5+ games and 15%+ of the champion's games).
+// Champions without enough games yet fall back to a guess from their class.
+const files = import.meta.glob<{ default: { champions: Record<string, { role: string; games: number }[]> } }>('../data/builds/*.json', { eager: true });
+const played = files['../data/builds/na1.json']?.default.champions ?? {};
+const LANES = [['TOP', 'Top'], ['JUNGLE', 'Jungle'], ['MIDDLE', 'Mid'], ['BOTTOM', 'Bot'], ['UTILITY', 'Support']];
+const GUESS: Record<string, string> = { Marksman: 'BOTTOM', Support: 'UTILITY', Mage: 'MIDDLE', Assassin: 'MIDDLE', Fighter: 'TOP', Tank: 'TOP' };
+const lanesOf = (id: string, tags: string[]) => {
+  const roles = played[id] ?? [];
+  const total = roles.reduce((t, r) => t + r.games, 0);
+  const real = roles.filter((r) => r.games >= Math.max(5, total * 0.15)).map((r) => r.role);
+  return real.length ? real : [GUESS[tags[0]] ?? 'TOP'];
+};
 ---
 
 <Base title="Champions">
@@ -16,14 +27,19 @@ const roles = [...new Set(champions.flatMap((c) => c.tags))].sort();
     <input id="search" type="search" placeholder="Search champions…" autocomplete="off" />
     <div class="roles">
       <button class="role active" data-role="">All</button>
-      {roles.map((r) => <button class="role" data-role={r}>{r}</button>)}
+      {LANES.map(([r, label]) => (
+        <button class="role lane" data-role={r} title={label} aria-label={label}>
+          <img src={`/roles/${r.toLowerCase()}.webp`} alt="" width="22" height="22" />
+          <span>{label}</span>
+        </button>
+      ))}
     </div>
   </div>
 
   <ul class="grid" id="grid">
     {
       champions.map((c) => (
-        <li data-name={c.name.toLowerCase()} data-tags={c.tags.join(',')}>
+        <li data-name={c.name.toLowerCase()} data-tags={lanesOf(c.id, c.tags).join(',')}>
           <a href={`/champions/${c.id}`}>
             <img
               src={img.champion(version, c.image.full)}
@@ -80,6 +96,9 @@ const roles = [...new Set(champions.flatMap((c) => c.tags))].sort();
     background: var(--panel); color: var(--muted); cursor: pointer;
   }
   .role.active { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+  .lane { display: inline-flex; align-items: center; gap: 0.35rem; }
+  .lane img { opacity: 0.85; }
+  .lane.active img { filter: brightness(0); opacity: 0.8; }
   .grid {
     list-style: none; padding: 0; margin: 0;
     display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 0.75rem;

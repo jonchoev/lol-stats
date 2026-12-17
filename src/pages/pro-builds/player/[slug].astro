@@ -1,0 +1,31 @@
+---
+import Base from '../../../layouts/Base.astro';
+import ProBuilds from '../../../components/ProBuilds.astro';
+import { PLAY_ROWS, SOLO_ROWS, PLAYERS } from '../../../lib/pro';
+
+export async function getStaticPaths() {
+  return PLAYERS.map((p) => ({ params: { slug: p.slug }, props: { p } }));
+}
+const { p } = Astro.props;
+const play = PLAY_ROWS.filter((r) => r.player === p.name);
+const solo = SOLO_ROWS.filter((r) => r.player === p.name);
+const ROLE: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mid', BOTTOM: 'Bot', UTILITY: 'Support' };
+---
+
+<Base title={`${p.name} builds`} description={`${p.name} (${p.team}) builds: items, runes and skill order from pro games and solo queue.`}>
+  <div class="ph">
+    {p.role && <img src={`/roles/${p.role.toLowerCase()}.webp`} alt="" width="40" height="40" />}
+    <div>
+      <h1>{p.name}</h1>
+      <p>{[p.team, p.league, p.role && ROLE[p.role]].filter(Boolean).join(' · ')} · <a href="/pro-builds">All pro builds</a></p>
+    </div>
+  </div>
+  <ProBuilds play={play} solo={solo} limit={1000} player={p.name} />
+</Base>
+
+<style>
+  .ph { display: flex; gap: 0.9rem; align-items: center; margin-bottom: 0.8rem; }
+  .ph img { opacity: 0.85; }
+  .ph h1 { margin: 0; }
+  .ph p { margin: 0.15rem 0 0; color: var(--muted); font-size: 0.9rem; }
+</style>

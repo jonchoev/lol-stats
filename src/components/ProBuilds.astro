@@ -4,15 +4,16 @@
 import ProGame from './ProGame.astro';
 import ProDialog from './ProDialog.astro';
 import { img, latestVersion } from '../lib/ddragon';
-import { PLAY_UPDATED, SOLO_UPDATED, SOLO_DAYS, proLookups, type ProRow } from '../lib/pro';
+import { PLAY_UPDATED, SOLO_UPDATED, SOLO_DAYS, PLAYERS, proLookups, type ProRow } from '../lib/pro';
 
 interface Props {
   play: ProRow[];
   solo: ProRow[];
   limit: number; // rows rendered per tab (per league for pro play, so every league shows up)
   champ?: string; // set on a champion's page
+  player?: string; // set on a pro's page
 }
-const { play, solo, limit, champ } = Astro.props;
+const { play, solo, limit, champ, player } = Astro.props;
 const [version, L] = await Promise.all([latestVersion(), proLookups()]);
 const byDate = (a: ProRow, b: ProRow) => b.date.localeCompare(a.date);
 const LEAGUE_ORDER = ['LCK', 'LPL', 'LEC', 'LCS', 'LCP', 'CBLOL', 'Worlds', 'MSI', 'First Stand'];
@@ -43,15 +44,25 @@ const agg = (rows: ProRow[]) => {
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'not yet');
 const ROLES = [['TOP', 'Top'], ['JUNGLE', 'Jungle'], ['MIDDLE', 'Mid'], ['BOTTOM', 'Bot'], ['UTILITY', 'Support']];
 const TABS = [
-  { id: 'play', label: 'Pro play', rows: [...play].sort(byDate),
-    note: `Games from LCK, LPL, LEC, LCS, LCP, CBLOL and international events, from Leaguepedia. Items are what each player ended the game with. Updated ${fmt(PLAY_UPDATED)}.` },
   { id: 'soloq', label: "Pros' solo queue", rows: [...solo].sort(byDate),
     note: `Ranked solo queue games from the last ${SOLO_DAYS} days by current LCK, LPL, LCP and LCS players, on the Korean and North American servers. Updated ${fmt(SOLO_UPDATED)}.` },
+  { id: 'play', label: 'Pro play', rows: [...play].sort(byDate),
+    note: `Games from LCK, LPL, LEC, LCS, LCP, CBLOL and international events, from Leaguepedia. Items are what each player ended the game with. Updated ${fmt(PLAY_UPDATED)}.` },
+];
+// search suggestions: every pro (name, team, league) and champion
+const SUGGEST = [
+  ...PLAYERS.map((p) => ({ n: p.name, s: `${p.team}${p.league ? ` · ${p.league}` : ''}`, u: `/pro-builds/player/${p.slug}`, r: p.role })),
+  ...Object.values(L.champ).map((c) => ({ n: c.name, s: 'Champion', u: `/pro-builds/${c.id}`, i: c.image.full })),
 ];
 ---
 
 <ProDialog />
-<div class="pb" data-champ={champ ?? ''}>
+<div class="find" role="search">
+  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2"/></svg>
+  <input id="proFind" type="search" placeholder="Find a pro player or champion, e.g. Faker" autocomplete="off" aria-label="Find a pro player or champion" aria-autocomplete="list" aria-controls="proFindList" data-list={JSON.stringify(SUGGEST)} data-v={version} />
+  <ul id="proFindList" role="listbox" hidden></ul>
+</div>
+<div class="pb" data-champ={champ ?? ''} data-empty-solo={solo.length === 0 && play.length > 0 ? '1' : undefined}>
   <nav class="tabs" role="tablist">
     {TABS.map((t, k) => (
       <button class:list={['tab', { active: k === 0 }]} role="tab" data-tab={t.id}>{t.label} <span class="n">{t.rows.length.toLocaleString()}</span></button>
@@ -65,7 +76,7 @@ const TABS = [
         <p class="empty-note">No games yet{champ ? ' for this champion' : ''}. {t.id === 'soloq' ? 'The first collection run fills this in.' : ''}</p>
       ) : (
         <>
-          {!champ && (
+          {!champ && !player && (
             <section class="mp" data-agg={JSON.stringify(agg(t.rows))} data-v={version} data-names={JSON.stringify(Object.fromEntries([...new Set(t.rows.map((r) => r.champ))].map((c) => [c, L.champ[c]?.name ?? c])))}>
               <div class="mp-head">
                 <h3>Most picked by lane</h3>
@@ -90,7 +101,7 @@ const TABS = [
               <button class="chip active" data-v="" title="All roles">All roles</button>
               {ROLES.map(([r, label]) => <button class="chip ic" data-v={r} title={label} aria-label={label}><img src={`/roles/${r.toLowerCase()}.webp`} alt="" width="16" height="16" /></button>)}
             </div>
-            <input class="q" type="search" placeholder={champ ? 'Search player or team' : 'Search champion, player or team'} aria-label="Search" />
+            <input class="q" type="search" placeholder="Filter these games" aria-label="Filter these games" />
           </div>
           <ul class="games">
             {shown(t).map((r) => <ProGame row={r} L={L} version={version} />)}
@@ -104,6 +115,49 @@ const TABS = [
 </div>
 
 <script>
+  // Pro player / champion finder with suggestions as you type
+  {
+    const input = document.getElementById('proFind') as HTMLInputElement;
+    const box = document.getElementById('proFindList')!;
+    const list = JSON.parse(input.dataset.list!) as { n: string; s: string; u: string; i?: string; r?: string }[];
+    const v = input.dataset.v;
+    const norm = (x: string) => x.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
+    const keyed = list.map((x) => ({ ...x, k: norm(x.n) }));
+    let hits: typeof keyed = [], sel = -1;
+    const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+    const draw = () => {
+      box.innerHTML = hits.map((h, i) => `<li role="option" aria-selected="${i === sel}" data-u="${h.u}">
+        ${h.i ? `<img src="https://ddragon.leagueoflegends.com/cdn/${v}/img/champion/${h.i}" alt="" width="24" height="24">` : h.r ? `<img class="role" src="/roles/${h.r.toLowerCase()}.webp" alt="" width="18" height="18">` : '<span class="dot"></span>'}
+        <span class="nm">${esc(h.n)}</span><span class="sub">${esc(h.s)}</span></li>`).join('');
+      box.hidden = !hits.length;
+    };
+    input.addEventListener('input', () => {
+      const q = norm(input.value);
+      sel = -1;
+      if (!q) { hits = []; return draw(); }
+      // names that start with what you typed first, then names that contain it
+      hits = [...keyed.filter((x) => x.k.startsWith(q)), ...keyed.filter((x) => !x.k.startsWith(q) && x.k.includes(q))].slice(0, 8);
+      draw();
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!hits.length) return;
+        sel = (sel + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % hits.length;
+        draw();
+      } else if (e.key === 'Enter' && hits.length) {
+        e.preventDefault();
+        location.href = hits[Math.max(0, sel)].u;
+      } else if (e.key === 'Escape') { hits = []; draw(); }
+    });
+    box.addEventListener('mousedown', (e) => {
+      const li = (e.target as HTMLElement).closest<HTMLElement>('li');
+      if (li) location.href = li.dataset.u!;
+    });
+    input.addEventListener('blur', () => setTimeout(() => (box.hidden = true), 150));
+    input.addEventListener('focus', () => { if (hits.length) box.hidden = false; });
+  }
+
   // "Most picked by lane": one column per lane (or a longer list for one lane), filtered by league
   const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mid', BOTTOM: 'Bot', UTILITY: 'Support' };
   for (const mp of document.querySelectorAll<HTMLElement>('.mp')) {
@@ -143,8 +197,10 @@ const TABS = [
       tabs.forEach((t) => t.classList.toggle('active', t.dataset.tab === id));
       pb.querySelectorAll<HTMLElement>('.pane').forEach((p) => (p.hidden = p.dataset.pane !== id));
     };
-    tabs.forEach((t) => t.addEventListener('click', () => { show(t.dataset.tab!); history.replaceState(null, '', t.dataset.tab === 'play' ? location.pathname : '#soloq'); }));
-    if (location.hash === '#soloq') show('soloq');
+    tabs.forEach((t) => t.addEventListener('click', () => { show(t.dataset.tab!); history.replaceState(null, '', t.dataset.tab === 'soloq' ? location.pathname : '#play'); }));
+    if (location.hash === '#play') show('play');
+    // a pro with no solo queue games opens on Pro play
+    else if (pb.dataset.emptySolo) show('play');
     for (const pane of pb.querySelectorAll<HTMLElement>('.pane')) {
       const state: Record<string, string> = { league: '', role: '' };
       let q = '';
@@ -172,6 +228,18 @@ const TABS = [
 </script>
 
 <style>
+  .find { position: relative; display: flex; align-items: center; gap: 0.5rem; max-width: 520px; margin: 0 0 1rem; padding: 0.55rem 0.8rem; border-radius: 999px; border: 1px solid #3a4352; background: rgba(14, 17, 23, 0.9); color: var(--muted); }
+  .find:focus-within { border-color: var(--accent); }
+  .find input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; }
+  #proFindList { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 6px); list-style: none; margin: 0; padding: 0.3rem; border-radius: 10px; border: 1px solid var(--border); background: #11151d; box-shadow: 0 10px 30px #000a; }
+  #proFindList[hidden] { display: none; }
+  #proFindList :global(li) { display: flex; align-items: center; gap: 0.55rem; padding: 0.4rem 0.55rem; border-radius: 6px; cursor: pointer; }
+  #proFindList :global(li[aria-selected='true']), #proFindList :global(li:hover) { background: rgba(200, 170, 110, 0.12); }
+  #proFindList :global(img) { border-radius: 50%; }
+  #proFindList :global(.role) { opacity: 0.8; margin: 0 3px; }
+  #proFindList :global(.dot) { width: 24px; }
+  #proFindList :global(.nm) { font-weight: 700; color: var(--text); }
+  #proFindList :global(.sub) { color: var(--muted); font-size: 0.8rem; margin-left: auto; text-align: right; }
   .tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--border); margin-bottom: 0.9rem; }
   .tab { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font: inherit; font-weight: 700; padding: 0.6rem 1rem; cursor: pointer; }
   .tab:hover { color: var(--text); }

@@ -54,6 +54,30 @@ export const SOLO_ROWS: ProRow[] = (solo?.games ?? []).map((g) => {
   };
 });
 
+/** URL-safe id for a pro's page, e.g. "Faker" -> "faker", "Ruler" -> "ruler". */
+export const proSlug = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'player';
+
+/** Every pro in the data, with their latest team and league, most games first. */
+export const PLAYERS = (() => {
+  const m = new Map<string, { name: string; slug: string; team: string; league: string; role: string | null; games: number; last: string }>();
+  for (const r of [...PLAY_ROWS, ...SOLO_ROWS]) {
+    const e = m.get(r.player) ?? { name: r.player, slug: '', team: r.team, league: r.league, role: r.role, games: 0, last: '' };
+    e.games++;
+    if (r.date > e.last) { e.last = r.date; if (r.team) e.team = r.team; if (r.league) e.league = r.league; if (r.role) e.role = r.role; }
+    m.set(r.player, e);
+  }
+  const used = new Set<string>();
+  const list = [...m.values()].sort((a, b) => b.games - a.games);
+  for (const p of list) {
+    let s = proSlug(p.name), n = 2;
+    while (used.has(s)) s = `${proSlug(p.name)}-${n++}`;
+    used.add(s);
+    p.slug = s;
+  }
+  return list;
+})();
+export const playerSlug = Object.fromEntries(PLAYERS.map((p) => [p.name, p.slug]));
+
 /** Icons for runes, rune trees and summoner spells, plus champion names. */
 export async function proLookups() {
   const [trees, spells, champs] = await Promise.all([getRuneTrees(), getSummonerSpells(), getChampions()]);

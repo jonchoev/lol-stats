@@ -272,9 +272,46 @@ function extract(match, timeline, ctx) {
          ...secondary.selections.map((s) => s.perk)].join('-')
       : null;
 
+    // game length bucket (power spikes), per-game benchmarks (coaching) and jungle start/first gank
+    const minutes = match.info.gameDuration / 60;
+    const dur = minutes < 20 ? '<20' : minutes < 25 ? '20-25' : minutes < 30 ? '25-30' : minutes < 35 ? '30-35' : '35+';
+    const ch = p.challenges ?? {};
+    const bm = [
+      ((p.totalMinionsKilled ?? 0) + (p.neutralMinionsKilled ?? 0)) / minutes,
+      (p.visionScore ?? 0) / minutes,
+      p.deaths ?? 0,
+      p.kills ?? 0,
+      p.assists ?? 0,
+      ch.teamDamagePercentage ?? 0,
+      ch.killParticipation ?? 0,
+      (p.goldEarned ?? 0) / minutes,
+    ];
+    let jgStart = null, jgGank = null, jgT = null;
+    if (p.teamPosition === 'JUNGLE') {
+      const pos = timeline.info.frames[2]?.participantFrames?.[p.participantId]?.position;
+      if (pos) jgStart = pos.y > pos.x ? 'top' : 'bot';
+      for (const frame of timeline.info.frames) {
+        const ev = frame.events.find((e) => e.type === 'CHAMPION_KILL' &&
+          (e.killerId === p.participantId || e.assistingParticipantIds?.includes(p.participantId)));
+        if (!ev) continue;
+        jgT = Math.round(ev.timestamp / 1000);
+        if (ev.timestamp <= 10 * 60_000 && ev.position) {
+          const { x, y } = ev.position;
+          jgGank = x < 3000 || y > 11800 ? 'TOP' : x > 11800 || y < 3000 ? 'BOTTOM' : Math.abs(x - y) < 2200 ? 'MIDDLE' : 'JUNGLE';
+        } else jgGank = 'none';
+        break;
+      }
+      jgGank ??= 'none';
+    }
+
     out.push({
       champ,
       role: p.teamPosition || 'UNKNOWN',
+      dur,
+      bm,
+      jgStart,
+      jgGank,
+      jgT,
       win: p.win,
       starting: starting.length ? starting.join(',') : null,
       core: core.length === 3 ? core.join(',') : null,
@@ -304,7 +341,7 @@ function extract(match, timeline, ctx) {
   return out;
 }
 
-const FIELDS = ['starting', 'core', 'boots', 'runes', 'shards', 'skills', 'spells', 'slot4', 'slot5', 'slot6', 'full', 'vs'];
+const FIELDS = ['dur', 'jgStart', 'jgGank', 'starting', 'core', 'boots', 'runes', 'shards', 'skills', 'spells', 'slot4', 'slot5', 'slot6', 'full', 'vs'];
 const SCHEMA = 2; // bump when the extracted fields change, so old counts are reset
 
 // bans count per champion; banMatches = matches since ban tracking began
@@ -329,6 +366,16 @@ function addToState(state, rows) {
       if (r[k]) inc((role[k] ??= {}), r[k], r.win);
     }
     for (const t of r.with ?? []) inc((role.with ??= {}), t, r.win);
+    if (r.bm) {
+      // running sums: all games and wins only
+      for (const [key, on] of [['bm', true], ['bmw', r.win]]) {
+        if (!on) continue;
+        const b = (role[key] ??= { n: 0, s: r.bm.map(() => 0) });
+        b.n++;
+        r.bm.forEach((v, i) => (b.s[i] += v));
+      }
+    }
+    if (r.jgT != null) { const j = (role.jgT ??= [0, 0]); j[0]++; j[1] += r.jgT; }
   }
 }
 
@@ -361,6 +408,13 @@ function summarise(state) {
         shards: top(r.shards ?? {}, 1, 2),
         skills: top(r.skills ?? {}, 2, 2),
         spells: top(r.spells ?? {}, 3, 2),
+        // win rate by game length, per-game averages (all games / wins) and jungle openings
+        dur: Object.fromEntries(Object.entries(r.dur ?? {}).map(([k, [g, w]]) => [k, [g, w]])),
+        bm: r.bm ? { n: r.bm.n, avg: r.bm.s.map((v) => +(v / r.bm.n).toFixed(3)) } : null,
+        bmw: r.bmw ? { n: r.bmw.n, avg: r.bmw.s.map((v) => +(v / r.bmw.n).toFixed(3)) } : null,
+        jgStart: r.jgStart ? Object.fromEntries(Object.entries(r.jgStart)) : null,
+        jgGank: r.jgGank ? Object.fromEntries(Object.entries(r.jgGank)) : null,
+        jgT: r.jgT ? Math.round(r.jgT[1] / r.jgT[0]) : null,
         // lane matchups: [opponent, games, wins], for counters and the tier list
         vs: Object.entries(r.vs ?? {})
           .filter(([, [g]]) => g >= 2)

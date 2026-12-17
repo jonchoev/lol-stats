@@ -22,6 +22,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { loadLab, addLab, saveLab } from './lab.mjs';
 
 const KEY = process.env.RIOT_API_KEY;
 if (!KEY) {
@@ -49,6 +50,9 @@ const ARENA_SHARE = Number(process.env.ARENA_SHARE ?? 0.35);
 const ARENA_STATE = (root) => path.join(root, `data/arena-${PLATFORM}.json`);
 const ARENA_OUT = (root) => path.join(root, `src/data/arena/${PLATFORM}.json`);
 // ARAM: Mayhem (queue 2400, 5v5 with augments): win rates per champion and augment.
+const LAB_STATE = (root) => path.join(root, `data/lab-${PLATFORM}.json`);
+const LAB_OUT = (root) => path.join(root, `src/data/lab/${PLATFORM}.json`);
+
 const MAYHEM_QUEUE = 2400;
 const MAYHEM_SHARE = Number(process.env.MAYHEM_SHARE ?? 0.35);
 const MAYHEM_STATE = (root) => path.join(root, `data/mayhem-${PLATFORM}.json`);
@@ -277,6 +281,9 @@ function extract(match, timeline, ctx) {
         : null,
       skills: maxOrder.map((s) => 'QWE'[s - 1]).join(''),
       vs: opp ? byKey[opp.championId] ?? null : null,
+      // for the matchup planner (scripts/lab.mjs); not counted by addToState
+      pid: p.participantId,
+      route,
       // teammates as "ROLE:Champ", for synergy
       with: match.info.participants
         .filter((q) => q !== p && q.teamId === p.teamId && q.teamPosition && byKey[q.championId])
@@ -574,6 +581,7 @@ async function main() {
   const arenaSeen = new Set(arena.seen);
   const mayhem = await loadMayhem(patch);
   const mayhemSeen = new Set(mayhem.seen);
+  const lab = await loadLab(LAB_STATE(ROOT), patch);
   console.log(`Patch ${patch}. Already have ${state.matches} matches.`);
 
   // 1. players, sampled lazily across tiers
@@ -596,6 +604,8 @@ async function main() {
     current: summariseArena(arena),
     previous: arena.previous ?? (arena.older?.matches ? summariseArena(arena.older) : null),
   }));
+  await fs.mkdir(path.dirname(LAB_OUT(ROOT)), { recursive: true });
+  await saveLab(lab, LAB_STATE(ROOT), LAB_OUT(ROOT), PLATFORM);
   mayhem.seen = [...mayhemSeen];
   await fs.mkdir(path.dirname(MAYHEM_OUT(ROOT)), { recursive: true });
   await fs.writeFile(MAYHEM_STATE(ROOT), JSON.stringify(mayhem));
@@ -681,7 +691,9 @@ async function main() {
       if (!match.info.gameVersion.startsWith(patch + '.') || match.info.gameDuration < 300) continue;
       const timeline = await riot(REGION, `/lol/match/v5/matches/${id}/timeline`);
       if (!timeline) continue;
-      addToState(state, extract(match, timeline, ctx));
+      const rows = extract(match, timeline, ctx);
+      addToState(state, rows);
+      addLab(lab, match, rows, ctx.byKey);
       addBans(state, match, ctx.byKey);
       state.matches++;
       added++;

@@ -1,0 +1,568 @@
+---
+// Matchup planner: pick your champion, lane opponent and (optionally) both teams, and get
+// starting items, boots and a build path for that game. The recommendation runs in the browser
+// from collected games (see src/lib/planner.ts and scripts/lab.mjs).
+import Base from '../../layouts/Base.astro';
+import { plannerMeta } from '../../lib/planner';
+import { ROLE_ORDER, ROLE_NAMES } from '../../lib/stats';
+
+const meta = await plannerMeta();
+---
+
+<Base title="Matchup planner" description="Pick your champion, your lane opponent and both teams to get an item build for that exact game.">
+  <div class="top">
+    <h1>Matchup planner</h1>
+    <span class="muted">Patch {meta.patch} · NA Emerald+ ranked solo queue</span>
+  </div>
+  <p class="muted intro">Pick your champion and who you're laning against. Add the rest of the enemy team and your team for a build tuned to the whole game.</p>
+
+  <section class="board" id="board">
+    <div class="side ally">
+      <h2>Your team</h2>
+      {ROLE_ORDER.map((r) => (
+        <div class="row" data-side="a" data-role={r}>
+          <img class="ri" src={`/roles/${r.toLowerCase()}.webp`} alt={ROLE_NAMES[r]} title={ROLE_NAMES[r]} width="22" height="22" />
+          <button type="button" class="slot" data-side="a" data-role={r}><span class="pic"></span><span class="nm">{ROLE_NAMES[r]}</span></button>
+          <button type="button" class="you-btn" data-role={r} title="Play this role">Me</button>
+        </div>
+      ))}
+    </div>
+    <div class="vs" aria-hidden="true">VS</div>
+    <div class="side enemy">
+      <h2>Enemy team</h2>
+      {ROLE_ORDER.map((r) => (
+        <div class="row" data-side="e" data-role={r}>
+          <button type="button" class="slot" data-side="e" data-role={r}><span class="pic"></span><span class="nm">{ROLE_NAMES[r]}</span></button>
+          <img class="ri" src={`/roles/${r.toLowerCase()}.webp`} alt={ROLE_NAMES[r]} title={ROLE_NAMES[r]} width="22" height="22" />
+        </div>
+      ))}
+    </div>
+  </section>
+  <p class="board-tools"><button type="button" id="reset" class="link">Clear all</button></p>
+
+  <section id="result" class="result" hidden>
+    <div class="summary" id="summary"></div>
+    <div class="cols">
+      <div class="blk">
+        <h3>Starting items</h3>
+        <div id="start" class="irow"></div>
+        <p class="why" id="startWhy"></p>
+      </div>
+      <div class="blk">
+        <h3>Boots</h3>
+        <div id="boots" class="irow"></div>
+        <p class="why" id="bootsWhy"></p>
+      </div>
+    </div>
+    <div class="blk">
+      <h3>Build path</h3>
+      <ol id="path" class="path"></ol>
+    </div>
+    <div class="blk" id="sitBlk">
+      <h3>Also good in this game</h3>
+      <ul id="sit" class="sit"></ul>
+    </div>
+    <p class="muted note" id="note"></p>
+  </section>
+  <p id="empty" class="panel muted">Start by picking your champion: click <b>Me</b> next to your role, then the empty slot.</p>
+
+  <dialog id="picker" aria-labelledby="pkTitle">
+    <div class="pk-head">
+      <h2 id="pkTitle">Choose a champion</h2>
+      <button type="button" class="x" id="pkClose" aria-label="Close">✕</button>
+    </div>
+    <div class="pk-tools">
+      <input id="pkSearch" type="search" placeholder="Search champions…" autocomplete="off" />
+      <label class="chk"><input type="checkbox" id="pkRole" checked /> <span id="pkRoleLbl">Only this role</span></label>
+      <button type="button" class="link" id="pkClear">Remove</button>
+    </div>
+    <ul id="pkGrid" class="pk-grid"></ul>
+  </dialog>
+
+  <script type="application/json" id="plannerMeta" set:html={JSON.stringify(meta)} />
+</Base>
+
+<script>
+  type Counted = [string, number, number];
+  type P2 = [number, number];
+  interface Lab { g: number; w: number; it: Record<string, [number, number, number]>; st: [string, P2][]; tg: Record<string, P2>; ti: Record<string, Record<string, P2>>; vo: Record<string, Record<string, P2>> }
+  interface RoleData { games: number; winRate: number; core: Counted[]; later: Counted[]; slots: number[]; starting: Counted[]; boots: Counted[]; vs: Counted[]; lab: Lab | null }
+  interface Item { n: string; i: string; f: string[]; p: string[]; g: number; b: boolean }
+  interface Meta {
+    version: string; champs: { id: string; n: string; i: string; r: [string, number][] }[];
+    prof: Record<string, number[]>; roleAvg: Record<string, number[]>; thr: Record<string, number>; items: Record<string, Item>; labMatches: number; matches: number; patch: string;
+  }
+  const meta: Meta = JSON.parse(document.getElementById('plannerMeta')!.textContent!);
+  const ROLES = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'];
+  const RN: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mid', BOTTOM: 'Bot', UTILITY: 'Support' };
+  const champ = Object.fromEntries(meta.champs.map((c) => [c.id, c]));
+  const itemImg = (id: string) => meta.items[id]?.i ?? `https://ddragon.leagueoflegends.com/cdn/${meta.version}/img/item/${id}.png`;
+  const TRAIT: Record<string, string> = { ad: 'an AD-heavy team', ap: 'an AP-heavy team', heal: 'heavy healing', tank: 'a tanky team', cc: 'lots of crowd control', a_ad: 'an AD-heavy team of your own', a_ap: 'an AP-heavy team of your own' };
+  const TRAIT_CHIP: Record<string, string> = { ad: 'AD-heavy', ap: 'AP-heavy', heal: 'Heavy healing', tank: 'Tanky', cc: 'Lots of CC' };
+
+  // ---------- state ----------
+  const st = { role: '' as string, a: {} as Record<string, string>, e: {} as Record<string, string> };
+  const cache: Record<string, Promise<Record<string, RoleData>>> = {};
+  const champData = (id: string) => (cache[id] ??= fetch(`/matchup/${id}.json`).then((r) => r.json()));
+
+  function readHash() {
+    const h = new URLSearchParams(location.hash.slice(1));
+    st.role = ROLES.includes(h.get('r') ?? '') ? h.get('r')! : '';
+    for (const side of ['a', 'e'] as const) {
+      const list = (h.get(side) ?? '').split(',');
+      st[side] = {};
+      ROLES.forEach((r, i) => { if (list[i] && champ[list[i]]) st[side][r] = list[i]; });
+    }
+  }
+  function writeHash() {
+    const h = new URLSearchParams();
+    if (st.role) h.set('r', st.role);
+    for (const side of ['a', 'e'] as const) {
+      const v = ROLES.map((r) => st[side][r] ?? '').join(',');
+      if (v.replace(/,/g, '')) h.set(side, v);
+    }
+    history.replaceState(null, '', h.toString() ? '#' + h.toString() : location.pathname);
+  }
+
+  // ---------- board ----------
+  function paint() {
+    for (const row of document.querySelectorAll<HTMLElement>('.row')) {
+      const side = row.dataset.side as 'a' | 'e';
+      const r = row.dataset.role!;
+      const id = st[side][r];
+      const slot = row.querySelector<HTMLElement>('.slot')!;
+      const pic = slot.querySelector<HTMLElement>('.pic')!;
+      const nm = slot.querySelector<HTMLElement>('.nm')!;
+      pic.innerHTML = id ? `<img src="${champ[id].i}" alt="" width="44" height="44">` : '<span class="plus">+</span>';
+      const me = side === 'a' && r === st.role;
+      const lane = side === 'e' && r === st.role;
+      nm.innerHTML = id ? `<b>${champ[id].n}</b>` : `<span class="muted">${me ? 'Your champion' : lane ? 'Lane opponent' : RN[r]}</span>`;
+      if (id && (me || lane)) nm.innerHTML += `<small>${me ? 'You' : 'Lane opponent'}</small>`;
+      row.classList.toggle('me', me);
+      row.classList.toggle('lane', lane);
+      row.classList.toggle('filled', !!id);
+    }
+    document.querySelector('.board')!.classList.toggle('has-role', !!st.role);
+    writeHash();
+    recommend();
+  }
+
+  // ---------- picker ----------
+  const dlg = document.getElementById('picker') as HTMLDialogElement;
+  const grid = document.getElementById('pkGrid')!;
+  const search = document.getElementById('pkSearch') as HTMLInputElement;
+  const onlyRole = document.getElementById('pkRole') as HTMLInputElement;
+  let target: { side: 'a' | 'e'; role: string } | null = null;
+  const plays = (id: string, role: string) => {
+    const rs = champ[id].r;
+    const total = rs.reduce((t, x) => t + x[1], 0);
+    return rs.some(([r, g]) => r === role && g >= Math.max(3, total * 0.1));
+  };
+  function fillGrid() {
+    if (!target) return;
+    const q = search.value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    const used = new Set([...Object.values(st.a), ...Object.values(st.e)]);
+    const cur = st[target.side][target.role];
+    const list = meta.champs.filter((c) =>
+      (!q || c.n.toLowerCase().replace(/[^a-z0-9]/g, '').includes(q)) && (q || !onlyRole.checked || plays(c.id, target!.role)));
+    grid.innerHTML = list.map((c) => `<li><button type="button" data-id="${c.id}" ${used.has(c.id) && c.id !== cur ? 'disabled' : ''} class="${c.id === cur ? 'cur' : ''}"><img src="${c.i}" alt="" width="56" height="56" loading="lazy"><span>${c.n}</span></button></li>`).join('')
+      || '<li class="muted none">No champions found.</li>';
+  }
+  function openPicker(side: 'a' | 'e', role: string) {
+    target = { side, role };
+    const me = side === 'a' && role === st.role;
+    document.getElementById('pkTitle')!.textContent = me ? 'Choose your champion' : side === 'e' && role === st.role ? 'Choose your lane opponent' : `Choose ${side === 'a' ? 'your' : 'the enemy'} ${RN[role]}`;
+    document.getElementById('pkRoleLbl')!.textContent = `Only ${RN[role]} champions`;
+    document.getElementById('pkClear')!.hidden = !st[side][role];
+    search.value = '';
+    fillGrid();
+    dlg.showModal();
+    search.focus();
+  }
+  search.addEventListener('input', fillGrid);
+  onlyRole.addEventListener('change', fillGrid);
+  search.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { const b = grid.querySelector<HTMLButtonElement>('button:not([disabled])'); b?.click(); }
+  });
+  grid.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-id]');
+    if (!b || !target) return;
+    st[target.side][target.role] = b.dataset.id!;
+    dlg.close();
+    paint();
+  });
+  document.getElementById('pkClear')!.addEventListener('click', () => {
+    if (target) delete st[target.side][target.role];
+    dlg.close();
+    paint();
+  });
+  document.getElementById('pkClose')!.addEventListener('click', () => dlg.close());
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.slot')) {
+    b.addEventListener('click', () => {
+      if (!st.role && b.dataset.side === 'a') st.role = b.dataset.role!;
+      openPicker(b.dataset.side as 'a' | 'e', b.dataset.role!);
+      paint();
+    });
+  }
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.you-btn')) {
+    b.addEventListener('click', () => {
+      st.role = b.dataset.role!;
+      paint();
+      if (!st.a[st.role]) openPicker('a', st.role);
+    });
+  }
+  document.getElementById('reset')!.addEventListener('click', () => { st.role = ''; st.a = {}; st.e = {}; paint(); });
+
+  // ---------- team makeup ----------
+  const avgProf = (() => {
+    const all = Object.values(meta.prof);
+    return [0, 1, 2, 3, 4, 5, 6].map((i) => all.reduce((t, p) => t + p[i], 0) / all.length);
+  })();
+  // [physShare, magicShare, heal/min, mitigated/min, cc/min] for a team by role; an empty slot counts as an average champion for that role
+  function team(byRole: Record<string, string | undefined>) {
+    const s = [0, 0, 0, 0, 0, 0];
+    for (const r of ROLES) {
+      const id = byRole[r];
+      const p = (id && meta.prof[id]) || meta.roleAvg[r] || avgProf;
+      for (let i = 0; i < 6; i++) s[i] += p[i + 1];
+    }
+    const dmg = s[0] + s[1] + s[2] || 1;
+    return { phys: s[0] / dmg, mag: s[1] / dmg, tru: s[2] / dmg, heal: s[3], mit: s[4], cc: s[5] };
+  }
+  function traits(t: ReturnType<typeof team>) {
+    const thr = meta.thr, out: string[] = [];
+    if (t.phys >= thr.ad) out.push('ad');
+    if (t.mag >= thr.ap) out.push('ap');
+    if (t.heal >= thr.heal) out.push('heal');
+    if (t.mit >= thr.tank) out.push('tank');
+    if (t.cc >= thr.cc) out.push('cc');
+    return out;
+  }
+
+  // ---------- recommendation ----------
+  interface Cand { id: string; g: number; w: number; pos: number; extra?: boolean }
+  function candidates(rd: RoleData, useLab: boolean) {
+    const c: Record<string, Cand> = {};
+    const add = (id: string, g: number, w: number, pos: number) => {
+      if (!meta.items[id]) return;
+      const x = (c[id] ??= { id, g: 0, w: 0, pos: 0 });
+      x.pos = (x.pos * x.g + pos * g) / (x.g + g || 1);
+      x.g += g; x.w += w;
+    };
+    if (useLab && rd.lab) {
+      for (const [id, [g, w, pos]] of Object.entries(rd.lab.it)) add(id, g, w, pos);
+    } else {
+      for (const [key, g, wr] of rd.core) key.split(',').forEach((id, i) => add(id, g, g * wr, i === 0 ? 0 : i + 1));
+      let k = 0;
+      rd.slots.forEach((n, s) => { for (let j = 0; j < n; j++, k++) { const [id, g, wr] = rd.later[k]; add(id, g, g * wr, 4 + s); } });
+      for (const [id, g, wr] of rd.boots) add(id, g, g * wr, 1);
+    }
+    return c;
+  }
+
+  function recommend() {
+    const res = document.getElementById('result')!;
+    const empty = document.getElementById('empty')!;
+    const me = st.role && st.a[st.role];
+    if (!me) { res.hidden = true; empty.hidden = false; return; }
+    empty.hidden = true;
+    const myId = me, role = st.role, opp = st.e[role];
+    champData(myId).then((all) => {
+      if (st.a[st.role] !== myId || st.role !== role || st.e[role] !== opp) return; // changed meanwhile
+      render(myId, role, all);
+    });
+  }
+
+  function render(myId: string, role: string, all: Record<string, RoleData>) {
+    const res = document.getElementById('result')!;
+    res.hidden = false;
+    const opp = st.e[role];
+    const rd = all[role] ?? Object.values(all)[0];
+    const summary = document.getElementById('summary')!;
+    if (!rd) {
+      summary.innerHTML = `<p class="muted">Not enough ${champ[myId].n} games collected yet this patch.</p>`;
+      for (const id of ['start', 'boots', 'path', 'sit', 'startWhy', 'bootsWhy', 'note']) document.getElementById(id)!.innerHTML = '';
+      return;
+    }
+    const roleUsed = all[role] ? role : Object.keys(all)[0];
+    const lab = rd.lab;
+    const useLab = !!lab && lab.g >= 40;
+    const G = useLab ? lab!.g : rd.games;
+    const WR = rd.winRate || 0.5;
+
+    // champion's usual stats: what kind of items it builds
+    const cands = candidates(rd, useLab);
+    const weight: Record<string, number> = {};
+    let tot = 0;
+    for (const c of Object.values(cands)) {
+      if (meta.items[c.id].b) continue;
+      tot += c.g;
+      for (const f of meta.items[c.id].f) weight[f] = (weight[f] ?? 0) + c.g;
+    }
+    const share = (f: string) => (weight[f] ?? 0) / (tot || 1);
+    const def = Math.min(1, Math.max(0.15, (share('hp') + share('ar') + share('mr')) / 1.6));
+    const main = share('ap') > share('ad') ? 'ap' : 'ad';
+    // situational extras the champion's players rarely buy but that fit its stats
+    for (const [id, it] of Object.entries(meta.items)) {
+      if (cands[id]) continue;
+      const fits = it.b ? ['3047', '3111'].includes(id) && Object.values(cands).some((c) => meta.items[c.id].b)
+        : it.f.includes('gw') && (it.f.includes(main) || (def > 0.5 && it.f.some((f) => f === 'hp' || f === 'ar')));
+      if (fits) cands[id] = { id, g: 0, w: 0, pos: it.b ? 1 : 4, extra: true };
+    }
+
+    const allyIds = ROLES.filter((r) => r !== role).map((r) => st.a[r]).filter(Boolean);
+    const enemyIds = ROLES.map((r) => st.e[r]).filter(Boolean);
+    const eTeam = team(st.e);
+    const aTeam = team({ ...st.a, [role]: myId });
+    const eTraits = enemyIds.length ? traits(eTeam) : [];
+    const aTraits = allyIds.length ? traits(aTeam).filter((t) => t === 'ad' || t === 'ap').map((t) => 'a_' + t) : [];
+    const oppProf = opp ? team({ TOP: opp, JUNGLE: opp, MIDDLE: opp, BOTTOM: opp, UTILITY: opp }) : null;
+
+    function score(c: Cand, scenario: boolean) {
+      const it = meta.items[c.id];
+      const b = Math.max(c.g / G, 0.004);
+      const aw = (c.w + 15 * WR) / (c.g + 15);
+      let s = b * Math.min(1.25, Math.max(0.8, (aw / WR) ** 3));
+      const why: { t: string; f: number }[] = [];
+      if (!scenario) return { s, why };
+      const labLift: Record<string, number> = {};
+      if (useLab) {
+        for (const t of [...eTraits, ...aTraits]) {
+          const tg = lab!.tg[t]?.[0] ?? 0;
+          if (tg < 15) continue;
+          const n = lab!.ti[t]?.[c.id]?.[0] ?? 0;
+          const lift = Math.min(3, Math.max(0.4, ((n + 25 * b) / (tg + 25)) / b));
+          labLift[t] = lift;
+          s *= lift;
+          if (lift >= 1.25 && n >= 3) why.push({ t: `Built ${lift >= 1.95 ? (lift).toFixed(1) + '×' : '+' + Math.round((lift - 1) * 100) + '%'} more often vs ${TRAIT[t]} (${n} games)`, f: lift });
+        }
+      }
+      const rule = (t: string, f: number, text: string) => {
+        const m = labLift[t] ? Math.sqrt(f) : f;
+        s *= m;
+        why.push({ t: text, f: m });
+      };
+      if (eTraits.includes('ad') && it.f.includes('ar')) rule('ad', 1.2 + 0.7 * def, 'Armor against an AD-heavy team');
+      if (eTraits.includes('ap') && it.f.includes('mr')) rule('ap', 1.2 + 0.7 * def, 'Magic resist against an AP-heavy team');
+      if (eTraits.includes('heal') && it.f.includes('gw')) rule('heal', 3.5, 'Anti-heal against heavy healing');
+      if (eTraits.includes('tank') && it.f.some((f) => f === 'pen' || f === 'pct')) rule('tank', 1.6, it.f.includes('pen') ? 'Armor or magic penetration against a tanky team' : '%health damage against a tanky team');
+      else if (eTraits.includes('tank') && it.f.includes('leth')) s *= 0.85;
+      if (eTraits.includes('cc') && it.f.includes('ten')) rule('cc', 1.5, 'Tenacity against lots of crowd control');
+      // lane opponent
+      if (opp) {
+        const vo = useLab ? lab!.vo[opp] : undefined;
+        const n0 = vo?._?.[0] ?? 0;
+        if (vo && n0 >= 3) {
+          const n = vo[c.id]?.[0] ?? 0;
+          const lift = Math.min(3, Math.max(0.5, ((n + 6 * b) / (n0 + 6)) / b));
+          s *= lift;
+          if (lift >= 1.2 && n >= 2) why.push({ t: `Built early in ${n} of ${n0} games vs ${champ[opp].n}`, f: lift });
+        } else if (oppProf) {
+          if (oppProf.phys >= 0.72 && it.f.includes('ar')) { const f = 1.1 + 0.35 * def; s *= f; why.push({ t: `Armor against ${champ[opp].n}'s physical damage`, f }); }
+          if (oppProf.mag >= 0.65 && it.f.includes('mr')) { const f = 1.1 + 0.35 * def; s *= f; why.push({ t: `Magic resist against ${champ[opp].n}'s magic damage`, f }); }
+        }
+      }
+      why.sort((x, y) => y.f - x.f);
+      return { s, why };
+    }
+
+    function pick(scenario: boolean) {
+      const scored = Object.values(cands).map((c) => ({ c, ...score(c, scenario) }));
+      const boots = scored.filter((x) => meta.items[x.c.id].b).sort((a, b) => b.s - a.s)[0];
+      const leg = scored.filter((x) => !meta.items[x.c.id].b).sort((a, b) => b.s - a.s);
+      const chosen: typeof leg = [];
+      const passives = new Set<string>();
+      for (const x of leg) {
+        if (chosen.length >= (boots ? 5 : 6)) break;
+        const it = meta.items[x.c.id];
+        if (it.p.some((p) => passives.has(p))) continue;
+        if (it.f.includes('gw') && chosen.some((y) => meta.items[y.c.id].f.includes('gw'))) continue;
+        it.p.forEach((p) => passives.add(p));
+        chosen.push(x);
+      }
+      // heavy healing: make sure one anti-heal item is in the build, in place of the weakest late item
+      if (scenario && eTraits.includes('heal') && !chosen.some((y) => meta.items[y.c.id].f.includes('gw'))) {
+        const gw = leg.find((x) => meta.items[x.c.id].f.includes('gw'));
+        const late = chosen.map((y, i) => ({ y, i })).filter(({ y }) => y.c.pos >= 3).sort((a, b) => a.y.s - b.y.s)[0];
+        if (gw && late && !meta.items[gw.c.id].p.some((p) => chosen.some((y) => y !== late.y && meta.items[y.c.id].p.includes(p)))) {
+          gw.c = { ...gw.c, pos: Math.max(gw.c.pos, late.y.c.pos) };
+          chosen[late.i] = gw;
+        }
+      }
+      const rest = leg.filter((x) => !chosen.includes(x));
+      return { boots, chosen, rest };
+    }
+    const base = pick(false);
+    const sc = pick(true);
+    const baseSet = new Set(base.chosen.map((x) => x.c.id));
+    const scSet = new Set(sc.chosen.map((x) => x.c.id));
+    const dropped = base.chosen.filter((x) => !scSet.has(x.c.id)).map((x) => x.c.id);
+
+    // ----- summary -----
+    const pct = (x: number) => Math.round(x * 100) + '%';
+    let html = '';
+    const mv = opp ? rd.vs.find((v) => v[0] === opp) : null;
+    html += `<div class="who"><img src="${champ[myId].i}" alt="" width="40" height="40"><div><b>${champ[myId].n}</b> <span class="muted">${RN[roleUsed]}${roleUsed !== role ? ` (not enough ${RN[role]} games)` : ''}</span>`;
+    if (opp) html += `<br><span class="muted">vs</span> <b>${champ[opp].n}</b> ${mv ? `<span class="muted">· won ${mv[2]} of ${mv[1]} lane games (${pct(mv[2] / mv[1])})</span>` : `<span class="muted">· no games of this matchup yet</span>`}`;
+    html += `</div></div>`;
+    if (enemyIds.length) {
+      html += `<div class="dmg"><span class="muted">Enemy damage</span><div class="bar"><i class="ph" style="width:${pct(eTeam.phys)}"></i><i class="mg" style="width:${pct(eTeam.mag)}"></i><i class="tr" style="width:${pct(eTeam.tru)}"></i></div>
+        <span class="lg"><i class="ph"></i>Physical ${pct(eTeam.phys)} <i class="mg"></i>Magic ${pct(eTeam.mag)} <i class="tr"></i>True ${pct(eTeam.tru)}</span>
+        ${eTraits.filter((t) => TRAIT_CHIP[t]).map((t) => `<span class="chip">${TRAIT_CHIP[t]}</span>`).join('')}
+        ${enemyIds.length < 5 ? `<span class="muted small">${5 - enemyIds.length} enemy slot${enemyIds.length === 4 ? '' : 's'} empty: counted as an average pick for that role</span>` : ''}</div>`;
+    }
+    summary.innerHTML = html;
+
+    // ----- starting items -----
+    const icon = (id: string, extra = '') => `<span class="ic${extra}" data-item="${id}"><img src="${itemImg(id)}" alt="${meta.items[id]?.n ?? ''}" width="44" height="44" loading="lazy"></span>`;
+    let startKey = rd.starting[0]?.[0] ?? (lab?.st[0]?.[0] ?? '');
+    let startWhy = rd.starting[0] ? `Most common start (${pct(rd.starting[0][1] / rd.games)} of games)` : '';
+    if (opp && lab?.vo[opp]) {
+      const vo = lab.vo[opp];
+      const best = Object.entries(vo).filter(([k]) => k.startsWith('s')).sort((a, b) => b[1][0] - a[1][0])[0];
+      if (best && best[1][0] >= 3) { startKey = best[0].slice(1); startWhy = `Most common start vs ${champ[opp].n} (${best[1][0]} of ${vo._[0]} games)`; }
+    }
+    document.getElementById('start')!.innerHTML = startKey ? startKey.split(',').map((id) => icon(id)).join('') : '<span class="muted">No data yet</span>';
+    document.getElementById('startWhy')!.textContent = startWhy;
+
+    // ----- boots -----
+    const bootsEl = document.getElementById('boots')!;
+    const bw = document.getElementById('bootsWhy')!;
+    if (sc.boots) {
+      const id = sc.boots.c.id;
+      bootsEl.innerHTML = icon(id) + `<span class="iname">${meta.items[id].n}</span>`;
+      bw.textContent = sc.boots.why[0]?.t ?? (sc.boots.c.g ? `Most bought boots (${pct(sc.boots.c.g / G)} of games)` : '');
+    } else { bootsEl.innerHTML = '<span class="muted">None: this champion skips boots</span>'; bw.textContent = ''; }
+
+    // ----- build path: items in the order they're usually finished, boots slotted in -----
+    const seq = [...sc.chosen.map((x) => ({ ...x, boots: false })), ...(sc.boots ? [{ ...sc.boots, boots: true }] : [])]
+      .sort((a, b) => a.c.pos - b.c.pos);
+    let di = 0;
+    document.getElementById('path')!.innerHTML = seq.map((x, i) => {
+      const id = x.c.id;
+      const swapped = !x.boots && !baseSet.has(id);
+      const repl = swapped ? dropped[di++] : undefined;
+      const why = x.why[0]?.t ?? (x.c.g ? `Bought in ${pct(x.c.g / G)} of games · ${pct(x.c.g ? x.c.w / x.c.g : 0)} win rate` : '');
+      return `<li class="${swapped ? 'swap' : ''}">
+        <span class="n">${i + 1}</span>${icon(id)}
+        <div class="t"><b>${meta.items[id].n}</b>${swapped ? `<span class="tag">For this game${repl ? ` · instead of ${meta.items[repl].n}` : ''}</span>` : ''}<span class="w">${why}</span></div>
+      </li>`;
+    }).join('');
+
+    // ----- situational -----
+    const altBoots = Object.values(cands).filter((c) => meta.items[c.id].b && c.id !== sc.boots?.c.id)
+      .map((c) => ({ c, ...score(c, true) })).filter((x) => x.why.length && x.why[0].f >= 1.25).sort((a, b) => b.s - a.s).slice(0, 1);
+    const sit = [...sc.rest.filter((x) => x.why.length && x.s > 0).slice(0, 4), ...altBoots];
+    document.getElementById('sitBlk')!.hidden = !sit.length;
+    document.getElementById('sit')!.innerHTML = sit.map((x) => `<li>${icon(x.c.id)}<div class="t"><b>${meta.items[x.c.id].n}</b><span class="w">${x.why[0].t}</span></div></li>`).join('');
+
+    // ----- data note -----
+    const n0 = opp && lab?.vo[opp]?._?.[0];
+    document.getElementById('note')!.textContent =
+      `Based on ${rd.games.toLocaleString()} ${champ[myId].n} ${RN[roleUsed]} games this patch` +
+      (useLab ? `, with item choices by matchup and team makeup from ${lab!.g.toLocaleString()} of them` : '. Matchup-specific item data is still being collected, so team and lane adjustments use item stats for now') +
+      (opp && useLab ? (n0 ? `. Items vs ${champ[opp].n} from ${n0} games.` : `. Not enough games vs ${champ[opp].n} yet for matchup-specific items.`) : '.');
+  }
+
+  readHash();
+  paint();
+</script>
+
+<style>
+  .top { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+  .intro { margin-top: 0.3rem; }
+  .muted { color: var(--muted); }
+  .small { font-size: 0.8rem; }
+  .board {
+    display: grid; grid-template-columns: 1fr auto 1fr; gap: 1.25rem; align-items: start;
+    background: rgba(1, 10, 19, 0.72); border: 1px solid #785a28; padding: 1rem 1.25rem; margin-top: 1rem;
+  }
+  .side h2 { font-size: 0.95rem; letter-spacing: 0.08em; text-transform: uppercase; color: #c8aa6e; margin: 0 0 0.6rem; }
+  .enemy h2 { text-align: right; color: #e0787a; }
+  .row { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.45rem; }
+  .enemy .row { justify-content: flex-end; }
+  .ri { opacity: 0.6; flex: none; }
+  .slot {
+    flex: 1; display: flex; align-items: center; gap: 0.7rem; min-width: 0; text-align: left;
+    background: rgba(30, 35, 40, 0.65); border: 1px solid #3c3c41; color: var(--text); padding: 0.35rem 0.6rem; cursor: pointer; font: inherit;
+  }
+  .enemy .slot { flex-direction: row-reverse; text-align: right; }
+  .slot:hover { border-color: #c8aa6e; }
+  .pic { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 1px solid #785a28; background: #010a13; }
+  .pic img { width: 44px; height: 44px; display: block; }
+  .plus { color: #785a28; font-size: 1.4rem; }
+  .nm { display: flex; flex-direction: column; min-width: 0; }
+  .nm small { color: #c8aa6e; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; }
+  .row.lane .nm small { color: #e0787a; }
+  .row.me .slot { border-color: #c8aa6e; box-shadow: inset 0 0 0 1px rgba(200, 170, 110, 0.35), 0 0 12px rgba(200, 170, 110, 0.2); }
+  .row.lane .slot { border-color: #b04a4c; box-shadow: 0 0 12px rgba(224, 120, 122, 0.18); }
+  .row.me .ri, .row.lane .ri { opacity: 1; }
+  .you-btn {
+    flex: none; font: inherit; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; padding: 0.3rem 0.5rem;
+    background: transparent; color: var(--muted); border: 1px solid #3c3c41; cursor: pointer;
+  }
+  .you-btn:hover { color: #f0e6d2; border-color: #a09b8c; }
+  .row.me .you-btn { color: #010a13; background: #c8aa6e; border-color: #c8aa6e; }
+  .vs { align-self: center; font-weight: 700; font-size: 1.6rem; color: #c8aa6e; font-style: italic; letter-spacing: 0.05em; }
+  .board-tools { text-align: right; margin: 0.35rem 0 1rem; }
+  .link { background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; font-size: 0.85rem; text-decoration: underline; }
+  .link:hover { color: var(--text); }
+
+  .result { background: rgba(1, 10, 19, 0.78); border: 1px solid #785a28; padding: 1rem 1.25rem; margin-bottom: 1.5rem; }
+  .summary { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; padding-bottom: 0.9rem; border-bottom: 1px solid #3c3c41; margin-bottom: 0.9rem; }
+  .summary :global(.who) { display: flex; gap: 0.7rem; align-items: center; }
+  .summary :global(.who img) { border: 1px solid #c8aa6e; }
+  .summary :global(.dmg) { display: flex; flex-wrap: wrap; gap: 0.4rem 0.7rem; align-items: center; flex: 1; min-width: 280px; }
+  .summary :global(.bar) { display: flex; width: 100%; max-width: 360px; height: 8px; background: #1e2328; }
+  .summary :global(.bar i) { display: block; height: 100%; }
+  .summary :global(.lg) { font-size: 0.8rem; color: var(--muted); }
+  .summary :global(.lg i) { display: inline-block; width: 9px; height: 9px; margin: 0 0.25rem 0 0.4rem; vertical-align: -1px; }
+  .summary :global(.ph) { background: #d9822b; }
+  .summary :global(.mg) { background: #4a90d9; }
+  .summary :global(.tr) { background: #d8d8d8; }
+  .summary :global(.chip) { font-size: 0.75rem; padding: 0.15rem 0.5rem; border: 1px solid #785a28; color: #f0e6d2; background: rgba(200, 170, 110, 0.1); }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .blk h3 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; color: #c8aa6e; margin: 0.4rem 0 0.5rem; }
+  .irow { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+  .why { font-size: 0.82rem; color: var(--muted); margin: 0.35rem 0 0.4rem; min-height: 1em; }
+  :global(.ic) { display: inline-block; line-height: 0; border: 1px solid #785a28; }
+  :global(.ic img) { width: 44px; height: 44px; }
+  .iname { margin-left: 0.4rem; }
+  .path { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 0.55rem; counter-reset: none; }
+  .path :global(li) { display: flex; gap: 0.6rem; align-items: center; padding: 0.45rem 0.6rem; background: rgba(30, 35, 40, 0.6); border: 1px solid #3c3c41; position: relative; }
+  .path :global(li.swap) { border-color: #c8aa6e; background: rgba(200, 170, 110, 0.08); }
+  .path :global(.n) { font-weight: 700; color: #c8aa6e; width: 1.1rem; text-align: center; flex: none; }
+  :global(.t) { display: flex; flex-direction: column; min-width: 0; gap: 0.1rem; }
+  :global(.t .w) { font-size: 0.78rem; color: var(--muted); }
+  :global(.t .tag) { font-size: 0.7rem; color: #010a13; background: #c8aa6e; padding: 0 0.35rem; align-self: flex-start; }
+  .sit { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 0.55rem; }
+  .sit :global(li) { display: flex; gap: 0.6rem; align-items: center; }
+  .note { font-size: 0.8rem; margin: 1rem 0 0; }
+
+  #picker { width: min(880px, 94vw); max-height: 86vh; padding: 0; background: #010a13; color: var(--text); border: 1px solid #c8aa6e; }
+  #picker::backdrop { background: rgba(0, 0, 0, 0.7); }
+  .pk-head { display: flex; justify-content: space-between; align-items: center; padding: 0.8rem 1rem 0.3rem; }
+  .pk-head h2 { margin: 0; font-size: 1.1rem; color: #f0e6d2; }
+  .x { background: none; border: 0; color: var(--muted); font-size: 1.1rem; cursor: pointer; }
+  .pk-tools { display: flex; gap: 1rem; align-items: center; padding: 0.4rem 1rem 0.7rem; flex-wrap: wrap; }
+  .pk-tools input[type='search'] { flex: 1; min-width: 180px; padding: 0.45rem 0.7rem; background: #1e2328; border: 1px solid #3c3c41; color: var(--text); font: inherit; }
+  .chk { font-size: 0.85rem; color: var(--muted); display: flex; gap: 0.35rem; align-items: center; }
+  .pk-grid { list-style: none; margin: 0; padding: 0.2rem 1rem 1rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 0.5rem; overflow-y: auto; max-height: calc(86vh - 120px); }
+  .pk-grid :global(button) { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; width: 100%; background: none; border: 0; color: var(--text); cursor: pointer; font: inherit; font-size: 0.72rem; padding: 0.2rem; }
+  .pk-grid :global(img) { width: 56px; height: 56px; border: 1px solid #3c3c41; }
+  .pk-grid :global(button:hover img), .pk-grid :global(button.cur img) { border-color: #c8aa6e; }
+  .pk-grid :global(button[disabled]) { opacity: 0.3; cursor: not-allowed; }
+  .pk-grid :global(span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  .pk-grid :global(.none) { grid-column: 1 / -1; }
+
+  @media (width <= 760px) {
+    .board { grid-template-columns: 1fr; }
+    .vs { justify-self: center; font-size: 1.2rem; }
+    .enemy h2 { text-align: left; }
+    .enemy .row { flex-direction: row-reverse; justify-content: flex-end; }
+    .enemy .slot { flex-direction: row; text-align: left; }
+    .cols { grid-template-columns: 1fr; }
+  }
+</style>

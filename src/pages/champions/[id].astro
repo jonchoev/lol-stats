@@ -11,6 +11,9 @@ export async function getStaticPaths() {
 const { id } = Astro.params;
 const [champ, version] = await Promise.all([getChampion(id!), latestVersion()]);
 const keys = ['Q', 'W', 'E', 'R'];
+// skins for the banner viewer (the base skin is called "default" in Data Dragon)
+// chroma entries (they have a parentSkin) have no splash art of their own, so leave them out
+const skins = (champ.skins ?? []).filter((s) => s.parentSkin == null).map((s) => ({ num: s.num, name: s.name === 'default' ? champ.name : s.name }));
 
 const statRows: [string, string, string?][] = [
   ['Health', 'hp', 'hpperlevel'],
@@ -25,13 +28,35 @@ const statRows: [string, string, string?][] = [
 ---
 
 <Base title={champ.name} description={`${champ.name}, ${champ.title}: abilities, stats and tips.`}>
-  <section class="hero" style={`--splash: url(${img.splash(champ.id)})`}>
-    <img src={img.champion(version, champ.image.full)} alt="" width="96" height="96" />
-    <div>
+  <section class="hero" id="hero" tabindex="0" aria-label={`${champ.name} skins: hover or tap to browse`}
+           data-skins={JSON.stringify(skins)} data-champ={champ.id}>
+    <div class="splash" id="splash" style={`background-image: url(${img.splash(champ.id)})`}></div>
+    <div class="shade"></div>
+    <img class="portrait" src={img.champion(version, champ.image.full)} alt="" width="96" height="96" />
+    <div class="hero-text">
       <h1>{champ.name}</h1>
       <p class="title">{champ.title}</p>
       <p class="muted">{champ.tags.join(' · ')}</p>
     </div>
+    {skins.length > 1 && (
+      <>
+        <span class="skin-hint">🖼 {skins.length} skins</span>
+        <div class="skin-ui">
+          <button type="button" class="skin-nav prev" aria-label="Previous skin">‹</button>
+          <button type="button" class="skin-nav next" aria-label="Next skin">›</button>
+          <div class="skin-bar">
+            <p class="skin-name"><span id="skinName">{skins[0].name}</span> <span class="muted" id="skinCount">1 / {skins.length}</span></p>
+            <div class="skin-strip" id="skinStrip">
+              {skins.map((s, i) => (
+                <button type="button" class={`skin-tile ${i === 0 ? 'active' : ''}`} data-i={i} title={s.name}>
+                  <img src={`https://ddragon.leagueoflegends.com/cdn/img/champion/tiles/${champ.id}_${s.num}.jpg`} alt={s.name} width="48" height="48" loading="lazy" />
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </>
+    )}
   </section>
 
   <Builds champion={champ.id} name={champ.name} />
@@ -117,13 +142,32 @@ const statRows: [string, string, string?][] = [
 
 <style>
   .hero {
-    display: flex; align-items: center; gap: 1.25rem; padding: 2rem 1.5rem; border-radius: 10px;
-    margin-bottom: 1.25rem;
-    background:
-      linear-gradient(90deg, rgba(14, 17, 23, 0.95) 30%, rgba(14, 17, 23, 0.4)),
-      var(--splash) center 20% / cover;
+    position: relative; overflow: hidden; display: flex; align-items: center; gap: 1.25rem; padding: 2rem 1.5rem;
+    border-radius: 10px; margin-bottom: 1.25rem; height: 170px; outline: none;
+    transition: height 0.4s ease;
   }
-  .hero img { border-radius: 8px; border: 2px solid var(--accent); }
+  .splash { position: absolute; inset: 0; background: center 20% / cover no-repeat; transition: background-position 0.4s ease, opacity 0.25s; }
+  .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(14, 17, 23, 0.95) 30%, rgba(14, 17, 23, 0.4)); transition: opacity 0.4s; }
+  .portrait, .hero-text { position: relative; transition: opacity 0.3s; }
+  .portrait { border-radius: 8px; border: 2px solid var(--accent); }
+  /* expanded: the whole splash art, with skin controls */
+  .hero.big { height: calc(min(100vw - 3rem, 1192px) * 0.59); align-items: flex-end; }
+  .hero.big .splash { background-position: center top; }
+  .hero.big .shade { opacity: 0; }
+  .hero.big .portrait, .hero.big .hero-text, .hero.big .skin-hint { opacity: 0; pointer-events: none; }
+  .skin-hint { position: absolute; right: 1rem; bottom: 0.8rem; font-size: 0.78rem; color: var(--text); background: #0b0e14cc; border: 1px solid var(--border); border-radius: 999px; padding: 0.15rem 0.6rem; transition: opacity 0.3s; }
+  .skin-ui { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity 0.3s 0.1s; }
+  .hero.big .skin-ui { opacity: 1; pointer-events: auto; }
+  .skin-nav { position: absolute; top: 45%; transform: translateY(-50%); width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 1px solid #ffffff33; background: #0b0e14b3; color: #fff; font-size: 1.6rem; line-height: 1; cursor: pointer; }
+  .skin-nav:hover { border-color: var(--accent); color: var(--accent); }
+  .prev { left: 1rem; } .next { right: 1rem; }
+  .skin-bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 2.5rem 1rem 0.8rem; background: linear-gradient(0deg, #0b0e14ee, transparent); }
+  .skin-name { margin: 0 0 0.5rem; font-weight: 700; font-size: 1.1rem; text-shadow: 0 2px 6px #000; }
+  .skin-strip { display: flex; gap: 0.4rem; overflow-x: auto; padding-bottom: 0.2rem; scrollbar-width: thin; }
+  .skin-tile { flex-shrink: 0; padding: 0; border: 2px solid transparent; border-radius: 6px; background: none; cursor: pointer; opacity: 0.6; }
+  .skin-tile img { display: block; border-radius: 4px; }
+  .skin-tile:hover { opacity: 1; }
+  .skin-tile.active { border-color: var(--accent); opacity: 1; }
   h1 { margin: 0; font-size: 2rem; }
   .title { margin: 0; text-transform: capitalize; }
   .ab-head { display: flex; align-items: center; justify-content: space-between; }
@@ -154,6 +198,54 @@ const statRows: [string, string, string?][] = [
 </style>
 
 <script>
+  // Skin viewer: hovering (or tapping) the banner expands it to the full splash art
+  const hero = document.getElementById('hero');
+  if (hero?.dataset.skins) {
+    const skins = JSON.parse(hero.dataset.skins) as { num: number; name: string }[];
+    const champ = hero.dataset.champ;
+    const splash = document.getElementById('splash')!;
+    const nameEl = document.getElementById('skinName');
+    const countEl = document.getElementById('skinCount');
+    const tiles = [...hero.querySelectorAll<HTMLElement>('.skin-tile')];
+    let i = 0;
+    const url = (n: number) => `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${champ}_${n}.jpg`;
+    const show = (next: number) => {
+      i = (next + skins.length) % skins.length;
+      const src = url(skins[i].num);
+      const pic = new Image();
+      splash.style.opacity = '0.4';
+      const want = i;
+      pic.onload = pic.onerror = () => {
+        if (want !== i) return; // a newer pick is already loading
+        splash.style.backgroundImage = `url(${src})`;
+        splash.style.opacity = '1';
+      };
+      pic.src = src;
+      if (nameEl) nameEl.textContent = skins[i].name;
+      if (countEl) countEl.textContent = `${i + 1} / ${skins.length}`;
+      tiles.forEach((t, k) => t.classList.toggle('active', k === i));
+      tiles[i]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      new Image().src = url(skins[(i + 1) % skins.length].num); // preload the next one
+    };
+    if (skins.length > 1) {
+      let closeTimer = 0;
+      hero.addEventListener('mouseenter', () => { clearTimeout(closeTimer); hero.classList.add('big'); });
+      hero.addEventListener('mouseleave', () => { closeTimer = window.setTimeout(() => hero.classList.remove('big'), 250); });
+      hero.addEventListener('click', (e) => {
+        const t = e.target as HTMLElement;
+        if (t.closest('.prev')) show(i - 1);
+        else if (t.closest('.next')) show(i + 1);
+        else if (t.closest('.skin-tile')) show(Number(t.closest<HTMLElement>('.skin-tile')!.dataset.i));
+        else if (!matchMedia('(hover: hover)').matches) hero.classList.toggle('big'); // tap to open/close on phones
+      });
+      hero.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight') { hero.classList.add('big'); show(i + 1); }
+        if (e.key === 'ArrowLeft') { hero.classList.add('big'); show(i - 1); }
+        if (e.key === 'Escape') hero.classList.remove('big');
+      });
+    }
+  }
+
   const toggle = document.getElementById('abToggle');
   toggle?.addEventListener('click', () => {
     const all = [...document.querySelectorAll<HTMLDetailsElement>('.abilities details')];

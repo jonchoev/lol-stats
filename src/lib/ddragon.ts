@@ -31,6 +31,7 @@ export interface ChampionDetail extends ChampionSummary {
   stats: Record<string, number>;
   passive: { name: string; description: string; image: { full: string } };
   spells: Spell[];
+  skins: { id: string; num: number; name: string; chromas: boolean; parentSkin?: number }[];
 }
 
 export interface Item {

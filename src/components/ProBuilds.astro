@@ -2,6 +2,7 @@
 // The pro builds view: "Pro play" and "Pros' solo queue" tabs, each with league
 // and role filters, most picked champions and a list of games.
 import ProGame from './ProGame.astro';
+import ProDialog from './ProDialog.astro';
 import { img, latestVersion } from '../lib/ddragon';
 import { PLAY_UPDATED, SOLO_UPDATED, SOLO_DAYS, proLookups, type ProRow } from '../lib/pro';
 
@@ -37,6 +38,7 @@ const TABS = [
 ];
 ---
 
+<ProDialog />
 <div class="pb" data-champ={champ ?? ''}>
   <nav class="tabs" role="tablist">
     {TABS.map((t, k) => (

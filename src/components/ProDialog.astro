@@ -1,0 +1,123 @@
+---
+// Pop-up for a pro game (click a .pg row): build path, skill order and the full rune page.
+import { getRuneTrees, latestVersion, runeIcon, SHARDS } from '../lib/ddragon';
+
+const [trees, version] = await Promise.all([getRuneTrees(), latestVersion()]);
+const RT = trees.map((t) => ({ id: t.id, n: t.name, i: runeIcon(t.icon), s: t.slots.map((sl) => sl.runes.map((r) => ({ id: r.id, n: r.name, i: runeIcon(r.icon) }))) }));
+---
+
+<dialog id="proDialog" aria-labelledby="proDlgTitle">
+  <div class="pd-head">
+    <h2 id="proDlgTitle"></h2>
+    <button class="pd-close" aria-label="Close">✕</button>
+  </div>
+  <div id="proDlgBody"></div>
+</dialog>
+
+<script define:vars={{ RT, SHARDS, version }}>
+  const dlg = document.getElementById('proDialog');
+  const body = document.getElementById('proDlgBody');
+  const item = (id, size = 32) => `<img src="https://ddragon.leagueoflegends.com/cdn/${version}/img/item/${id}.png" alt="" data-item="${id}" width="${size}" height="${size}">`;
+  const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+  function buildPath(b) {
+    // purchases within the same minute are one step, like the client's build history
+    const steps = [];
+    for (const [t, id] of b) {
+      const last = steps[steps.length - 1];
+      if (last && Math.floor(last.t / 60) === Math.floor(t / 60)) last.ids.push(id);
+      else steps.push({ t, ids: [id] });
+    }
+    return `<div class="pd-path">${steps.map((s, k) => `${k ? '<span class="arrow">›</span>' : ''}<div class="step"><div class="ic">${s.ids.map((id) => item(id)).join('')}</div><span>${mmss(s.t)}</span></div>`).join('')}</div>`;
+  }
+  function skillGrid(sk) {
+    const keys = ['Q', 'W', 'E', 'R'];
+    const n = Math.max(sk.length, 18);
+    // max order: the first of Q/W/E to reach 5 points, then the next
+    const pts = { Q: 0, W: 0, E: 0 }, order = [];
+    for (const c of sk) if (c in pts && ++pts[c] === 5) order.push(c);
+    for (const c of ['Q', 'W', 'E'].sort((a, b) => pts[b] - pts[a])) if (!order.includes(c)) order.push(c);
+    return `<p class="pd-max">Max order: ${order.map((c) => `<b class="key">${c}</b>`).join(' › ')}</p>
+      <div class="pd-skills" style="grid-template-columns: 24px repeat(${n}, minmax(0, 1fr))">
+        ${keys.map((k) => `<span class="lbl">${k}</span>${Array.from({ length: n }, (_, i) => `<span class="cell ${sk[i] === k ? 'on' : ''}">${sk[i] === k ? i + 1 : ''}</span>`).join('')}`).join('')}
+      </div>`;
+  }
+  function runePage(ru, sh) {
+    const chosen = new Set(ru);
+    const prim = RT.find((t) => t.s[0].some((r) => r.id === ru[0]));
+    const sec = RT.find((t) => t !== prim && t.s.slice(1).some((sl) => sl.some((r) => chosen.has(r.id))));
+    const tree = (t, rows) => !t ? '' : `<div class="tree"><p class="th"><img src="${t.i}" alt="" width="22" height="22"> ${esc(t.n)}</p>
+      ${rows.map((sl, ri) => `<div class="row ${ri === 0 && rows.length === 4 ? 'keys' : ''}">${sl.map((r) =>
+        `<img class="${chosen.has(r.id) ? 'on' : 'off'}" src="${r.i}" alt="${esc(r.n)}" title="${esc(r.n)}" width="${ri === 0 && rows.length === 4 ? 40 : 28}" height="${ri === 0 && rows.length === 4 ? 40 : 28}">`).join('')}</div>`).join('')}
+      <ul class="names">${rows.flat().filter((r) => chosen.has(r.id)).map((r) => `<li>${esc(r.n)}</li>`).join('')}</ul></div>`;
+    return `<div class="pd-runes">${tree(prim, prim?.s ?? [])}${tree(sec, sec?.s.slice(1) ?? [])}
+      ${sh?.length ? `<div class="tree"><p class="th">Stat shards</p><ul class="names">${sh.map((id) => `<li><img src="/shards/${id}.png" alt="" width="18" height="18"> ${esc(SHARDS[id] ?? id)}</li>`).join('')}</ul></div>` : ''}</div>`;
+  }
+
+  function open(d) {
+    document.getElementById('proDlgTitle').innerHTML = `${d.ci ? `<img src="https://ddragon.leagueoflegends.com/cdn/${version}/img/champion/${d.ci}" alt="" width="32" height="32">` : ''}${esc(d.p)} · ${esc(d.c)} <span class="${d.w ? 'w' : 'l'}">${d.w ? 'Victory' : 'Defeat'}</span>`;
+    const final = `<div class="pd-final">${d.it.map((i) => typeof i === 'number' ? item(i, 36) : `<span class="itext">${esc(i)}</span>`).join('')}${d.tr ? item(d.tr, 36) : ''}</div>`;
+    body.innerHTML = `
+      <h3>Build path</h3>
+      ${d.b?.length ? buildPath(d.b) : `<p class="muted small">${d.k === 'play'
+        ? 'Pro game records only list the items each player finished with, not the order they bought them.'
+        : 'The build path for this game is still being collected.'}</p>`}
+      <h3>Final items</h3>${final}
+      <h3>Skill order</h3>
+      ${d.sk ? skillGrid(d.sk) : `<p class="muted small">${d.k === 'play' ? 'Pro game records don\u2019t include skill order.' : 'The skill order for this game is still being collected.'}</p>`}
+      <h3>Runes</h3>${d.ru?.length ? runePage(d.ru, d.sh) : '<p class="muted small">No rune data for this game.</p>'}`;
+    dlg.showModal();
+  }
+  document.addEventListener('click', (e) => {
+    const row = e.target.closest('.pg[data-detail]');
+    if (!row || e.target.closest('a')) return;
+    open(JSON.parse(row.dataset.detail));
+  });
+  document.addEventListener('keydown', (e) => {
+    const row = e.target.closest?.('.pg[data-detail]');
+    if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(JSON.parse(row.dataset.detail)); }
+  });
+  dlg.querySelector('.pd-close').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+</script>
+
+<style>
+  dialog#proDialog {
+    width: min(820px, 96vw); max-height: 92vh; padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); color: var(--text);
+  }
+  dialog#proDialog::backdrop { background: rgba(0, 0, 0, 0.65); }
+  .pd-head { display: flex; justify-content: space-between; align-items: center; padding: 0.7rem 1.1rem; border-bottom: 1px solid var(--border); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+  .pd-head h2 { margin: 0; font-size: 1.05rem; display: flex; align-items: center; gap: 0.5rem; }
+  .pd-head h2 :global(img) { border-radius: 50%; }
+  .pd-head :global(.w) { color: #7aa9ff; }
+  .pd-head :global(.l) { color: #ff8a8a; }
+  .pd-close { background: none; border: 0; color: var(--muted); font-size: 1.2rem; cursor: pointer; }
+  #proDlgBody { padding: 0.4rem 1.1rem 1.2rem; }
+  #proDlgBody :global(h3) { font-size: 0.8rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin: 1.1rem 0 0.5rem; }
+  #proDlgBody :global(.muted) { color: var(--muted); }
+  #proDlgBody :global(.small) { font-size: 0.85rem; }
+  #proDlgBody :global(img[data-item]) { border-radius: 4px; display: block; }
+  #proDlgBody :global(.pd-path) { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.3rem 0.35rem; }
+  #proDlgBody :global(.step) { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 0.72rem; color: var(--muted); }
+  #proDlgBody :global(.step .ic) { display: flex; gap: 2px; padding: 3px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; }
+  #proDlgBody :global(.arrow) { color: var(--muted); align-self: center; margin-top: -14px; }
+  #proDlgBody :global(.pd-final) { display: flex; gap: 4px; flex-wrap: wrap; }
+  #proDlgBody :global(.itext) { width: 36px; height: 36px; font-size: 0.5rem; display: grid; place-items: center; text-align: center; background: #0005; border-radius: 4px; overflow: hidden; }
+  #proDlgBody :global(.pd-max) { margin: 0 0 0.4rem; font-size: 0.88rem; }
+  #proDlgBody :global(.key) { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; background: var(--accent); color: #111; font-size: 0.8rem; }
+  #proDlgBody :global(.pd-skills) { display: grid; gap: 2px; }
+  #proDlgBody :global(.pd-skills .lbl) { font-weight: 700; font-size: 0.8rem; display: grid; place-items: center; }
+  #proDlgBody :global(.pd-skills .cell) { height: 22px; border-radius: 3px; background: rgba(255, 255, 255, 0.05); font-size: 0.68rem; display: grid; place-items: center; }
+  #proDlgBody :global(.pd-skills .cell.on) { background: var(--accent); color: #111; font-weight: 700; }
+  #proDlgBody :global(.pd-runes) { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; }
+  #proDlgBody :global(.tree) { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 0.8rem; }
+  #proDlgBody :global(.th) { margin: 0 0 0.5rem; font-weight: 700; display: flex; align-items: center; gap: 0.4rem; }
+  #proDlgBody :global(.row) { display: flex; justify-content: center; gap: 0.6rem; margin-bottom: 0.4rem; }
+  #proDlgBody :global(.row img) { border-radius: 50%; }
+  #proDlgBody :global(.row img.off) { opacity: 0.25; filter: grayscale(1); }
+  #proDlgBody :global(.row img.on) { box-shadow: 0 0 0 2px var(--accent); }
+  #proDlgBody :global(.names) { list-style: none; padding: 0; margin: 0.4rem 0 0; font-size: 0.82rem; color: var(--muted); display: grid; gap: 0.15rem; }
+  #proDlgBody :global(.names li) { display: flex; align-items: center; gap: 0.35rem; }
+  @media (width <= 600px) { #proDlgBody :global(.pd-skills .cell) { font-size: 0.5rem; height: 18px; } }
+</style>

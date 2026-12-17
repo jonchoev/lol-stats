@@ -20,10 +20,13 @@ export interface ProRow {
   runes: number[];
   shards: number[];
   spells: string[];
+  build?: [number, number][]; // [seconds, item id] purchases (solo queue only)
+  skills?: string; // e.g. "QEWQQRQ..." (solo queue only)
+  dur?: number;
 }
 
 type PlayFile = { updated: string; since: string; games: { d: string; p: string | null; l: string; t: string; a: string; b: string }[]; players: { g: number; pl: string; tm: string; c: string; r: string; k: number; de: number; a: number; w: number; it: (number | string)[]; tr: number | null; ru: number[]; sh: number[]; sp: string[] }[] };
-type SoloFile = { updated: string; days: number; pros: { pl: string; tm: string; r: string; l: string }[]; games: { t: number; s: string; pl: string; p: string | null; c: string; r: string | null; vs: string | null; k: number; de: number; a: number; w: number; it: number[]; tr: number | null; ru: number[]; sh: number[]; sp: string[] }[] };
+type SoloFile = { updated: string; days: number; pros: { pl: string; tm: string; r: string; l: string }[]; games: { t: number; s: string; pl: string; p: string | null; c: string; r: string | null; vs: string | null; k: number; de: number; a: number; w: number; it: number[]; tr: number | null; ru: number[]; sh: number[]; sp: string[]; b?: [number, number][]; sk?: string; dur?: number }[] };
 
 const files = import.meta.glob<{ default: unknown }>('../data/pro/*.json', { eager: true });
 const play = files['../data/pro/play.json']?.default as PlayFile | undefined;
@@ -47,7 +50,7 @@ export const SOLO_ROWS: ProRow[] = (solo?.games ?? []).map((g) => {
   return {
     kind: 'soloq', date: new Date(g.t).toISOString().slice(0, 16).replace('T', ' '), patch: g.p, league: p?.l ?? '', server: g.s,
     player: g.pl.replace(/\s*\(.*\)$/, ''), team: p?.tm ?? '', vs: g.vs, champ: g.c, role: g.r, k: g.k, d: g.de, a: g.a, win: !!g.w,
-    items: g.it, trinket: g.tr, runes: g.ru, shards: g.sh, spells: g.sp,
+    items: g.it, trinket: g.tr, runes: g.ru, shards: g.sh, spells: g.sp, build: g.b, skills: g.sk, dur: g.dur,
   };
 });
 

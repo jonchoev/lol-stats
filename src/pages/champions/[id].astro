@@ -2,6 +2,7 @@
 import Base from '../../layouts/Base.astro';
 import Builds from '../../components/Builds.astro';
 import ProGame from '../../components/ProGame.astro';
+import ProDialog from '../../components/ProDialog.astro';
 import { PLAY_ROWS, SOLO_ROWS, proLookups } from '../../lib/pro';
 import { getChampions, getChampion, latestVersion, img, cleanHtml } from '../../lib/ddragon';
 
@@ -72,6 +73,7 @@ const statRows: [string, string, string?][] = [
         <h2>Pro builds</h2>
         <a href={`/pro-builds/${champ.id}`}>See all {proAll.length.toLocaleString()} pro games</a>
       </div>
+      <ProDialog />
       <ul class="pro-list">
         {proAll.slice(0, 5).map((r) => <ProGame row={r} L={proL} version={version} />)}
       </ul>

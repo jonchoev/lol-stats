@@ -19,7 +19,9 @@ const day = new Date(row.date.replace(' ', 'T') + 'Z').toLocaleDateString('en-US
 const ROLE: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mid', BOTTOM: 'Bot', UTILITY: 'Support' };
 ---
 
-<li class:list={['pg', row.win ? 'win' : 'loss']} data-league={row.league} data-role={row.role ?? ''} data-champ={row.champ} data-name={`${c?.name ?? row.champ} ${row.player} ${row.team}`.toLowerCase()}>
+<li tabindex="0" role="button" aria-label={`${row.player} on ${c?.name ?? row.champ}: build path, skills and runes`}
+  data-detail={JSON.stringify({ k: row.kind, p: row.player, c: c?.name ?? row.champ, ci: c?.image.full, w: row.win, it: row.items, tr: row.trinket, ru: row.runes, sh: row.shards, b: row.build, sk: row.skills })}
+  class:list={['pg', row.win ? 'win' : 'loss']} data-league={row.league} data-role={row.role ?? ''} data-champ={row.champ} data-name={`${c?.name ?? row.champ} ${row.player} ${row.team}`.toLowerCase()}>
   <div class="meta">
     <strong>{row.kind === 'play' ? row.league : `Ranked Solo${row.server ? ` · ${row.server}` : ''}`}</strong>
     <span class="small muted" title={row.event}>{day}</span>
@@ -68,6 +70,8 @@ const ROLE: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mi
     display: grid; grid-template-columns: 100px auto 110px minmax(0, 220px) auto; gap: 1rem; align-items: center;
     padding: 0.6rem 0.9rem; border-radius: 8px; border-left: 5px solid var(--border); background: var(--panel);
   }
+  .pg { cursor: pointer; transition: filter 0.1s; }
+  .pg:hover, .pg:focus-visible { filter: brightness(1.15); outline: none; }
   .pg.win { border-left-color: #4c8bf5; background: #18233a; }
   .pg.loss { border-left-color: #e05a5a; background: #2e1c22; }
   .pg p { margin: 0; }

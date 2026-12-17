@@ -57,6 +57,27 @@ async function riot(host, share, p) {
   return r.json();
 }
 
+/** Build path (purchases, with undos removed) and skill order from a match timeline. */
+const SLOT = ['', 'Q', 'W', 'E', 'R'];
+function fromTimeline(tl, puuid, skipItems) {
+  const pid = (tl?.info?.participants ?? []).find((p) => p.puuid === puuid)?.participantId
+    ?? (tl?.metadata?.participants ?? []).indexOf(puuid) + 1;
+  if (!pid) return null;
+  const buys = [];
+  let skills = '';
+  for (const f of tl.info.frames ?? []) {
+    for (const e of f.events ?? []) {
+      if (e.participantId !== pid) continue;
+      if (e.type === 'ITEM_PURCHASED' && !skipItems.has(e.itemId)) buys.push([Math.round(e.timestamp / 1000), e.itemId]);
+      else if (e.type === 'ITEM_UNDO' && e.beforeId) {
+        const i = buys.findLastIndex((b) => b[1] === e.beforeId);
+        if (i >= 0) buys.splice(i, 1);
+      } else if (e.type === 'SKILL_LEVEL_UP' && e.levelUpType === 'NORMAL') skills += SLOT[e.skillSlot] ?? '';
+    }
+  }
+  return { b: buys, sk: skills };
+}
+
 /** "'''KR:''' Hide on bush#KR1<br>'''NA:''' ..." -> { KR: ['Hide on bush#KR1'], NA: [...] } */
 function parseIds(s) {
   const out = {};
@@ -73,6 +94,9 @@ function parseIds(s) {
 
 async function main() {
   const L = await lookups();
+  // potions, wards and trinkets are left out of build paths
+  const itemData = (await (await fetch(`https://ddragon.leagueoflegends.com/cdn/${L.v}/data/en_US/item.json`)).json()).data;
+  const skipItems = new Set(Object.entries(itemData).filter(([, i]) => i.tags?.some((t) => t === 'Consumable' || t === 'Trinket')).map(([id]) => Number(id)));
   const play = JSON.parse(await fs.readFile(PLAY, 'utf8'));
   const state = JSON.parse(await fs.readFile(STATE, 'utf8').catch(() => '{"accounts":{}}'));
   const old = JSON.parse(await fs.readFile(OUT, 'utf8').catch(() => '{"pros":[],"games":[]}'));
@@ -116,6 +140,14 @@ async function main() {
         }
         if (!acct.puuid) continue;
         accounts++;
+        // older games of this account without a build path yet
+        for (const g of games) {
+          if (g.pl !== pro.pl || g.s !== server || g.b || (g.nt ?? 0) >= 2 || timeUp()) continue;
+          const tl = await riot(sv.region, sv.share, `/lol/match/v5/matches/${g.m}/timeline`).catch(() => null);
+          const x = tl && fromTimeline(tl, acct.puuid, skipItems);
+          if (x?.b.length) Object.assign(g, x);
+          else if (tl?.info?.participants?.length) g.nt = (g.nt ?? 0) + 1; // another of this pro's accounts; try again with that one
+        }
         const ids = await riot(sv.region, sv.share, `/lol/match/v5/matches/by-puuid/${acct.puuid}/ids?queue=420&count=${PER_PLAYER}&startTime=${Math.floor(keep / 1000)}`).catch(() => []);
         for (const m of ids ?? []) {
           if (seen.has(m) || timeUp()) continue;
@@ -123,6 +155,8 @@ async function main() {
           const match = await riot(sv.region, sv.share, `/lol/match/v5/matches/${m}`).catch(() => null);
           const me = match?.info?.participants?.find((x) => x.puuid === acct.puuid);
           if (!me) continue;
+          const tl = await riot(sv.region, sv.share, `/lol/match/v5/matches/${m}/timeline`).catch(() => null);
+          const path = tl ? fromTimeline(tl, acct.puuid, skipItems) : null;
           const opp = match.info.participants.find((x) => x.teamId !== me.teamId && x.teamPosition === me.teamPosition && me.teamPosition);
           const perks = me.perks?.styles ?? [];
           const ver = (match.info.gameVersion ?? '').split('.');
@@ -135,6 +169,7 @@ async function main() {
             ru: perks.flatMap((st) => st.selections.map((x) => x.perk)),
             sh: [me.perks?.statPerks?.offense, me.perks?.statPerks?.flex, me.perks?.statPerks?.defense].filter(Boolean),
             sp: [me.summoner1Id, me.summoner2Id].map(String), dur: match.info.gameDuration,
+            ...(path ?? {}),
           });
           added++;
         }

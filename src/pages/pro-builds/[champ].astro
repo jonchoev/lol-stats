@@ -1,0 +1,34 @@
+---
+import Base from '../../layouts/Base.astro';
+import ProBuilds from '../../components/ProBuilds.astro';
+import { getChampions, latestVersion, img } from '../../lib/ddragon';
+import { PLAY_ROWS, SOLO_ROWS } from '../../lib/pro';
+
+export async function getStaticPaths() {
+  const champions = await getChampions();
+  return champions.map((c) => ({ params: { champ: c.id }, props: { name: c.name, image: c.image.full } }));
+}
+const { champ } = Astro.params;
+const { name, image } = Astro.props;
+const version = await latestVersion();
+const play = PLAY_ROWS.filter((r) => r.champ === champ);
+const solo = SOLO_ROWS.filter((r) => r.champ === champ);
+---
+
+<Base title={`${name} pro builds`} description={`${name} builds from pro players: items, runes and spells from pro games and pros' solo queue.`}>
+  <div class="ph">
+    <img src={img.champion(version, image)} alt="" width="56" height="56" />
+    <div>
+      <h1>{name} pro builds</h1>
+      <p><a href={`/champions/${champ}`}>{name} builds and guide</a> · <a href="/pro-builds">All pro builds</a></p>
+    </div>
+  </div>
+  <ProBuilds play={play} solo={solo} limit={1000} champ={champ} />
+</Base>
+
+<style>
+  .ph { display: flex; gap: 0.9rem; align-items: center; margin-bottom: 0.8rem; }
+  .ph img { border-radius: 8px; border: 1px solid var(--border); }
+  .ph h1 { margin: 0; }
+  .ph p { margin: 0.15rem 0 0; color: var(--muted); font-size: 0.88rem; }
+</style>

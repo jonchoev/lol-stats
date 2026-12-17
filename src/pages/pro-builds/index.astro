@@ -1,0 +1,14 @@
+---
+import Base from '../../layouts/Base.astro';
+import ProBuilds from '../../components/ProBuilds.astro';
+import { PLAY_ROWS, SOLO_ROWS } from '../../lib/pro';
+---
+
+<Base title="Pro builds" description="What pro players build: items, runes and spells from LCK, LPL, LEC, LCS and international pro games, plus pros' own solo queue games.">
+  <h1 class="ph">Pro builds</h1>
+  <ProBuilds play={PLAY_ROWS} solo={SOLO_ROWS} limit={30} />
+</Base>
+
+<style>
+  .ph { margin: 0 0 0.6rem; }
+</style>

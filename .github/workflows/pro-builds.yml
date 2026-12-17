@@ -1,0 +1,47 @@
+# Pro builds, once a day:
+# 1) pro play games (LCK, LPL, LEC, LCS, ...) from Leaguepedia, no secrets needed
+# 2) pros' recent solo queue games from the Riot API (needs the RIOT_API_KEY secret)
+# Committing the data makes Cloudflare rebuild the site.
+name: Pro builds
+
+on:
+  schedule:
+    - cron: "30 9 * * *"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "Minutes to spend on solo queue games"
+        default: "60"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pro-builds
+  cancel-in-progress: false
+
+jobs:
+  pro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pro play games from Leaguepedia
+        run: node scripts/pro-play.mjs || echo "Pro play refresh failed; keeping the old file"
+      - name: Pros' solo queue games
+        env:
+          RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
+          MAX_MINUTES: ${{ inputs.minutes || '60' }}
+        run: node scripts/pro-soloq.mjs || echo "Solo queue refresh failed; keeping the old file"
+      - name: Commit the data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/data/pro data/pro-soloq-state.json
+          git diff --cached --quiet && { echo "No changes"; exit 0; }
+          git commit -m "Update pro builds"
+          for i in 1 2 3 4; do git pull --rebase -q origin main && git push -q origin main && exit 0; sleep $((i * 10)); done
+          exit 1

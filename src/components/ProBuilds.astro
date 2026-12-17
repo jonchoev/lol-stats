@@ -1,0 +1,151 @@
+---
+// The pro builds view: "Pro play" and "Pros' solo queue" tabs, each with league
+// and role filters, most picked champions and a list of games.
+import ProGame from './ProGame.astro';
+import { img, latestVersion } from '../lib/ddragon';
+import { PLAY_UPDATED, SOLO_UPDATED, SOLO_DAYS, proLookups, type ProRow } from '../lib/pro';
+
+interface Props {
+  play: ProRow[];
+  solo: ProRow[];
+  limit: number; // rows rendered per tab (per league for pro play, so every league shows up)
+  champ?: string; // set on a champion's page
+}
+const { play, solo, limit, champ } = Astro.props;
+const [version, L] = await Promise.all([latestVersion(), proLookups()]);
+const byDate = (a: ProRow, b: ProRow) => b.date.localeCompare(a.date);
+const LEAGUE_ORDER = ['LCK', 'LPL', 'LEC', 'LCS', 'LCP', 'CBLOL', 'Worlds', 'MSI', 'First Stand'];
+const leaguesOf = (rows: ProRow[]) => LEAGUE_ORDER.filter((l) => rows.some((r) => r.league === l));
+const top = (rows: ProRow[]) => {
+  const m = new Map<string, { games: number; wins: number }>();
+  for (const r of rows) { const e = m.get(r.champ) ?? { games: 0, wins: 0 }; e.games++; e.wins += r.win ? 1 : 0; m.set(r.champ, e); }
+  return [...m.entries()].sort((a, b) => b[1].games - a[1].games).slice(0, 12);
+};
+// newest games, but at least `limit` from each league so the league filter always has rows
+const shown = (t: { id: string; rows: ProRow[] }) => {
+  if (t.id !== 'play') return t.rows.slice(0, limit);
+  const per: Record<string, number> = {};
+  return t.rows.filter((r) => (per[r.league] = (per[r.league] ?? 0) + 1) <= limit);
+};
+const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'not yet');
+const ROLES = [['TOP', 'Top'], ['JUNGLE', 'Jungle'], ['MIDDLE', 'Mid'], ['BOTTOM', 'Bot'], ['UTILITY', 'Support']];
+const TABS = [
+  { id: 'play', label: 'Pro play', rows: [...play].sort(byDate),
+    note: `Games from LCK, LPL, LEC, LCS, LCP, CBLOL and international events, from Leaguepedia. Items are what each player ended the game with. Updated ${fmt(PLAY_UPDATED)}.` },
+  { id: 'soloq', label: "Pros' solo queue", rows: [...solo].sort(byDate),
+    note: `Ranked solo queue games from the last ${SOLO_DAYS} days by current LCK, LPL, LCP and LCS players, on the Korean and North American servers. Updated ${fmt(SOLO_UPDATED)}.` },
+];
+---
+
+<div class="pb" data-champ={champ ?? ''}>
+  <nav class="tabs" role="tablist">
+    {TABS.map((t, k) => (
+      <button class:list={['tab', { active: k === 0 }]} role="tab" data-tab={t.id}>{t.label} <span class="n">{t.rows.length.toLocaleString()}</span></button>
+    ))}
+  </nav>
+
+  {TABS.map((t, k) => (
+    <section class="pane" data-pane={t.id} hidden={k !== 0}>
+      <p class="note">{t.note}</p>
+      {t.rows.length === 0 ? (
+        <p class="empty-note">No games yet{champ ? ' for this champion' : ''}. {t.id === 'soloq' ? 'The first collection run fills this in.' : ''}</p>
+      ) : (
+        <>
+          {!champ && (
+            <div class="top">
+              <h3>Most picked</h3>
+              <ul>
+                {top(t.rows).map(([id, s]) => L.champ[id] && (
+                  <li><a href={`/pro-builds/${id}`} title={`${L.champ[id].name} pro builds`}>
+                    <img src={img.champion(version, L.champ[id].image.full)} alt={L.champ[id].name} width="40" height="40" loading="lazy" />
+                    <span class="tg">{s.games}</span><span class="tw">{Math.round((100 * s.wins) / s.games)}%</span>
+                  </a></li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div class="filters">
+            <div class="chips" data-f="league">
+              <button class="chip active" data-v="">All</button>
+              {leaguesOf(t.rows).map((l) => <button class="chip" data-v={l}>{l}</button>)}
+            </div>
+            <div class="chips" data-f="role">
+              <button class="chip active" data-v="" title="All roles">All roles</button>
+              {ROLES.map(([r, label]) => <button class="chip ic" data-v={r} title={label} aria-label={label}><img src={`/roles/${r.toLowerCase()}.webp`} alt="" width="16" height="16" /></button>)}
+            </div>
+            <input class="q" type="search" placeholder={champ ? 'Search player or team' : 'Search champion, player or team'} aria-label="Search" />
+          </div>
+          <ul class="games">
+            {shown(t).map((r) => <ProGame row={r} L={L} version={version} />)}
+          </ul>
+          <p class="none" hidden>No games match.</p>
+          {shown(t).length < t.rows.length && <p class="more">Showing the latest {shown(t).length.toLocaleString()} of {t.rows.length.toLocaleString()} games{t.id === 'play' ? ` (${limit} per league)` : ''}. Pick a champion to see all of theirs.</p>}
+        </>
+      )}
+    </section>
+  ))}
+</div>
+
+<script>
+  for (const pb of document.querySelectorAll<HTMLElement>('.pb')) {
+    const tabs = [...pb.querySelectorAll<HTMLButtonElement>('.tab')];
+    const show = (id: string) => {
+      tabs.forEach((t) => t.classList.toggle('active', t.dataset.tab === id));
+      pb.querySelectorAll<HTMLElement>('.pane').forEach((p) => (p.hidden = p.dataset.pane !== id));
+    };
+    tabs.forEach((t) => t.addEventListener('click', () => { show(t.dataset.tab!); history.replaceState(null, '', t.dataset.tab === 'play' ? location.pathname : '#soloq'); }));
+    if (location.hash === '#soloq') show('soloq');
+    for (const pane of pb.querySelectorAll<HTMLElement>('.pane')) {
+      const state: Record<string, string> = { league: '', role: '' };
+      let q = '';
+      const rows = [...pane.querySelectorAll<HTMLElement>('.games > li')];
+      const apply = () => {
+        let any = false;
+        for (const r of rows) {
+          const ok = (!state.league || r.dataset.league === state.league) && (!state.role || r.dataset.role === state.role) && (!q || r.dataset.name!.includes(q));
+          r.hidden = !ok;
+          any ||= ok;
+        }
+        const none = pane.querySelector<HTMLElement>('.none');
+        if (none) none.hidden = any;
+      };
+      pane.querySelectorAll<HTMLElement>('.chips').forEach((g) => g.addEventListener('click', (e) => {
+        const b = (e.target as HTMLElement).closest<HTMLButtonElement>('.chip');
+        if (!b) return;
+        state[g.dataset.f!] = b.dataset.v ?? '';
+        g.querySelectorAll('.chip').forEach((x) => x.classList.toggle('active', x === b));
+        apply();
+      }));
+      pane.querySelector<HTMLInputElement>('.q')?.addEventListener('input', (e) => { q = (e.target as HTMLInputElement).value.trim().toLowerCase(); apply(); });
+    }
+  }
+</script>
+
+<style>
+  .tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--border); margin-bottom: 0.9rem; }
+  .tab { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font: inherit; font-weight: 700; padding: 0.6rem 1rem; cursor: pointer; }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+  .tab .n { font-weight: 400; font-size: 0.75rem; color: var(--muted); margin-left: 0.25rem; }
+  .pane[hidden], .games > li[hidden], .none[hidden] { display: none; }
+  .note { color: var(--muted); font-size: 0.85rem; margin: 0 0 0.9rem; }
+  .empty-note { color: var(--muted); padding: 1.5rem; text-align: center; background: rgba(23, 27, 36, 0.78); border-radius: 8px; }
+  .top { margin-bottom: 1rem; }
+  .top h3 { margin: 0 0 0.5rem; font-size: 0.78rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .top ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.6rem; }
+  .top a { display: grid; justify-items: center; gap: 1px; text-decoration: none; font-size: 0.72rem; }
+  .top img { border-radius: 6px; border: 1px solid var(--border); }
+  .top a:hover img { border-color: var(--accent); }
+  .tg { color: var(--text); font-weight: 700; }
+  .tw { color: var(--muted); }
+  .filters { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.7rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+  .chip { background: rgba(23, 27, 36, 0.85); border: 1px solid var(--border); color: var(--muted); border-radius: 999px; padding: 0.25rem 0.7rem; font: inherit; font-size: 0.82rem; cursor: pointer; display: inline-flex; align-items: center; }
+  .chip.ic { padding: 0.25rem 0.45rem; }
+  .chip:hover { color: var(--text); }
+  .chip.active { color: var(--accent); border-color: var(--accent); }
+  .q { margin-left: auto; min-width: 220px; padding: 0.4rem 0.7rem; border-radius: 6px; border: 1px solid var(--border); background: rgba(14, 17, 23, 0.85); color: var(--text); font: inherit; font-size: 0.85rem; }
+  .games { list-style: none; margin: 0; padding: 0; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
+  .none, .more { color: var(--muted); font-size: 0.85rem; text-align: center; margin: 0.8rem 0; }
+  @media (width <= 600px) { .q { margin-left: 0; min-width: 0; flex: 1 1 100%; } }
+</style>

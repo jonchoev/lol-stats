@@ -31,11 +31,12 @@ const cur = (h: string) => (h === '/' ? here === '/' || here.startsWith('/champi
         <a class="ribbon" href="/patch-notes" aria-current={cur('/patch-notes')}>Patch notes</a>
       </div>
       <nav>
-        <div class="dd" data-on={cur('/') || cur('/items') ? 'page' : undefined}>
+        <div class="dd" data-on={cur('/') || cur('/items') || cur('/pro-builds') ? 'page' : undefined}>
           <button type="button" class="dd-btn" aria-expanded="false" aria-haspopup="true">Builds <span aria-hidden="true">▾</span></button>
           <div class="dd-menu">
             <a href="/" aria-current={cur('/')}>Champions</a>
             <a href="/items" aria-current={cur('/items')}>Items</a>
+            <a href="/pro-builds" aria-current={cur('/pro-builds')}>Pro builds</a>
           </div>
         </div>
         <a href="/tier-list" aria-current={cur('/tier-list')}>Tier list</a>
@@ -59,7 +60,7 @@ const cur = (h: string) => (h === '/' ? here === '/' || here.startsWith('/champi
     <ul id="suggest" role="listbox" hidden data-version={ddVersion}></ul>
     <script>
       // "Builds" dropdown: opens on hover/focus via CSS, and on tap for touch screens
-      for (const dd of document.querySelectorAll<HTMLElement>('.dd')) {
+      for (const dd of document.querySelectorAll<HTMLElement>("nav .dd")) {
         const b = dd.querySelector('button')!;
         b.addEventListener('click', () => { const o = dd.classList.toggle('open'); b.setAttribute('aria-expanded', String(o)); });
         document.addEventListener('click', (e) => { if (!dd.contains(e.target as Node)) { dd.classList.remove('open'); b.setAttribute('aria-expanded', 'false'); } });

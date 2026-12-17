@@ -1,6 +1,8 @@
 ---
 import Base from '../../layouts/Base.astro';
 import Builds from '../../components/Builds.astro';
+import ProGame from '../../components/ProGame.astro';
+import { PLAY_ROWS, SOLO_ROWS, proLookups } from '../../lib/pro';
 import { getChampions, getChampion, latestVersion, img, cleanHtml } from '../../lib/ddragon';
 
 export async function getStaticPaths() {
@@ -11,6 +13,9 @@ export async function getStaticPaths() {
 const { id } = Astro.params;
 const [champ, version] = await Promise.all([getChampion(id!), latestVersion()]);
 const keys = ['Q', 'W', 'E', 'R'];
+// latest pro games on this champion (pro play and pros' solo queue)
+const proAll = [...PLAY_ROWS, ...SOLO_ROWS].filter((r) => r.champ === champ.id).sort((a, b) => b.date.localeCompare(a.date));
+const proL = proAll.length ? await proLookups() : null;
 // skins for the banner viewer (the base skin is called "default" in Data Dragon)
 // chroma entries (they have a parentSkin) have no splash art of their own, so leave them out
 const skins = (champ.skins ?? []).filter((s) => s.parentSkin == null).map((s) => ({ num: s.num, name: s.name === 'default' ? champ.name : s.name }));
@@ -60,6 +65,18 @@ const statRows: [string, string, string?][] = [
   </section>
 
   <Builds champion={champ.id} name={champ.name} />
+
+  {proL && (
+    <section class="panel pro">
+      <div class="pro-head">
+        <h2>Pro builds</h2>
+        <a href={`/pro-builds/${champ.id}`}>See all {proAll.length.toLocaleString()} pro games</a>
+      </div>
+      <ul class="pro-list">
+        {proAll.slice(0, 5).map((r) => <ProGame row={r} L={proL} version={version} />)}
+      </ul>
+    </section>
+  )}
 
   <section class="panel abilities">
     <div class="ab-head">
@@ -141,6 +158,9 @@ const statRows: [string, string, string?][] = [
 </Base>
 
 <style>
+  .pro-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+  .pro-head a { color: var(--accent); font-size: 0.9rem; }
+  .pro-list { list-style: none; margin: 0; padding: 0; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
   .hero {
     position: relative; overflow: hidden; display: flex; align-items: center; gap: 1.25rem; padding: 2rem 1.5rem;
     border-radius: 10px; margin-bottom: 1.25rem; height: 170px; outline: none;

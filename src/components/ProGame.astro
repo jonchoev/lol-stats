@@ -1,0 +1,111 @@
+---
+// One pro game row: champion, player, opponent, KDA, spells, runes, items, result.
+import { img } from '../lib/ddragon';
+import type { ProRow, proLookups } from '../lib/pro';
+
+interface Props {
+  row: ProRow;
+  L: Awaited<ReturnType<typeof proLookups>>;
+  version: string;
+  showChamp?: boolean;
+}
+const { row, L, version, showChamp = true } = Astro.props;
+const c = L.champ[row.champ];
+const vsChamp = row.kind === 'soloq' && row.vs ? L.champ[row.vs] : null;
+const key = row.runes[0] ? L.rune[row.runes[0]] : null;
+const sub = row.runes[4] ? L.treeOf[row.runes[4]] : null;
+const kda = row.d ? ((row.k + row.a) / row.d).toFixed(1) : 'Perfect';
+const day = new Date(row.date.replace(' ', 'T') + 'Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const ROLE: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mid', BOTTOM: 'Bot', UTILITY: 'Support' };
+---
+
+<li class:list={['pg', row.win ? 'win' : 'loss']} data-league={row.league} data-role={row.role ?? ''} data-champ={row.champ} data-name={`${c?.name ?? row.champ} ${row.player} ${row.team}`.toLowerCase()}>
+  {showChamp && (
+    <a class="pc" href={`/pro-builds/${row.champ}`} title={`${c?.name ?? row.champ} pro builds`}>
+      {c ? <img src={img.champion(version, c.image.full)} alt={c.name} width="44" height="44" loading="lazy" /> : <span>{row.champ}</span>}
+    </a>
+  )}
+  <div class="who">
+    <p class="pl">{row.player} {row.role && <img src={`/roles/${row.role.toLowerCase()}.webp`} alt={ROLE[row.role] ?? row.role} title={ROLE[row.role] ?? row.role} width="14" height="14" />}</p>
+    <p class="tm">{row.team}{row.league && <span class="lg">{row.league}</span>}{row.server && <span class="srv">{row.server}</span>}</p>
+  </div>
+  <div class="vs">
+    {row.kind === 'play' ? (
+      <span title={row.event}>vs {row.vs}</span>
+    ) : vsChamp ? (
+      <span class="vsc">vs <img src={img.champion(version, vsChamp.image.full)} alt={vsChamp.name} title={vsChamp.name} width="22" height="22" loading="lazy" /></span>
+    ) : <span class="muted">Ranked solo</span>}
+  </div>
+  <div class="kda">
+    <p><b>{row.k}</b> / <b class="dth">{row.d}</b> / <b>{row.a}</b></p>
+    <p class="ratio">{kda} KDA</p>
+  </div>
+  <div class="loadout">
+    <span class="sp">
+      {row.spells.map((s) => L.spell[s] && <img src={img.spell(version, L.spell[s].image.full)} alt={L.spell[s].name} title={L.spell[s].name} width="20" height="20" loading="lazy" />)}
+    </span>
+    <span class="ru">
+      {key && <img class="key" src={key.icon} alt={key.name} title={key.name} width="26" height="26" loading="lazy" />}
+      {sub && <img class="sub" src={sub.icon} alt={sub.name} title={sub.name} width="16" height="16" loading="lazy" />}
+    </span>
+  </div>
+  <div class="items">
+    {row.items.map((i) => typeof i === 'number'
+      ? <img src={img.item(version, `${i}.png`)} alt="" data-item={i} width="30" height="30" loading="lazy" />
+      : <span class="itext" title={i}>{i}</span>)}
+    {Array.from({ length: Math.max(0, 6 - row.items.length) }, () => <span class="empty"></span>)}
+    {row.trinket && <img class="trinket" src={img.item(version, `${row.trinket}.png`)} alt="" data-item={row.trinket} width="30" height="30" loading="lazy" />}
+  </div>
+  <div class="when">
+    <p class="res">{row.win ? 'Win' : 'Loss'}</p>
+    <p>{row.patch && `${row.patch} · `}{day}</p>
+  </div>
+</li>
+
+<style>
+  .pg {
+    display: grid; grid-template-columns: 48px minmax(120px, 1.2fr) minmax(90px, 1fr) 84px 64px auto 86px; align-items: center; gap: 0.75rem;
+    padding: 0.45rem 0.75rem; border-left: 3px solid transparent; background: rgba(23, 27, 36, 0.78); border-bottom: 1px solid var(--border);
+  }
+  .pg.win { border-left-color: #3b82f6; }
+  .pg.loss { border-left-color: #e05555; }
+  .pg p { margin: 0; }
+  .pc img { display: block; border-radius: 6px; }
+  .pl { font-weight: 700; display: flex; align-items: center; gap: 0.3rem; }
+  .pl img { opacity: 0.8; }
+  .tm { font-size: 0.78rem; color: var(--muted); display: flex; gap: 0.35rem; align-items: center; flex-wrap: wrap; }
+  .lg, .srv { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em; padding: 0 0.3rem; border-radius: 3px; background: rgba(200, 170, 110, 0.15); color: var(--accent); }
+  .srv { background: rgba(120, 140, 170, 0.18); color: #b8c4d6; }
+  .vs { font-size: 0.82rem; color: var(--muted); }
+  .vsc { display: inline-flex; align-items: center; gap: 0.35rem; }
+  .vsc img { border-radius: 4px; }
+  .kda { text-align: center; font-size: 0.88rem; }
+  .kda .dth { color: #e05555; }
+  .ratio { font-size: 0.72rem; color: var(--muted); }
+  .loadout { display: flex; gap: 0.3rem; align-items: center; }
+  .sp { display: grid; gap: 2px; }
+  .sp img { border-radius: 3px; }
+  .ru { position: relative; width: 30px; height: 30px; }
+  .ru .key { background: #0b0e14; border-radius: 50%; }
+  .ru .sub { position: absolute; right: -2px; bottom: -2px; background: #0b0e14; border-radius: 50%; padding: 1px; }
+  .items { display: flex; gap: 3px; align-items: center; }
+  .items img, .items .empty, .itext { width: 30px; height: 30px; border-radius: 4px; }
+  .items .empty { background: rgba(255, 255, 255, 0.05); }
+  .itext { font-size: 0.5rem; line-height: 1; overflow: hidden; background: rgba(255, 255, 255, 0.08); display: grid; place-items: center; text-align: center; color: var(--muted); }
+  .trinket { margin-left: 4px; border-radius: 50% !important; }
+  .when { text-align: right; font-size: 0.74rem; color: var(--muted); }
+  .res { font-weight: 700; font-size: 0.82rem; }
+  .win .res { color: #5b9bff; }
+  .loss .res { color: #e05555; }
+  .muted { color: var(--muted); }
+  @media (width <= 900px) {
+    .pg { grid-template-columns: 44px minmax(0, 1fr) auto; grid-template-areas: 'c who when' 'c kda load' 'items items items'; row-gap: 0.4rem; }
+    .pc { grid-area: c; }
+    .who { grid-area: who; }
+    .when { grid-area: when; }
+    .vs { display: none; }
+    .kda { grid-area: kda; text-align: left; }
+    .loadout { grid-area: load; }
+    .items { grid-area: items; }
+  }
+</style>

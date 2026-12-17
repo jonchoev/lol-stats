@@ -68,7 +68,6 @@ const statRows: [string, string, string?][] = [
   </section>
 
   <Builds champion={champ.id} name={champ.name} />
-  <Combos champ={champ} version={version} />
 
   {proL && (
     <section class="panel pro">
@@ -117,6 +116,8 @@ const statRows: [string, string, string?][] = [
       ))
     }
   </section>
+
+  <Combos champ={champ} version={version} />
 
   <div class="cols">
     <section class="panel">

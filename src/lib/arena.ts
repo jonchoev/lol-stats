@@ -104,3 +104,42 @@ export function arenaTiers(sum: ArenaSummary, minGames: number) {
   });
   return rows;
 }
+
+// Prismatic items: Arena-only items (map 30) with 44xxxx ids in Data Dragon.
+export interface PrismaticItem { id: string; name: string; image: string; stats: string[]; text: string[]; gold: number }
+export async function getPrismaticItems(version: string): Promise<PrismaticItem[]> {
+  try {
+    const res = await fetch(`https://ddragon.leagueoflegends.com/cdn/${version}/data/en_US/item.json`);
+    const data = (await res.json()) as {
+      data: Record<string, { name: string; description: string; image: { full: string }; maps?: Record<string, boolean>; gold: { total: number } }>;
+    };
+    const strip = (s: string) => s
+      .replace(/<\/(passive|active)>/gi, ': ')
+      .replace(/<\/[^>]+>/g, ' ')
+      .replace(/<[^>]+>/g, '')
+      .replace(/:\s*\(/g, ' (')
+      .replace(/\s+([.,%:)])/g, '$1')
+      .replace(/:\s*:/g, ':')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return Object.entries(data.data)
+      .filter(([id, it]) => id.startsWith('44') && id.length === 6 && it.maps?.['30'] && it.name)
+      .map(([id, it]) => {
+        const stats = /<stats>([\s\S]*?)<\/stats>/.exec(it.description)?.[1] ?? '';
+        const rest = it.description.replace(/<stats>[\s\S]*?<\/stats>/, '');
+        return {
+          id,
+          name: it.name,
+          image: it.image.full,
+          gold: it.gold.total,
+          stats: stats.split(/<br\s*\/?>/i).map(strip).filter(Boolean),
+          // each passive/active starts on its own line
+          text: rest.split(/(?:<br\s*\/?>\s*){2,}/i).map(strip).filter(Boolean),
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  } catch (e) {
+    console.warn(`Prismatic items unavailable: ${e}`);
+    return [];
+  }
+}

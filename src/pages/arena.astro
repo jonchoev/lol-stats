@@ -2,7 +2,8 @@
 import Base from '../layouts/Base.astro';
 import { getChampions, latestVersion, img } from '../lib/ddragon';
 import AugCard from '../components/AugCard.astro';
-import { getArenaAugments, arenaTiers, CHAMPION_AUGMENTS, SYNERGIES, isQuest, type ArenaFile } from '../lib/arena';
+import { GUESTS } from '../data/guests';
+import { getArenaAugments, getPrismaticItems, arenaTiers, CHAMPION_AUGMENTS, SYNERGIES, isQuest, type ArenaFile } from '../lib/arena';
 
 const files = import.meta.glob<{ default: ArenaFile }>('../data/arena/*.json', { eager: true });
 const file = files['../data/arena/na1.json']?.default;
@@ -10,6 +11,7 @@ const file = files['../data/arena/na1.json']?.default;
 const sum = file && (file.current.matches >= 100 || !file.previous?.matches) ? file.current : file?.previous ?? null;
 const [champions, version, augments] = await Promise.all([getChampions(), latestVersion(), getArenaAugments()]);
 const champ = Object.fromEntries(champions.map((c) => [c.id, c]));
+const prismatics = await getPrismaticItems(version);
 const augById = new Map(augments.map((a) => [a.id, a]));
 
 const minGames = sum ? Math.max(5, Math.round(sum.matches * 0.01)) : 5;
@@ -20,8 +22,10 @@ const RARITIES = ['Prismatic', 'Gold', 'Silver', 'Special'];
 // Champion-specific: the hand-made list, plus any augment that only one champion has ever picked (10+ games)
 const champOnly = new Set(augments.filter((a) => CHAMPION_AUGMENTS[a.id] || (sum?.augs[String(a.id)]?.pickedBy === 1 && (sum?.augs[String(a.id)]?.games ?? 0) >= 10)).map((a) => a.id));
 const synergyIds = new Set(SYNERGIES.flatMap((g) => g.ids));
+const guestIds = new Set(GUESTS.flatMap((g) => g.augments ?? []));
 const catsOf = (id: number, name: string) =>
-  [champOnly.has(id) && 'champ', synergyIds.has(id) && 'synergy', isQuest(name) && 'quest'].filter(Boolean).join(' ');
+  [champOnly.has(id) && 'champ', synergyIds.has(id) && 'synergy', isQuest(name) && 'quest', guestIds.has(id) && 'guest'].filter(Boolean).join(' ');
+const augOf = (id: number) => augments.find((a) => a.id === id);
 const count = (c: string) => augments.filter((a) => catsOf(a.id, a.name).includes(c)).length;
 const card = { sum, totalPicks, champ, version };
 ---
@@ -32,6 +36,8 @@ const card = { sum, totalPicks, champ, version };
     <div class="tabs" id="tabs">
       <button class="tab active" data-tab="champs">Champion tier list</button>
       <button class="tab" data-tab="augs">Augments ({augments.length})</button>
+      <button class="tab" data-tab="items">Prismatic items ({prismatics.length})</button>
+      <button class="tab" data-tab="guests">Guests of Honor ({GUESTS.length})</button>
     </div>
   </div>
 
@@ -103,6 +109,7 @@ const card = { sum, totalPicks, champ, version };
       <button class="role" data-c="champ">Champion-specific ({count('champ')})</button>
       <button class="role" data-c="synergy">Ability synergies ({synergyIds.size})</button>
       <button class="role" data-c="quest">Quests ({count('quest')})</button>
+      <button class="role" data-c="guest">Guest of Honor ({guestIds.size})</button>
     </div>
     <div class="filters">
       <div class="roles" id="rarity">
@@ -139,8 +146,68 @@ const card = { sum, totalPicks, champ, version };
             </section>
           ))}
         </div>
+        <div id="guestAugList" hidden>
+          {GUESTS.filter((g) => g.augments?.length).map((g) => (
+            <section class="syn-group">
+              <h2>{g.name}: {g.title} <span class="muted small">{g.effect}</span></h2>
+              <ul class="aug-grid">
+                {g.augments!.map(augOf).filter(Boolean).map((a) => <AugCard a={a!} cats={catsOf(a!.id, a!.name)} {...card} />)}
+              </ul>
+            </section>
+          ))}
+        </div>
       </>
     )}
+  </section>
+
+  <section id="items" class="pane" hidden>
+    <div class="filters">
+      <p class="muted small">Arena-only Prismatic items, from Prismatic Item Anvils (or Ornn's shop when he's the Guest of Honor).</p>
+      <input id="itemSearch" type="search" placeholder="Search items…" autocomplete="off" />
+    </div>
+    <ul class="aug-grid" id="itemList">
+      {prismatics.map((it) => (
+        <li class="pitem" data-text={`${it.name} ${it.stats.join(' ')} ${it.text.join(' ')}`.toLowerCase()}>
+          <img src={img.item(version, it.image)} alt="" width="48" height="48" loading="lazy" />
+          <div>
+            <p class="gname">{it.name}</p>
+            {it.stats.length > 0 && <ul class="pstats">{it.stats.map((st) => <li>{st}</li>)}</ul>}
+            {it.text.map((t) => {
+              const m = /^([^:]{2,40}):\s(.*)$/.exec(t);
+              return m ? <p class="geff"><strong>{m[1]}:</strong> {m[2]}</p> : <p class="geff">{t}</p>;
+            })}
+          </div>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section id="guests" class="pane" hidden>
+    <p class="muted small">
+      Each game has two votes, before the shop phases of rounds 2 and 8. The winning Guest of Honor changes the rules for the whole lobby.
+      Riot doesn't publish these as data, so this list is kept by hand (last checked against patch 26.14 notes).
+    </p>
+    <ul class="guest-grid">
+      {GUESTS.map((g) => (
+        <li class="guest">
+          {g.champ && champ[g.champ]
+            ? <img class="gimg" src={img.champion(version, champ[g.champ].image.full)} alt="" width="56" height="56" loading="lazy" />
+            : <span class="gimg ph">{g.name[0]}</span>}
+          <div>
+            <p class="gname">{g.name} <span class="muted">· {g.title}</span></p>
+            <p class="geff">{g.effect}</p>
+            {g.note && <p class="muted small">{g.note}</p>}
+            {g.augments?.length ? (
+              <p class="gaugs">
+                {g.augments.map(augOf).filter(Boolean).map((a) => (
+                  <img class={`aug r-${a!.rarity}`} src={a!.icon} alt={a!.name} title={`${a!.name}: ${a!.desc}`} width="28" height="28" loading="lazy" />
+                ))}
+              </p>
+            ) : null}
+          </div>
+        </li>
+      ))}
+    </ul>
   </section>
 </Base>
 
@@ -170,8 +237,22 @@ const card = { sum, totalPicks, champ, version };
   .aug { border-radius: 6px; border: 1.5px solid var(--border); background: #0008; }
   .filters { display: flex; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin: 0.75rem 0 1rem; }
   .roles, .right { display: flex; gap: 0.4rem; flex-wrap: wrap; }
-  select, #augSearch { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.4rem 0.6rem; font: inherit; }
+  select, #augSearch, #itemSearch { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.4rem 0.6rem; font: inherit; }
   .cats { margin-top: 0.9rem; }
+  .pitem { display: flex; gap: 0.75rem; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem; }
+  .pitem[hidden] { display: none; }
+  .pitem img { border-radius: 6px; border: 2px solid #c77dff; flex-shrink: 0; }
+  .pitem p { margin: 0 0 0.35rem; }
+  .pstats { list-style: none; padding: 0; margin: 0 0 0.4rem; font-size: 0.82rem; color: var(--accent); display: flex; flex-wrap: wrap; gap: 0.1rem 0.8rem; }
+  .filters p { margin: 0; align-self: center; }
+  .guest-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 0.75rem; }
+  .guest { display: flex; gap: 0.8rem; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 0.8rem; }
+  .gimg { border-radius: 8px; border: 2px solid var(--accent); flex-shrink: 0; }
+  .ph { width: 56px; height: 56px; display: grid; place-items: center; font-weight: 800; font-size: 1.4rem; color: var(--accent); background: #0008; }
+  .guest p { margin: 0 0 0.35rem; }
+  .gname { font-weight: 700; }
+  .geff { font-size: 0.9rem; line-height: 1.45; color: #cfd4dd; }
+  .gaugs { display: flex; gap: 0.3rem; flex-wrap: wrap; }
   .aug-grid[hidden] { display: none; }
   .cat-note { margin: -0.4rem 0 0.8rem; }
   .syn-group h2 { font-size: 1rem; margin: 1.2rem 0 0.6rem; display: flex; gap: 0.6rem; align-items: baseline; flex-wrap: wrap; }
@@ -184,13 +265,20 @@ const card = { sum, totalPicks, champ, version };
     if (!b) return;
     document.querySelectorAll('#tabs .tab').forEach((t) => t.classList.toggle('active', t === b));
     document.querySelectorAll<HTMLElement>('.pane').forEach((p) => (p.hidden = p.id !== b.dataset.tab));
-    history.replaceState(null, '', b.dataset.tab === 'augs' ? '#augments' : location.pathname);
+    history.replaceState(null, '', b.dataset.tab === 'champs' ? location.pathname : `#${b.dataset.tab === 'augs' ? 'augments' : b.dataset.tab}`);
+  });
+  if (location.hash === '#items') (document.querySelector('[data-tab="items"]') as HTMLElement)?.click();
+  document.getElementById('itemSearch')?.addEventListener('input', (e) => {
+    const q = (e.target as HTMLInputElement).value.trim().toLowerCase();
+    document.querySelectorAll<HTMLElement>('#itemList .pitem').forEach((li) => (li.hidden = !!q && !(li.dataset.text ?? '').includes(q)));
   });
   if (location.hash === '#augments') (document.querySelector('[data-tab="augs"]') as HTMLElement)?.click();
+  if (location.hash === '#guests') (document.querySelector('[data-tab="guests"]') as HTMLElement)?.click();
 
   const list = document.getElementById('augList');
   const syn = document.getElementById('synList');
-  if (list && syn) {
+  const guestAugs = document.getElementById('guestAugList');
+  if (list && syn && guestAugs) {
     const cards = [...list.children] as HTMLElement[];
     const allCards = [...document.querySelectorAll<HTMLElement>('.aug-card')];
     let rarity = '';
@@ -205,14 +293,15 @@ const card = { sum, totalPicks, champ, version };
         : (a.dataset.name ?? '').localeCompare(b.dataset.name ?? ''));
       for (const c of cards) list.appendChild(c);
       // synergies are shown grouped by mechanic; the other tabs filter the main grid
-      list.hidden = cat === 'synergy';
+      list.hidden = cat === 'synergy' || cat === 'guest';
       syn.hidden = cat !== 'synergy';
+      guestAugs.hidden = cat !== 'guest';
       for (const c of allCards) {
         c.hidden = (rarity !== '' && c.dataset.r !== rarity)
           || (q !== '' && !(c.dataset.text ?? '').includes(q))
-          || (cat !== '' && cat !== 'synergy' && !(c.dataset.cats ?? '').split(' ').includes(cat));
+          || (cat !== '' && cat !== 'synergy' && cat !== 'guest' && !(c.dataset.cats ?? '').split(' ').includes(cat));
       }
-      syn.querySelectorAll<HTMLElement>('.syn-group').forEach((g) => {
+      document.querySelectorAll<HTMLElement>('.syn-group').forEach((g) => {
         g.hidden = !g.querySelector('.aug-card:not([hidden])');
       });
       document.querySelectorAll<HTMLElement>('.cat-note').forEach((n) => (n.hidden = n.dataset.for !== cat));

@@ -18,7 +18,7 @@ const byId = new Map(items.map((i) => [i.id, i]));
 const has = (i: (typeof items)[number], t: string) => i.tags.includes(t);
 
 // Shop sections, in the same order as the in-game shop
-type Cat = 'starter' | 'consumable' | 'boots' | 'boots3' | 'basic' | 'epic' | 'legendary';
+type Cat = 'starter' | 'consumable' | 'boots' | 'boots3' | 'basic' | 'epic' | 'legendary' | 'prismatic';
 // Tier 3 boots upgrade a tier 2 pair (which itself builds from Boots); they only show in the "builds into" row
 const isTier2Boots = (id: string) => (all[id]?.from ?? []).includes('1001');
 const catOf = (i: (typeof items)[number]): Cat | null => {
@@ -34,12 +34,29 @@ const catOf = (i: (typeof items)[number]): Cat | null => {
   if (into.length) return 'epic';
   return 'legendary';
 };
-const SECTIONS: [Cat, string][] = [['starter', 'Starter'], ['basic', 'Basic'], ['epic', 'Epic'], ['legendary', 'Legendary']];
+type Mode = 'sr' | 'arena';
+const MODES: [Mode, string][] = [['sr', "Summoner's Rift"], ['arena', 'Arena']];
+const SECTIONS: Record<Mode, [Cat, string][]> = {
+  sr: [['starter', 'Starter'], ['basic', 'Basic'], ['epic', 'Epic'], ['legendary', 'Legendary']],
+  arena: [['legendary', 'Legendary'], ['prismatic', 'Prismatic (from anvils, not the shop)']],
+};
 const SIDE: [Cat, string][] = [['consumable', 'Consumables'], ['boots', 'Boots']];
-const shop = items
-  .map((i) => ({ ...i, cat: catOf(i) }))
-  .filter((i) => i.cat)
-  .sort((a, b) => a.gold.total - b.gold.total || a.name.localeCompare(b.name));
+// Arena shop: its own copies of items (22xxxx), Prismatic items (44xxxx, from anvils) and a few 4-digit Arena-only items
+const arenaCat = (id: string, i: Item): Cat => {
+  if (i.tags.includes('Consumable')) return 'consumable';
+  if (i.tags.includes('Boots')) return 'boots';
+  if (id.startsWith('44')) return 'prismatic';
+  return 'legendary';
+};
+const arenaItems = Object.entries(all)
+  .filter(([id, i]) => i.maps['30'] && buyable(i) && (/^\d{4}$/.test(id) || /^(22|44)\d{4}$/.test(id)) && !/^(Legendary .* Item|Prismatic Item)$/.test(i.name))
+  .sort((a, b) => (b[0].startsWith('22') ? 1 : 0) - (a[0].startsWith('22') ? 1 : 0) || Number(a[0]) - Number(b[0]))
+  .filter(([, i], k, arr) => arr.findIndex(([, x]) => x.name === i.name) === k)
+  .map(([id, i]) => ({ id, ...i, aram: false, mode: 'arena' as Mode, cat: arenaCat(id, i) as Cat | null }));
+const shop = [
+  ...items.map((i) => ({ ...i, mode: 'sr' as Mode, cat: catOf(i) })).filter((i) => i.cat),
+  ...arenaItems,
+].sort((a, b) => a.gold.total - b.gold.total || a.name.localeCompare(b.name));
 
 // Stat filters, like the shop's left column
 const STATS: [string, string[], string][] = [
@@ -92,8 +109,9 @@ const guess = (i: (typeof items)[number]): string[] => {
 };
 const classesOf = (i: (typeof items)[number]) => {
   const out = new Set<string>();
-  if (iconClass[i.id]) out.add(iconClass[i.id]);
-  const u = usage[i.id];
+  const base = /^22\d{4}$/.test(i.id) ? i.id.slice(2) : i.id;
+  if (iconClass[base]) out.add(iconClass[base]);
+  const u = usage[base];
   if (u) {
     const total = Object.values(u).reduce((a, b) => a + b, 0);
     if (total >= 30) for (const [c, n] of Object.entries(u)) if (n >= 10 && n / total >= 0.3) out.add(c);
@@ -106,8 +124,9 @@ const classesOf = (i: (typeof items)[number]) => {
 const info = Object.fromEntries(shop.map((i) => {
   const t = parseItemText(i.description);
   return [i.id, {
-    a: i.aram, n: i.name, g: i.gold.total, b: (i.gold as { base?: number }).base ?? i.gold.total, s: t.stats, t: t.text, p: i.plaintext,
-    f: (i.from ?? []).filter((x) => byId.has(x)), i: (i.into ?? []).filter((x) => byId.has(x)), m: byId.get(i.id)!.image.full,
+    x: i.aram ? "ARAM only: this item can't be bought on Summoner's Rift." : i.cat === 'prismatic' ? 'Arena only: Prismatic items come from Prismatic Item Anvils (or Ornn as Guest of Honor), not the shop.' : '',
+    n: i.name, g: i.gold.total, b: (i.gold as { base?: number }).base ?? i.gold.total, s: t.stats, t: t.text, p: i.plaintext,
+    f: (i.from ?? []).filter((x) => byId.has(x)), i: (i.into ?? []).filter((x) => byId.has(x)), m: i.image.full,
   }];
 }));
 // Items that transform from another one (Archangel's Staff -> Seraph's Embrace, Tear -> ... , support quest items).
@@ -119,7 +138,7 @@ for (let added = true; added; ) {
     const src = String(i.specialRecipe);
     if (info[id] || !info[src]) continue;
     const t = parseItemText(i.description);
-    info[id] = { a: info[src].a, n: i.name, g: i.gold.total, b: 0, s: t.stats, t: t.text, p: i.plaintext, f: [src], i: [], m: i.image.full };
+    info[id] = { x: info[src].x, n: i.name, g: i.gold.total, b: 0, s: t.stats, t: t.text, p: i.plaintext, f: [src], i: [], m: i.image.full };
     if (!info[src].i.includes(id)) info[src].i.push(id);
     added = true;
   }
@@ -132,39 +151,20 @@ for (const [id, d] of Object.entries(info)) {
     if (!info[x].i.includes(id)) info[x].i.push(id);
   }
 }
-const first = shop.find((i) => i.cat === 'legendary')?.id ?? shop[0].id;
+const firsts = Object.fromEntries(MODES.map(([m]) => [m, shop.find((i) => i.mode === m && i.cat === 'legendary')?.id ?? shop.find((i) => i.mode === m)!.id]));
+const first = firsts.sr;
 
-// Recommended tab: each champion's most played role and its most common items in our ranked games
-type E = { key: string; games: number; winRate: number };
-const top = (list: unknown, n: number) => ((list as E[]) ?? []).filter((e) => e.games >= 2).slice(0, n);
-const rec: Record<string, { n: string; img: string; role: string; games: number; start: string[]; boots: string[]; core: string[]; more: string[] }> = {};
-for (const [champId, roles] of Object.entries(buildFiles['../data/builds/na1.json']?.default.champions ?? {})) {
-  const c = champions.find((x) => x.id === champId);
-  const r = [...roles].sort((x, y) => Number(y.games) - Number(x.games))[0] as Record<string, unknown>;
-  if (!c || !r || Number(r.games) < 10) continue;
-  const ok = (id: string) => !!info[id];
-  const core = top(r.core, 1)[0]?.key.split(',').filter(ok) ?? [];
-  const more = [...new Set([...top(r.slot4, 3), ...top(r.slot5, 3), ...top(r.slot6, 3)].map((e) => e.key))].filter((id) => ok(id) && !core.includes(id)).slice(0, 6);
-  rec[champId] = {
-    n: c.name, img: c.image.full, role: String(r.role), games: Number(r.games),
-    start: [...new Set(top(r.starting, 1)[0]?.key.split(',') ?? [])].filter(ok),
-    boots: top(r.boots, 3).map((e) => e.key).filter(ok),
-    core, more,
-  };
-}
-const recList = Object.entries(rec).sort((a, b) => a[1].n.localeCompare(b[1].n));
-const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mid', BOTTOM: 'Bot', UTILITY: 'Support' };
 ---
 
-<Base title="Items" description="Every Summoner's Rift item, laid out like the in-game shop, with stats, costs, build paths and recommended items per champion.">
+<Base title="Items" description="Every Summoner's Rift and Arena item, laid out like the in-game shop, with stats, costs and build paths.">
   <div class="shop-wrap">
   <aside class="side" aria-label="Consumables and boots">
-      {SIDE.map(([cat, label]) => (
-        <div class="sec" data-sec={cat}>
+      {MODES.map(([mode]) => SIDE.map(([cat, label]) => (
+        <div class="sec" data-sec={cat} data-mode={mode} hidden={mode !== 'sr'}>
           <h2>{label}</h2>
           <ul class="items">
-              {shop.filter((i) => i.cat === cat).map((i) => (
-                    <li data-id={i.id} data-name={i.name.toLowerCase()} data-tags={i.tags.join(',')} data-cls={classesOf(i).join(',')}>
+              {shop.filter((i) => i.mode === mode && i.cat === cat).map((i) => (
+                    <li data-id={i.id} data-mode={i.mode} data-name={i.name.toLowerCase()} data-tags={i.tags.join(',')} data-cls={classesOf(i).join(',')}>
                       <button class:list={['it', { sel: i.id === first, aram: i.aram }]} data-item={i.id} aria-label={`${i.name}, ${i.gold.total} gold${i.aram ? ', ARAM only' : ''}`}>
                         <img src={img.item(version, i.image.full)} alt="" width="40" height="40" loading="lazy" />
                         {i.aram && <span class="aram-tag">ARAM</span>}
@@ -174,13 +174,12 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
                   ))}
           </ul>
         </div>
-      ))}
+      )))}
     </aside>
   <section class="shop">
     <div class="shop-main">
       <nav class="stabs" role="tablist">
-        <button class="stab" data-tab="rec" role="tab">Recommended</button>
-        <button class="stab active" data-tab="all" role="tab">All items</button>
+        {MODES.map(([m, label]) => <button class:list={['stab', { active: m === 'sr' }]} data-tab={m} role="tab">{label}</button>)}
       </nav>
 
       <div class="pane" id="pane-all">
@@ -211,12 +210,12 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
             ))}
           </aside>
           <div class="grid" id="grid">
-            {SECTIONS.map(([cat, label]) => (
-              <div class="sec" data-sec={cat}>
+            {MODES.map(([mode]) => SECTIONS[mode].map(([cat, label]) => (
+              <div class="sec" data-sec={cat} data-mode={mode} hidden={mode !== 'sr'}>
                 <h2>{label}</h2>
                 <ul class="items">
-                  {shop.filter((i) => i.cat === cat).map((i) => (
-                    <li data-id={i.id} data-name={i.name.toLowerCase()} data-tags={i.tags.join(',')} data-cls={classesOf(i).join(',')}>
+                  {shop.filter((i) => i.mode === mode && i.cat === cat).map((i) => (
+                    <li data-id={i.id} data-mode={i.mode} data-name={i.name.toLowerCase()} data-tags={i.tags.join(',')} data-cls={classesOf(i).join(',')}>
                       <button class:list={['it', { sel: i.id === first, aram: i.aram }]} data-item={i.id} aria-label={`${i.name}, ${i.gold.total} gold${i.aram ? ', ARAM only' : ''}`}>
                         <img src={img.item(version, i.image.full)} alt="" width="40" height="40" loading="lazy" />
                         {i.aram && <span class="aram-tag">ARAM</span>}
@@ -226,26 +225,12 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
                   ))}
                 </ul>
               </div>
-            ))}
+            )))}
             <p class="none" id="none" hidden>No items match.</p>
           </div>
         </div>
       </div>
 
-      <div class="pane" id="pane-rec" hidden>
-        <div class="rec-pick">
-          <img id="recImg" src="" alt="" width="44" height="44" />
-          <label>
-            <span class="sr">Champion</span>
-            <select id="recChamp" aria-label="Champion">
-              {recList.map(([id, r]) => <option value={id}>{r.n}</option>)}
-            </select>
-          </label>
-          <span class="rec-meta" id="recMeta"></span>
-        </div>
-        <div id="recBody"></div>
-        <p class="rec-note">Most common items for this champion's main role in NA Emerald+ ranked games this patch.</p>
-      </div>
     </div>
 
     <aside class="detail" id="detail" aria-live="polite">
@@ -259,7 +244,7 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
           <p class="dcost"><img src="/stats/gold.webp" alt="" width="18" height="18" class="coin" /><span id="dCost"></span> <span class="dbase" id="dBase"></span></p>
         </div>
       </div>
-      <p class="aram-note" id="dAram" hidden>ARAM only: this item can't be bought on Summoner's Rift.</p>
+      <p class="aram-note" id="dAram" hidden></p>
       <ul class="dstats" id="dStats"></ul>
       <div class="dtext" id="dText"></div>
     </aside>
@@ -267,7 +252,7 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
   </div>
 </Base>
 
-<script define:vars={{ info, version, first, rec, ROLE_NAME }}>
+<script define:vars={{ info, version, first, firsts }}>
   const icon = (id) => `https://ddragon.leagueoflegends.com/cdn/${version}/img/item/${info[id].m}`;
   const $ = (id) => document.getElementById(id);
   const STAT_ICON = [
@@ -311,7 +296,8 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
     if (need > room) tr.style.zoom = String(Math.max(0.55, room / need));
     $('dImg').src = icon(id);
     $('dName').textContent = d.n;
-    $('dAram').hidden = !d.a;
+    $('dAram').hidden = !d.x;
+    $('dAram').textContent = d.x;
     $('dCost').textContent = d.g;
     $('dBase').textContent = d.f.length && d.b ? `(${d.b} to combine)` : d.f.length ? `(upgrades from ${info[d.f[0]].n})` : '';
     $('dStats').replaceChildren(...d.s.map((s) => {
@@ -342,46 +328,17 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
   });
   show(first);
 
-  // Tabs
-  document.querySelectorAll('.stab').forEach((t) => t.addEventListener('click', () => {
-    document.querySelectorAll('.stab').forEach((x) => x.classList.toggle('active', x === t));
-    $('pane-all').hidden = t.dataset.tab !== 'all';
-    $('pane-rec').hidden = t.dataset.tab !== 'rec';
-    history.replaceState(null, '', t.dataset.tab === 'rec' ? `#${$('recChamp').value}` : location.pathname);
-  }));
-
-  // Recommended tab
-  const row = (label, ids) => {
-    if (!ids.length) return '';
-    return `<div class="sec"><h2>${label}</h2><ul class="items">${ids.map((id) => `<li><button class="it" data-id="${id}" title="${info[id].n}"><img src="${icon(id)}" alt="" width="46" height="46"><span class="cost">${info[id].g}</span></button></li>`).join('')}</ul></div>`;
-  };
-  const showRec = (champ) => {
-    const r = rec[champ];
-    if (!r) return;
-    $('recChamp').value = champ;
-    $('recImg').src = `https://ddragon.leagueoflegends.com/cdn/${version}/img/champion/${r.img}`;
-    $('recMeta').textContent = `${ROLE_NAME[r.role] ?? r.role} · ${r.games.toLocaleString()} games`;
-    $('recBody').innerHTML = row('Starting items', r.start) + row('Boots', r.boots) + row('Core build', r.core) + row('Situational (4th to 6th item)', r.more);
-    const firstCore = r.core[0] ?? r.start[0];
-    if (firstCore) show(firstCore);
-  };
-  $('recChamp').addEventListener('change', (e) => { showRec(e.target.value); history.replaceState(null, '', `#${e.target.value}`); });
-  const hash = decodeURIComponent(location.hash.slice(1));
-  if (rec[hash]) { document.querySelector('.stab[data-tab="rec"]').click(); showRec(hash); }
-  else showRec($('recChamp').value);
-  if (!rec[hash]) show(first);
-
   // Search, class and stat filters
-  let q = '', f = '', c = '';
+  let q = '', f = '', c = '', mode = 'sr';
   const lis = [...document.querySelectorAll('#grid li, .side li')];
   const apply = () => {
     const want = f ? f.split(',') : [];
     for (const li of lis) {
       const tags = li.dataset.tags.split(',');
-      li.hidden = (q && !li.dataset.name.includes(q)) || (want.length && !want.some((t) => tags.includes(t)))
+      li.hidden = li.dataset.mode !== mode || (q && !li.dataset.name.includes(q)) || (want.length && !want.some((t) => tags.includes(t)))
         || (c && !li.dataset.cls.split(',').includes(c));
     }
-    document.querySelectorAll('#grid .sec, .side .sec').forEach((s) => (s.hidden = !s.querySelector('li:not([hidden])')));
+    document.querySelectorAll('#grid .sec, .side .sec').forEach((s) => (s.hidden = s.dataset.mode !== mode || !s.querySelector('li:not([hidden])')));
     $('none').hidden = lis.some((li) => !li.hidden);
   };
   $('search').addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); apply(); });
@@ -400,6 +357,17 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
     document.querySelectorAll('.f').forEach((x) => x.classList.toggle('active', x === b));
     apply();
   });
+
+  // Summoner's Rift / Arena tabs: the grid, consumables and boots all switch together
+  const setMode = (m) => {
+    mode = m;
+    document.querySelectorAll('.stab').forEach((x) => x.classList.toggle('active', x.dataset.tab === m));
+    apply();
+    show(firsts[m]);
+    history.replaceState(null, '', m === 'sr' ? location.pathname : `#${m}`);
+  };
+  document.querySelectorAll('.stab').forEach((t) => t.addEventListener('click', () => setMode(t.dataset.tab)));
+  if (location.hash === '#arena') setMode('arena');
 </script>
 
 <style is:global>
@@ -513,12 +481,6 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
   .dstats:empty { display: none; }
   .dstats :global(li) { display: flex; align-items: center; gap: 0.5rem; }
   .dstats :global(.dot) { width: 18px; height: 18px; display: inline-block; }
-  .rec-pick { display: flex; align-items: center; gap: 0.8rem; padding: 0.9rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  .rec-pick > img { border: 1px solid var(--teal-dim); }
-  .rec-pick select { background: #0a1a1f; color: var(--cream); border: 1px solid #3b5157; padding: 0.45rem 0.6rem; font: inherit; font-size: 1rem; }
-  .rec-meta { color: var(--ink); font-size: 0.9rem; }
-  #recBody { padding: 0 0.9rem; }
-  .rec-note { color: var(--ink); font-size: 0.8rem; padding: 0.4rem 0.9rem 1rem; margin: 0; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   @media (width <= 900px) {
     .shop-wrap { grid-template-columns: minmax(0, 1fr); }

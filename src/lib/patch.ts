@@ -3,6 +3,8 @@
 // It does not carry most ability damage numbers, so the official notes link covers the rest.
 import { parseItemText } from './ddragon';
 
+const ABILITY_FILES = import.meta.glob<{ default: { champs: Record<string, Change[]> } }>('../data/patch/*.json', { eager: true });
+
 const BASE = 'https://ddragon.leagueoflegends.com';
 const cache = new Map<string, Promise<any>>();
 const get = (url: string) => {
@@ -104,6 +106,21 @@ export async function patchDiff(version: string, prev: string): Promise<PatchDif
     const had = new Set(a.skins.map((s: any) => s.num));
     for (const s of b.skins) if (!had.has(s.num) && s.parentSkin == null && s.num !== 0) skins.push({ champ: id, champName: b.name, name: s.name, num: s.num });
   }
+  // Ability numbers from the full game files (scripts/patch-data.mjs), which Data Dragon doesn't have.
+  const extra = ABILITY_FILES[`../data/patch/${version}.json`]?.default.champs ?? {};
+  for (const [id, lines] of Object.entries(extra)) {
+    const add = lines.filter((l) => !l.label.startsWith('Base stats:'));
+    if (!add.length) continue;
+    let c = champs.find((x) => x.id === id);
+    if (!c) {
+      const b = cB.data[id];
+      if (!b) continue;
+      c = { id, name: b.name, image: b.image.full, isNew: false, changes: [] };
+      champs.push(c);
+    }
+    // the game-file numbers replace Data Dragon's cooldown/cost lines and the "see official notes" hints
+    c.changes = [...c.changes.filter((x) => !x.note?.startsWith('Ability values') && !/ (cooldown|cost)$/.test(x.label)), ...add];
+  }
   champs.sort((x, y) => Number(y.isNew) - Number(x.isNew) || x.name.localeCompare(y.name));
 
   // Items: Summoner's Rift and Arena copies share a name; report each name once.
@@ -145,4 +162,19 @@ export async function patchDiff(version: string, prev: string): Promise<PatchDif
   }
 
   return { version, prev, label: patchLabel(version), officialUrl: officialUrl(version), champs, items, runes, skins };
+}
+
+/** +1 when a number went up, -1 when down, 0 otherwise (cooldowns and costs count the other way round). */
+export function direction(ch: Change): number {
+  const num = (s?: string) => (s ? parseFloat(s.replace(/^[^\d.-]*/, '').split('/')[0]) : NaN);
+  const a = num(ch.before), b = num(ch.after);
+  if (isNaN(a) || isNaN(b) || a === b) return 0;
+  return (b > a) !== /cooldown|cost/i.test(ch.label) ? 1 : -1;
+}
+
+/** Buff, Nerf, Mixed or Adjusted, from the numbers that changed. */
+export function verdict(changes: Change[]): 'Buff' | 'Nerf' | 'Mixed' | 'Adjusted' {
+  const d = changes.map(direction);
+  const up = d.filter((x) => x > 0).length, down = d.filter((x) => x < 0).length;
+  return up && down ? 'Mixed' : up ? 'Buff' : down ? 'Nerf' : 'Adjusted';
 }

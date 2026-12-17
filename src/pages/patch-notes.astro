@@ -2,7 +2,7 @@
 import Base from '../layouts/Base.astro';
 import { getVersions, patchDiff, patchLabel } from '../lib/patch';
 import { img } from '../lib/ddragon';
-import Line from '../components/PatchLine.astro';
+import Tile from '../components/PatchTile.astro';
 
 const versions = await getVersions(4);
 const patches = await Promise.all(versions.slice(0, 3).map((v, i) => patchDiff(v, versions[i + 1])));
@@ -26,9 +26,10 @@ const count = (p: (typeof patches)[number]) => p.champs.length + p.items.length 
     <section class="patch" data-patch={p.label} hidden={i !== 0}>
       <div class="intro">
         <p>
-          Everything Riot changed in the game files between patch {patchLabel(p.prev)} and {p.label}: base stats, cooldowns, costs,
-          ranges, item stats and text, runes and new skins. Exact ability damage numbers aren't in those files, so check the{' '}
-          <a href={p.officialUrl} target="_blank" rel="noopener">official patch {p.label} notes</a> for those and for Riot's reasoning.
+          Every change we could find in the game files between patch {patchLabel(p.prev)} and {p.label}: ability numbers, base stats,
+          item stats and text, runes and new skins. Hover over a champion, item or rune to see exactly what changed. For Riot's
+          reasons behind each change, see the{' '}
+          <a href={p.officialUrl} target="_blank" rel="noopener">official patch {p.label} notes</a>.
         </p>
         <div class="jump">
           <a href={`#champs-${i}`}>Champions <b>{p.champs.length}</b></a>
@@ -41,47 +42,27 @@ const count = (p: (typeof patches)[number]) => p.champs.length + p.items.length 
 
       {p.champs.length > 0 && (
         <h2 id={`champs-${i}`}>Champions</h2>
-        <div class="cards">
+        <ul class="tiles">
           {p.champs.map((c) => (
-            <article class="card">
-              <a class="chead" href={`/champions/${c.id}`}>
-                <img src={img.champion(p.version, c.image)} alt="" width="44" height="44" loading="lazy" />
-                <h3>{c.name}</h3>
-                {c.isNew && <span class="tag new">New champion</span>}
-              </a>
-              <ul class="changes">{c.changes.map((ch) => <Line ch={ch} />)}</ul>
-            </article>
+            <Tile name={c.name} img={img.champion(p.version, c.image)} href={`/champions/${c.id}`} tag={c.isNew ? 'New champion' : undefined} changes={c.changes} />
           ))}
-        </div>
+        </ul>
       )}
 
       {p.items.length > 0 && (
         <h2 id={`items-${i}`}>Items</h2>
-        <div class="cards">
+        <ul class="tiles">
           {p.items.map((it) => (
-            <article class="card">
-              <div class="chead">
-                <img src={img.item(it.removed ? p.prev : p.version, it.image)} alt="" width="44" height="44" loading="lazy" data-item={it.removed ? undefined : it.id} />
-                <h3>{it.name}</h3>
-                {it.isNew && <span class="tag new">New</span>}
-                {it.removed && <span class="tag gone">Removed</span>}
-              </div>
-              {it.changes.length > 0 && <ul class="changes">{it.changes.map((ch) => <Line ch={ch} />)}</ul>}
-            </article>
+            <Tile name={it.name} img={img.item(it.removed ? p.prev : p.version, it.image)} tag={it.isNew ? 'New' : it.removed ? 'Removed' : undefined} changes={it.changes} />
           ))}
-        </div>
+        </ul>
       )}
 
       {p.runes.length > 0 && (
         <h2 id={`runes-${i}`}>Runes</h2>
-        <div class="cards">
-          {p.runes.map((r) => (
-            <article class="card">
-              <div class="chead"><img src={RUNE_IMG + r.icon} alt="" width="44" height="44" loading="lazy" /><h3>{r.name}</h3></div>
-              <ul class="changes">{r.changes.map((ch) => <Line ch={ch} />)}</ul>
-            </article>
-          ))}
-        </div>
+        <ul class="tiles">
+          {p.runes.map((r) => <Tile name={r.name} img={RUNE_IMG + r.icon} changes={r.changes} />)}
+        </ul>
       )}
 
       {p.skins.length > 0 && (
@@ -111,6 +92,32 @@ const count = (p: (typeof patches)[number]) => p.champs.length + p.items.length 
   tabs.forEach((t) => t.addEventListener('click', () => { show(t.dataset.p!); history.replaceState(null, '', `#${t.dataset.p}`); }));
   const h = decodeURIComponent(location.hash.slice(1));
   if (tabs.some((t) => t.dataset.p === h)) show(h);
+
+  // Keep each hover card on screen, and let touch screens open it with a first tap.
+  const touch = matchMedia('(hover: none)').matches;
+  document.querySelectorAll<HTMLElement>('.tile').forEach((t) => {
+    const pop = t.querySelector<HTMLElement>('.pop')!;
+    const place = () => {
+      pop.style.left = '50%';
+      pop.style.transform = 'translateX(-50%)';
+      const r = pop.getBoundingClientRect();
+      const shift = r.left < 8 ? 8 - r.left : r.right > innerWidth - 8 ? innerWidth - 8 - r.right : 0;
+      if (shift) pop.style.transform = `translateX(calc(-50% + ${shift}px))`;
+    };
+    t.addEventListener('mouseenter', place);
+    t.addEventListener('focusin', place);
+    if (touch) t.querySelector('.face')!.addEventListener('click', (e) => {
+      if (!t.classList.contains('open')) {
+        e.preventDefault();
+        document.querySelectorAll('.tile.open').forEach((o) => o.classList.remove('open'));
+        t.classList.add('open');
+        place();
+      }
+    });
+  });
+  if (touch) document.addEventListener('click', (e) => {
+    if (!(e.target as HTMLElement).closest('.tile')) document.querySelectorAll('.tile.open').forEach((o) => o.classList.remove('open'));
+  });
 </script>
 
 <style>
@@ -131,7 +138,7 @@ const count = (p: (typeof patches)[number]) => p.champs.length + p.items.length 
   .jump a { text-decoration: none; padding: 0.3rem 0.7rem; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); color: var(--muted); font-size: 0.9rem; }
   .jump b { color: var(--text); margin-left: 0.25rem; }
   h2 { margin: 1.75rem 0 0.75rem; font-size: 1.25rem; border-bottom: 1px solid var(--border); padding-bottom: 0.4rem; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 0.9rem; }
+  .tiles { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 0.7rem; }
   .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 0.85rem 1rem; }
   .chead { display: flex; align-items: center; gap: 0.7rem; text-decoration: none; }
   .chead img { border-radius: 6px; border: 1px solid var(--border); }

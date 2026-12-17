@@ -1,0 +1,51 @@
+---
+// One changed champion, item or rune: a small icon tile; hovering (or tapping) shows every change.
+import type { Change } from '../lib/patch';
+import { verdict } from '../lib/patch';
+import Line from './PatchLine.astro';
+
+interface Props { name: string; img: string; href?: string; tag?: 'New' | 'Removed' | 'New champion'; changes: Change[] }
+const { name, img, href, tag, changes } = Astro.props;
+const v = tag ? tag : changes.length ? verdict(changes) : 'Adjusted';
+const cls = v === 'Buff' || v.startsWith('New') ? 'buff' : v === 'Nerf' || v === 'Removed' ? 'nerf' : v === 'Mixed' ? 'mixed' : 'adj';
+const Tag = href ? 'a' : 'div';
+---
+<li class="tile">
+  <Tag class="face" href={href} tabindex="0" aria-label={`${name}: ${v}`}>
+    <img src={img} alt="" width="56" height="56" loading="lazy" />
+    <span class="tname">{name}</span>
+    <span class={`badge ${cls}`}>{v}</span>
+  </Tag>
+  <div class="pop" role="tooltip">
+    <p class="ptitle"><img src={img} alt="" width="32" height="32" loading="lazy" /> {name} <span class={`badge ${cls}`}>{v}</span></p>
+    {changes.length ? <ul class="changes">{changes.map((ch) => <Line ch={ch} />)}</ul> : <p class="muted small">No details in the game files.</p>}
+  </div>
+</li>
+<style>
+  .tile { position: relative; list-style: none; }
+  .face {
+    display: flex; flex-direction: column; align-items: center; gap: 0.3rem; padding: 0.6rem 0.3rem 0.5rem;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px; text-decoration: none; color: var(--text);
+    cursor: default; transition: border-color 0.15s, transform 0.15s;
+  }
+  a.face { cursor: pointer; }
+  .face img { border-radius: 8px; border: 1px solid var(--border); }
+  .tname { font-size: 0.82rem; font-weight: 600; text-align: center; line-height: 1.2; }
+  .badge { font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.05rem 0.45rem; border-radius: 999px; }
+  .buff { background: #1f5f3a; color: #b6f0c9; }
+  .nerf { background: #5f1f24; color: #f3b9bd; }
+  .mixed { background: #5a4a1a; color: #f3dc9b; }
+  .adj { background: #2a3140; color: #c3cad6; }
+  .pop {
+    position: absolute; z-index: 50; top: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+    width: min(380px, 90vw); padding: 0.8rem 0.9rem; border-radius: 10px;
+    background: #121722; border: 1px solid var(--accent); box-shadow: 0 12px 32px #000a;
+    opacity: 0; visibility: hidden; transition: opacity 0.12s; pointer-events: none;
+  }
+  .tile:hover .pop, .tile:focus-within .pop, .tile.open .pop { opacity: 1; visibility: visible; }
+  .tile:hover .face, .tile:focus-within .face, .tile.open .face { border-color: var(--accent); transform: translateY(-2px); }
+  .ptitle { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.5rem; font-weight: 700; }
+  .ptitle img { border-radius: 6px; }
+  .changes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.88rem; max-height: 60vh; overflow: auto; }
+  .small { font-size: 0.85rem; }
+</style>

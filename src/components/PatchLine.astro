@@ -1,11 +1,10 @@
 ---
 import type { Change } from '../lib/patch';
 const { ch } = Astro.props as { ch: Change };
-const num = (s?: string) => (s ? parseFloat(s.split('/')[0]) : NaN);
-// Arrow color: green if a number went up, red if down. Cooldowns and costs read the other way round.
-const flip = /cooldown|cost/i.test(ch.label);
-const a = num(ch.before), b = num(ch.after);
-const dir = isNaN(a) || isNaN(b) || a === b ? '' : (b > a) !== flip ? 'up' : 'down';
+import { direction } from '../lib/patch';
+// Arrow color: green for a buff, red for a nerf (cooldowns and costs going down count as buffs).
+const d = direction(ch);
+const dir = d > 0 ? 'up' : d < 0 ? 'down' : '';
 ---
 <li class="line">
   <span class="lbl">{ch.label}</span>

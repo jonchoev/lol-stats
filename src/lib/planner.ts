@@ -9,7 +9,7 @@ interface Counted { key: string; games: number; winRate: number }
 interface BuildRole {
   role: string; games: number; winRate: number;
   core: Counted[]; slot4: Counted[]; slot5: Counted[]; slot6: Counted[];
-  starting: Counted[]; boots: Counted[]; vs?: [string, number, number][];
+  starting: Counted[]; boots: Counted[]; vs?: [string, number, number][]; with?: [string, number, number][];
 }
 export interface LabRole {
   g: number; w: number; sd?: Record<string, Pair2>; it: Record<string, Pair3>; st: [string, Pair2][];
@@ -39,7 +39,7 @@ const HEALERS = new Set(['Soraka', 'Yuumi', 'Sona', 'Nami', 'Aatrox', 'Vladimir'
 export async function plannerMeta() {
   const [champs, items, version] = await Promise.all([getChampions(), getAllItems(), latestVersion()]);
   const details = await Promise.all(champs.map((c) => getChampion(c.id)));
-  const roleGames = (id: string) => (BUILDS?.champions[id] ?? []).map((r) => [r.role, r.games] as [string, number]);
+  const roleGames = (id: string) => (BUILDS?.champions[id] ?? []).map((r) => [r.role, r.games, Math.round(r.winRate * r.games)] as [string, number, number]);
 
   // champion profiles: [games, phys/min, magic/min, true/min, heal/min, mitigated/min, cc s/min]
   const prof: Record<string, number[]> = {};
@@ -141,12 +141,13 @@ export function plannerChamp(id: string) {
       starting: r.starting.map((c) => [c.key, c.games, c.winRate]),
       boots: r.boots.map((c) => [c.key, c.games, c.winRate]),
       vs: r.vs ?? [],
+      with: r.with ?? [],
       lab: LAB?.champs[id]?.[r.role] ?? null,
     };
   }
   // a role only in the planner data (rare)
   for (const [role, l] of Object.entries(LAB?.champs[id] ?? {})) {
-    if (!roles[role]) roles[role] = { games: l.g, winRate: l.w / l.g, core: [], later: [], slots: [0, 0, 0], starting: [], boots: [], vs: [], lab: l };
+    if (!roles[role]) roles[role] = { games: l.g, winRate: l.w / l.g, core: [], later: [], slots: [0, 0, 0], starting: [], boots: [], vs: [], with: [], lab: l };
   }
   return roles;
 }

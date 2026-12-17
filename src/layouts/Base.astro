@@ -156,6 +156,52 @@ const { title, description = 'Fast, ad-free League of Legends champion info and 
       });
       document.addEventListener('scroll', () => { tip.hidden = true; current = null; }, true);
     </script>
+    <div id="itemCard" hidden></div>
+    <script define:vars={{ ddVersion }}>
+      // Hover card for any element with data-item="<item id>": cost, recipe, stats, passives.
+      const card = document.getElementById('itemCard');
+      let info = null;
+      let loading = null;
+      let shown = null;
+      const load = () => (loading ??= fetch('/item-info.json').then((r) => r.json()).then((d) => (info = d)));
+      const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+      const icon = (f) => `https://ddragon.leagueoflegends.com/cdn/${ddVersion}/img/item/${f}`;
+      const render = (id) => {
+        const it = info?.[id];
+        if (!it) return false;
+        const recipe = it.f.map((c) => info[c]).filter(Boolean);
+        card.innerHTML = `
+          <div class="ic-head"><img src="${icon(it.i)}" width="40" height="40" alt="">
+            <div><p class="ic-name">${esc(it.n)}</p><p class="ic-gold">${it.g.toLocaleString()} gold${recipe.length && it.b ? ` <span>(${it.b} combine)</span>` : ''}</p></div></div>
+          ${recipe.length ? `<div class="ic-recipe">${recipe.map((c) => `<span><img src="${icon(c.i)}" width="22" height="22" alt="">${esc(c.n)} <em>${c.g}</em></span>`).join('')}</div>` : ''}
+          ${it.s.length ? `<ul class="ic-stats">${it.s.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+          ${it.t.map((x) => { const m = /^([^:]{2,40}):\s(.*)$/.exec(x); return `<p class="ic-text">${m ? `<strong>${esc(m[1])}:</strong> ${esc(m[2])}` : esc(x)}</p>`; }).join('')}`;
+        return true;
+      };
+      const place = (el) => {
+        const host = el.closest('dialog[open]') ?? document.body;
+        if (card.parentElement !== host) host.appendChild(card);
+        card.hidden = false;
+        const r = el.getBoundingClientRect();
+        const w = card.offsetWidth, h = card.offsetHeight;
+        let left = r.right + 10;
+        if (left + w > window.innerWidth - 8) left = r.left - w - 10;
+        if (left < 8) left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left));
+        let top = Math.min(window.innerHeight - h - 8, r.top);
+        card.style.left = `${left}px`;
+        card.style.top = `${Math.max(8, top)}px`;
+      };
+      document.addEventListener('pointerover', async (e) => {
+        const el = e.target.closest?.('[data-item]');
+        if (el === shown) return;
+        shown = el;
+        if (!el) { card.hidden = true; return; }
+        if (!info) await load();
+        if (shown !== el) return;
+        if (render(el.dataset.item)) place(el); else card.hidden = true;
+      });
+      document.addEventListener('scroll', () => { card.hidden = true; shown = null; }, true);
+    </script>
   </body>
 </html>
 
@@ -204,6 +250,23 @@ const { title, description = 'Fast, ad-free League of Legends champion info and 
   #suggest .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #suggest .tg { color: var(--muted); }
   #suggest .rc { font-size: 0.7rem; color: var(--muted); }
+  #itemCard {
+    position: fixed; z-index: 1001; width: 320px; max-height: calc(100vh - 16px); overflow: hidden;
+    background: #0b0e14f2; border: 1px solid var(--accent); border-radius: 8px; padding: 0.7rem 0.8rem;
+    font-size: 0.82rem; line-height: 1.45; color: #cfd4dd; pointer-events: none; box-shadow: 0 8px 24px #000a;
+  }
+  #itemCard p { margin: 0 0 0.35rem; }
+  #itemCard img { border-radius: 4px; border: 1px solid var(--border); }
+  .ic-head { display: flex; gap: 0.6rem; align-items: center; margin-bottom: 0.45rem; }
+  .ic-name { font-weight: 700; color: var(--text); font-size: 0.95rem; margin: 0 !important; }
+  .ic-gold { color: var(--accent); margin: 0 !important; }
+  .ic-gold span { color: var(--muted); }
+  .ic-recipe { display: flex; flex-wrap: wrap; gap: 0.3rem 0.7rem; padding: 0.35rem 0; margin-bottom: 0.4rem; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .ic-recipe span { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .ic-recipe em { font-style: normal; color: var(--accent); }
+  .ic-stats { list-style: none; padding: 0; margin: 0 0 0.45rem; color: var(--accent); }
+  .ic-text strong { color: var(--text); }
+  [data-item] { cursor: help; }
   #tip {
     position: fixed; z-index: 1000; pointer-events: none; max-width: 260px;
     background: #000e; color: var(--text); border: 1px solid var(--border); border-radius: 6px;

@@ -164,7 +164,7 @@ const card = { sum, totalPicks, champ, version };
     <ul class="aug-grid" id="itemList">
       {prismatics.map((it) => (
         <li class="pitem" data-text={`${it.name} ${it.stats.join(' ')} ${it.text.join(' ')}`.toLowerCase()}>
-          <img src={img.item(version, it.image)} alt="" width="48" height="48" loading="lazy" />
+          <img src={img.item(version, it.image)} alt="" data-item={it.id} width="48" height="48" loading="lazy" />
           <div>
             <p class="gname">{it.name}</p>
             {it.stats.length > 0 && <ul class="pstats">{it.stats.map((st) => <li>{st}</li>)}</ul>}

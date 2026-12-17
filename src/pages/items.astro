@@ -23,7 +23,7 @@ const other = items.filter((i) => !finished.includes(i));
             <li data-name={i.name.toLowerCase()}>
               <details>
                 <summary>
-                  <img src={img.item(version, i.image.full)} alt="" width="40" height="40" loading="lazy" />
+                  <img src={img.item(version, i.image.full)} alt="" data-item={i.id} width="40" height="40" loading="lazy" />
                   <span class="name">{i.name}</span>
                   <span class="gold">{i.gold.total}g</span>
                 </summary>

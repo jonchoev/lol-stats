@@ -173,3 +173,29 @@ export async function getTier3Boots(): Promise<string[]> {
     .filter(([, i]) => i.from?.some((f) => tier2.has(f)))
     .map(([id]) => id);
 }
+
+/** Split an item description into stat lines and passive/active paragraphs ("Name: text"). */
+export function parseItemText(description: string): { stats: string[]; text: string[] } {
+  const strip = (s: string) =>
+    s
+      .replace(/<\/(passive|active)>/gi, ': ')
+      .replace(/<\/[^>]+>/g, ' ')
+      .replace(/<[^>]+>/g, '')
+      .replace(/:\s*\(/g, ' (')
+      .replace(/\s+([.,%:)])/g, '$1')
+      .replace(/:\s*:/g, ':')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const stats = /<stats>([\s\S]*?)<\/stats>/.exec(description)?.[1] ?? '';
+  const rest = description.replace(/<stats>[\s\S]*?<\/stats>/, '');
+  return {
+    stats: stats.split(/<br\s*\/?>/i).map(strip).filter(Boolean),
+    text: rest.split(/(?:<br\s*\/?>\s*){2,}/i).map(strip).filter(Boolean),
+  };
+}
+
+/** Every item (all maps) by id, for hover cards. */
+export async function getAllItems(): Promise<Record<string, Item>> {
+  const v = await latestVersion();
+  return (await getJson<{ data: Record<string, Item> }>(`${BASE}/cdn/${v}/data/${LANG}/item.json`)).data;
+}

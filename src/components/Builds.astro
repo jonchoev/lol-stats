@@ -198,7 +198,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                     <div class="row">
                       <span class="icons">
                         {itemList(s.key).map((i) => (
-                          <img src={img.item(version, i.image)} alt={i.name} title={i.name} width="32" height="32" loading="lazy" />
+                          <img src={img.item(version, i.image)} alt={i.name} data-item={i.id} width="32" height="32" loading="lazy" />
                         ))}
                       </span>
                       <span class="muted small">{pct(s.winRate)} · {s.games}</span>
@@ -214,7 +214,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                     <div class="row">
                       <span class="icons">
                         {itemList(s.key).map((i) => (
-                          <img src={img.item(version, i.image)} alt={i.name} title={i.name} width="32" height="32" loading="lazy" />
+                          <img src={img.item(version, i.image)} alt={i.name} data-item={i.id} width="32" height="32" loading="lazy" />
                         ))}
                       </span>
                       <span class="muted small">{pct(s.winRate)} · {s.games}</span>
@@ -233,7 +233,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                       {itemList(s.key).map((i, n) => (
                         <>
                           {n > 0 && <span class="muted">›</span>}
-                          <img src={img.item(version, i.image)} alt={i.name} title={i.name} width="40" height="40" loading="lazy" />
+                          <img src={img.item(version, i.image)} alt={i.name} data-item={i.id} width="40" height="40" loading="lazy" />
                         </>
                       ))}
                     </span>
@@ -258,7 +258,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                           return (
                             <div class="row">
                               <span class="icons">
-                                <img src={img.item(version, i.image)} alt={i.name} title={i.name} width="32" height="32" loading="lazy" />
+                                <img src={img.item(version, i.image)} alt={i.name} data-item={i.id} width="32" height="32" loading="lazy" />
                               </span>
                               <span class="small">
                                 {pct(s.winRate)} <span class="muted">· {s.games}</span>
@@ -283,7 +283,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                       {itemList(s.key).map((i, n) => (
                         <>
                           {n > 0 && <span class="muted">›</span>}
-                          <img src={img.item(version, i.image)} alt={i.name} title={i.name} width="36" height="36" loading="lazy" />
+                          <img src={img.item(version, i.image)} alt={i.name} data-item={i.id} width="36" height="36" loading="lazy" />
                         </>
                       ))}
                     </span>

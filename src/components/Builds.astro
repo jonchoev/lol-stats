@@ -7,6 +7,7 @@ interface Stat { key: string; games: number; winRate: number }
 interface RoleBuild {
   role: string; games: number; winRate: number;
   core: Stat[]; slot4?: Stat[]; slot5?: Stat[]; slot6?: Stat[]; full?: Stat[]; vs?: Pair[]; with?: Pair[]; starting: Stat[]; boots: Stat[]; runes: Stat[]; shards: Stat[]; skills: Stat[]; spells?: Stat[];
+  dur?: Record<string, [number, number]>; jgStart?: Record<string, [number, number]> | null; jgGank?: Record<string, [number, number]> | null; jgT?: number | null;
 }
 interface BuildsFile {
   patch: string; matches: number; updated: string; region: string; tiers: string[];
@@ -86,6 +87,10 @@ const runePage = (key: string) => {
   const ids = key.split('-').map(Number);
   return { primary: ids[0], keystone: ids[1], primaryRunes: ids.slice(2, 5), secondary: ids[5], secondaryRunes: ids.slice(6) };
 };
+// power spikes: game length buckets in order, with plain-language names
+const DUR = [['<20', 'Under 20 min', 'early'], ['20-25', '20–25 min', 'early'], ['25-30', '25–30 min', 'mid'], ['30-35', '30–35 min', 'late'], ['35+', '35+ min', 'late']] as const;
+const GANK: Record<string, string> = { TOP: 'Top lane', MIDDLE: 'Mid lane', BOTTOM: 'Bot lane', JUNGLE: 'In the jungle', none: 'No takedown before 10:00' };
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
 ---
 
@@ -375,6 +380,92 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                 </div>
               );
             })()}
+            {/* ---------- Power spikes + jungle opening ---------- */}
+            {(() => {
+              const d = r.dur ?? {};
+              const total = Object.values(d).reduce((a, [g]) => a + g, 0);
+              const rows = DUR.map(([k, label, phase]) => { const [g, w] = d[k] ?? [0, 0]; return { k, label, phase, g, wr: g ? w / g : 0 }; });
+              const shown = rows.filter((x) => x.g >= 10);
+              const best = shown.length >= 2 ? shown.reduce((a, b) => (b.wr > a.wr ? b : a)) : null;
+              const worst = shown.length >= 2 ? shown.reduce((a, b) => (b.wr < a.wr ? b : a)) : null;
+              // early (<25) vs late (30+) win rate decides the headline
+              const sum = (ks: string[]) => ks.reduce((a, k) => [a[0] + (d[k]?.[0] ?? 0), a[1] + (d[k]?.[1] ?? 0)], [0, 0]);
+              const [eg, ew] = sum(['<20', '20-25']); const [lg, lw] = sum(['30-35', '35+']);
+              const diff = eg >= 10 && lg >= 10 ? lw / lg - ew / eg : 0;
+              const verdict = !(eg >= 10 && lg >= 10) ? null : diff > 0.03 ? 'Scales: stronger the longer the game goes' : diff < -0.03 ? 'Early game: wants to end before 30 minutes' : 'Even: about as strong early as late';
+              const isJg = r.role === 'JUNGLE';
+              const st = r.jgStart ?? {}; const stTot = Object.values(st).reduce((a, [g]) => a + g, 0);
+              const gk = r.jgGank ?? {}; const gkTot = Object.values(gk).reduce((a, [g]) => a + g, 0);
+              return (
+                <div class="sec">
+                  <h3 class="sec-h">Game flow<span class="sec-note"><b>*</b> Small sample (under 100 games): win rate may be inflated</span></h3>
+                  <div class={`cards ${isJg ? 'two' : ''}`}>
+                    <div class="card">
+                      <h4>Power spikes</h4>
+                      <p class="muted small sub">{name}'s win rate by game length</p>
+                      {total < 20 ? (
+                        <p class="muted small">Collecting games for this. Check back after the next data update.</p>
+                      ) : (
+                        <>
+                          {verdict && <p class="spike-verdict">{verdict}</p>}
+                          <div class="spikes" role="img" aria-label={`Win rate by game length: ${rows.map((x) => `${x.label} ${x.g ? pct(x.wr) : 'no data'}`).join(', ')}`}>
+                            {rows.map((x) => {
+                              const h = x.g >= 10 ? Math.min(Math.abs(x.wr - 0.5) / 0.12, 1) * 100 : 0;
+                              return (
+                                <div class={`spike ${x === best ? 'is-best' : ''}`} data-tip={x.g ? `${x.label}: ${pct(x.wr)} win rate in ${x.g} games (${Math.round((x.g / total) * 100)}% of games)` : `${x.label}: no games yet`}>
+                                  <span class={`sv wr ${x.g >= 10 ? wrClass(x.wr) : ''}`}>{x.g >= 10 ? pct(x.wr) : '–'}{x.g >= 10 && x.g < LOW && <span class="lowss">*</span>}</span>
+                                  <div class="sbar">
+                                    <div class="up">{x.wr >= 0.5 && <i class="good-bg" style={`height:${h}%`} />}</div>
+                                    <div class="down">{x.wr < 0.5 && <i class="bad-bg" style={`height:${h}%`} />}</div>
+                                  </div>
+                                  <span class="sl">{x.label}</span>
+                                  <span class="muted sg">{x.g} games</span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                          {best && worst && best !== worst && <p class="muted small">Best at {best.label.toLowerCase()} ({pct(best.wr)}), weakest at {worst.label.toLowerCase()} ({pct(worst.wr)}). The middle line is 50%.</p>}
+                        </>
+                      )}
+                    </div>
+                    {isJg && (
+                      <div class="card">
+                        <h4>Jungle opening</h4>
+                        <p class="muted small sub">Where {name} starts and who gets the first takedown</p>
+                        {stTot < 20 ? (
+                          <p class="muted small">Collecting games for this. Check back after the next data update.</p>
+                        ) : (
+                          <>
+                            <div class="jg-start">
+                              {(['top', 'bot'] as const).map((side) => { const [g, w] = st[side] ?? [0, 0]; return (
+                                <div class={`jg-side ${g >= stTot / 2 ? 'main' : ''}`}>
+                                  <strong>{side === 'top' ? 'Top side start' : 'Bot side start'}</strong>
+                                  <span class="big">{Math.round((g / stTot) * 100)}%</span>
+                                  <span class="muted small">of games{g >= 10 && <> · <span class={wrClass(w / g)}>{pct(w / g)} WR</span>{g < LOW && <span class="lowss">*</span>}</>}</span>
+                                </div>
+                              ); })}
+                            </div>
+                            {gkTot > 0 && (
+                              <>
+                                <p class="jg-sub">First takedown before 10:00{r.jgT ? <span class="muted"> · average first takedown at {mmss(r.jgT)}</span> : null}</p>
+                                {Object.keys(GANK).map((k) => { const [g, w] = gk[k] ?? [0, 0]; const share = g / gkTot; return (
+                                  <div class="gk-row">
+                                    <span class="gk-name">{GANK[k]}</span>
+                                    <span class="wrbar"><span class={k === 'none' ? 'meh' : 'ok'} style={`width:${share * 100}%`} /></span>
+                                    <span class="gk-pct">{Math.round(share * 100)}%</span>
+                                    <span class={`wr ${g >= 10 ? wrClass(w / g) : ''}`}>{g >= 10 ? pct(w / g) : '–'}{g >= 10 && g < LOW && <span class="lowss">*</span>}</span>
+                                  </div>
+                                ); })}
+                              </>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
             <p class="low-note">* Fewer than 100 games: the win rate may be inflated (or deflated) by the small sample size.</p>
           </section>
         ))}
@@ -397,6 +488,35 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
   .rt-txt .muted { font-size: 0.75rem; }
   .rpanel { padding: 0.6rem 0; }
   .rpanel[hidden] { display: none; }
+
+  /* power spikes: diverging bars around 50% */
+  .spike-verdict { margin: 0 0 0.6rem; font-weight: 600; color: var(--text); }
+  .spikes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5rem; margin-bottom: 0.5rem; }
+  .spike { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; padding: 0.3rem 0.1rem; border-radius: 8px; cursor: default; }
+  .spike:hover { background: #ffffff08; }
+  .spike.is-best { background: #4fc38a10; }
+  .sbar { width: 100%; height: 90px; display: flex; flex-direction: column; }
+  .sbar .up, .sbar .down { flex: 1; display: flex; justify-content: center; }
+  .sbar .up { align-items: flex-end; border-bottom: 1px dashed #c8aa6eaa; }
+  .sbar .down { align-items: flex-start; }
+  .sbar i { display: block; width: 28px; min-height: 2px; }
+  .sbar .up i { border-radius: 4px 4px 0 0; }
+  .sbar .down i { border-radius: 0 0 4px 4px; }
+  .good-bg { background: #4fc38a; } .bad-bg { background: #e06a6a; }
+  .sv { font-size: 0.78rem; line-height: 1.3; }
+  .sv .lowss { line-height: 1; }
+  .sl { font-size: 0.78rem; text-align: center; }
+  .sg { font-size: 0.7rem; }
+  /* jungle opening */
+  .jg-start { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.8rem; }
+  .jg-side { display: flex; flex-direction: column; gap: 0.1rem; padding: 0.55rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; background: #ffffff05; }
+  .jg-side.main { border-color: #c8aa6e88; background: #c8aa6e10; }
+  .jg-side strong { font-size: 0.85rem; }
+  .jg-side .big { font-size: 1.4rem; font-weight: 700; }
+  .jg-sub { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 0 0 0.4rem; }
+  .jg-sub .muted { text-transform: none; letter-spacing: 0; }
+  .gk-row { display: grid; grid-template-columns: 9.5rem 1fr 2.6rem auto; align-items: center; gap: 0.6rem; padding: 0.25rem 0; font-size: 0.85rem; }
+  .gk-pct { text-align: right; font-variant-numeric: tabular-nums; }
   .lowss { color: #e0b050; font-weight: 800; font-size: 1.15em; margin-left: 0.1rem; cursor: help; }
   .low-note { font-size: 0.78rem; color: var(--muted); font-style: italic; margin: 1rem 0 0; }
   .low-note::first-letter { color: #e0b050; font-weight: 700; }

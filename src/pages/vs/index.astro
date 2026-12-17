@@ -1,0 +1,295 @@
+---
+// "How to play against X": pick your champion and your lane opponent and get a short guide:
+// lane win rate, their kit and Riot's tips against them, their combos, who's stronger early or late,
+// and what players build into them. Data comes from /vs/<champ>.json (see [champ].json.ts).
+import Base from '../../layouts/Base.astro';
+import { getChampions, latestVersion } from '../../lib/ddragon';
+import { BUILDS } from '../../lib/planner';
+import { ROLE_ORDER, ROLE_NAMES } from '../../lib/stats';
+
+const [champs, version] = await Promise.all([getChampions(), latestVersion()]);
+const list = champs
+  .map((c) => ({ id: c.id, n: c.name, i: c.image.full, r: (BUILDS?.champions[c.id] ?? []).map((r) => [r.role, r.games]) }))
+  .sort((a, b) => a.n.localeCompare(b.n));
+const meta = { version, champs: list, patch: BUILDS?.patch ?? '' };
+---
+
+<Base title="How to play against" description="Pick your champion and your lane opponent for a short guide: lane win rate, their kit, Riot's tips, combos to watch for and what to build.">
+  <a class="back" href="/" id="backLink">‹ Champions</a>
+  <div class="top">
+    <h1>How to play against…</h1>
+    <span class="muted">Patch {meta.patch} · NA Emerald+ ranked solo queue</span>
+  </div>
+
+  <form class="pick panel" id="pick" autocomplete="off">
+    <label>You play
+      <input list="champList" id="inA" placeholder="Your champion" />
+    </label>
+    <label>Against
+      <input list="champList" id="inB" placeholder="Lane opponent" />
+    </label>
+    <label>Role
+      <select id="inR">
+        {ROLE_ORDER.map((r) => <option value={r}>{ROLE_NAMES[r]}</option>)}
+      </select>
+    </label>
+    <datalist id="champList">{list.map((c) => <option value={c.n} />)}</datalist>
+  </form>
+
+  <p class="panel muted" id="empty">Pick your champion and who you're laning against.</p>
+  <div id="guide" hidden></div>
+
+  <script type="application/json" id="vsMeta" set:html={JSON.stringify(meta)} />
+</Base>
+
+<script>
+  type P2 = [number, number];
+  interface Role { g: number; w: number; dur: Record<string, P2>; vs: [string, number, number][]; core: string | null; start: string | null; boots: string | null; vo: Record<string, Record<string, P2>> }
+  interface Champ {
+    id: string; name: string; title: string; image: string; tags: string[]; range: number; partype: string;
+    info: { attack: number; defense: number; magic: number; difficulty: number };
+    enemytips: string[]; allytips: string[];
+    passive: { name: string; d: string; img: string };
+    spells: { k: string; name: string; cd: string; d: string; img: string }[];
+    combos: [string, string, string][];
+    roles: Record<string, Role>;
+  }
+  interface Meta { version: string; patch: string; champs: { id: string; n: string; i: string; r: [string, number][] }[] }
+  const meta: Meta = JSON.parse(document.getElementById('vsMeta')!.textContent!);
+  const V = meta.version;
+  const DD = 'https://ddragon.leagueoflegends.com/cdn';
+  const RN: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mid', BOTTOM: 'Bot', UTILITY: 'Support' };
+  const byId = Object.fromEntries(meta.champs.map((c) => [c.id, c]));
+  const byName = Object.fromEntries(meta.champs.map((c) => [c.n.toLowerCase(), c]));
+  const LOW = 100;
+  const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+  const wrc = (w: number) => (w >= 0.53 ? 'good' : w >= 0.5 ? 'ok' : w >= 0.47 ? 'meh' : 'bad');
+  const star = (g: number) => (g < LOW ? '<span class="lowss" data-tip="Fewer than 100 games: win rate may be inflated by the small sample size">*</span>' : '');
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  const cimg = (id: string) => `${DD}/${V}/img/champion/${byId[id]?.i ?? id + '.png'}`;
+  const iimg = (id: string) => `<img src="${DD}/${V}/img/item/${id}.png" data-item="${id}" alt="" width="40" height="40" loading="lazy" />`;
+  const cache: Record<string, Promise<Champ>> = {};
+  const load = (id: string) => (cache[id] ??= fetch(`/vs/${id}.json`).then((r) => r.json()));
+
+  const inA = document.getElementById('inA') as HTMLInputElement;
+  const inB = document.getElementById('inB') as HTMLInputElement;
+  const inR = document.getElementById('inR') as HTMLSelectElement;
+  const guide = document.getElementById('guide')!;
+  const empty = document.getElementById('empty')!;
+
+  const find = (v: string) => byName[v.trim().toLowerCase()] ?? byId[v.trim()] ?? null;
+  const mainRole = (id: string) => [...(byId[id]?.r ?? [])].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'MIDDLE';
+
+  function readHash() {
+    const h = new URLSearchParams(location.hash.slice(1));
+    const a = byId[h.get('a') ?? '']; const b = byId[h.get('b') ?? ''];
+    if (a) inA.value = a.n;
+    if (b) inB.value = b.n;
+    const r = h.get('r')?.toUpperCase();
+    inR.value = r && RN[r] ? r : a ? mainRole(a.id) : 'MIDDLE';
+  }
+
+  // ---------- the guide ----------
+  const DUR = [['<20', 'Under 20'], ['20-25', '20–25'], ['25-30', '25–30'], ['30-35', '30–35'], ['35+', '35+']];
+  const phase = (d: Record<string, P2>) => {
+    const s = (ks: string[]) => ks.reduce((a, k) => [a[0] + (d[k]?.[0] ?? 0), a[1] + (d[k]?.[1] ?? 0)], [0, 0]);
+    const [eg, ew] = s(['<20', '20-25']); const [lg, lw] = s(['30-35', '35+']);
+    return eg >= 10 && lg >= 10 ? { early: ew / eg, late: lw / lg } : null;
+  };
+
+  function laneLine(you: Champ, them: Champ, role: string) {
+    const r = you.roles[role];
+    const m = r?.vs.find((x) => x[0] === them.id);
+    if (!m) return { html: `<p class="muted">No ${RN[role]} lane games between ${esc(you.name)} and ${esc(them.name)} yet this patch.</p>`, wr: null };
+    const wr = m[2] / m[1];
+    const v = wr >= 0.52 ? ['good', 'You\'re favored'] : wr <= 0.48 ? ['bad', 'Tough lane'] : ['ok', 'Even lane'];
+    return {
+      html: `<div class="lane-wr"><span class="tag t-${v[0]}">${v[1]}</span><span class="big ${wrc(wr)}">${pct(wr)}${star(m[1])}</span><span class="muted">${esc(you.name)}'s win rate in ${m[1].toLocaleString()} games against ${esc(them.name)}</span></div>`,
+      wr,
+    };
+  }
+
+  function kitNotes(you: Champ, them: Champ) {
+    const notes: string[] = [];
+    const ranged = (c: Champ) => c.range >= 300;
+    if (ranged(you) && !ranged(them)) notes.push(`${esc(them.name)} is melee (${them.range} range) and you're ranged (${you.range}). Hit them with autos and spells whenever they walk up for last hits.`);
+    else if (!ranged(you) && ranged(them)) notes.push(`${esc(them.name)} is ranged (${them.range}) and you're melee. Expect poke; take short trades when their main spells are on cooldown, and don't stand next to your minions for free hits.`);
+    else if (ranged(you) && ranged(them) && Math.abs(you.range - them.range) >= 75) {
+      const longer = you.range > them.range ? 'You outrange them' : 'They outrange you';
+      notes.push(`${longer} (${you.range} vs ${them.range} range).`);
+    }
+    const { attack: a, magic: m } = them.info;
+    if (a >= m + 3) notes.push(`${esc(them.name)} deals mostly physical damage: armor (and Plated Steelcaps) helps.`);
+    else if (m >= a + 3) notes.push(`${esc(them.name)} deals mostly magic damage: magic resist (and Mercury's Treads) helps.`);
+    else notes.push(`${esc(them.name)} deals mixed damage.`);
+    if (['Energy', 'None', '', 'Fury', 'Rage', 'Heat', 'Ferocity', 'Bloodwell', 'Courage', 'Flow', 'Shield', 'Crimson Rush', 'Grit'].includes(them.partype))
+      notes.push(`${esc(them.name)} doesn't run out of mana${them.partype && them.partype !== 'None' ? ` (uses ${esc(them.partype)})` : ''}, so you can't wait for them to run dry.`);
+    if (them.tags.includes('Assassin')) notes.push('Assassin: their damage comes in one burst. Keep track of their ultimate and play safer when it\'s up.');
+    if (them.tags.includes('Tank')) notes.push('Tank: long fights favor them. Short trades, then back off.');
+    return notes;
+  }
+
+  function spikes(you: Champ, them: Champ, role: string) {
+    const a = you.roles[role]?.dur ?? {}; const b = them.roles[role]?.dur ?? {};
+    const tot = (d: Record<string, P2>) => Object.values(d).reduce((x, [g]) => x + g, 0);
+    if (tot(a) < 20 && tot(b) < 20) return '<p class="muted small">Collecting game-length data. Check back after the next data update.</p>';
+    const cell = (d: Record<string, P2>, k: string) => { const [g, w] = d[k] ?? [0, 0]; return g >= 10 ? `<span class="wr ${wrc(w / g)}">${pct(w / g)}${star(g)}</span>` : '<span class="muted">–</span>'; };
+    const pa = phase(a); const pb = phase(b);
+    let head = '';
+    if (pa && pb) {
+      const youLate = pa.late - pa.early; const themLate = pb.late - pb.early;
+      head = youLate - themLate > 0.03 ? `<p class="spike-verdict">You scale better. Survive the early game and the late game is yours.</p>`
+        : themLate - youLate > 0.03 ? `<p class="spike-verdict">${esc(them.name)} scales better. Build your lead early and end before 30 minutes.</p>`
+        : `<p class="spike-verdict">You scale about the same. The lane decides the game.</p>`;
+    }
+    return `${head}<table class="sp"><thead><tr><th></th>${DUR.map(([, l]) => `<th>${l} min</th>`).join('')}</tr></thead><tbody>
+      <tr><th><img src="${cimg(you.id)}" alt="" width="22" height="22"> ${esc(you.name)}</th>${DUR.map(([k]) => `<td>${cell(a, k)}</td>`).join('')}</tr>
+      <tr><th><img src="${cimg(them.id)}" alt="" width="22" height="22"> ${esc(them.name)}</th>${DUR.map(([k]) => `<td>${cell(b, k)}</td>`).join('')}</tr>
+    </tbody></table><p class="muted small">Each champion's overall ${RN[role]} win rate by game length, all opponents.</p>`;
+  }
+
+  function build(you: Champ, them: Champ, role: string) {
+    const r = you.roles[role];
+    if (!r) return `<p class="muted">No ${RN[role]} games with ${esc(you.name)} yet.</p>`;
+    const vo = r.vo[them.id];
+    let html = '';
+    if (vo && vo._?.[0] >= 8) {
+      const items = Object.entries(vo).filter(([k]) => /^\d+$/.test(k)).sort((x, y) => y[1][0] - x[1][0]).slice(0, 6);
+      const starts = Object.entries(vo).filter(([k]) => k.startsWith('s')).sort((x, y) => y[1][0] - x[1][0]).slice(0, 1);
+      html += `<p class="muted small">What ${esc(you.name)} players bought in ${vo._[0]} games against ${esc(them.name)}:</p>`;
+      if (starts[0]) html += `<div class="irow"><span class="lbl">Start</span><span class="icons">${starts[0][0].slice(1).split(',').map(iimg).join('')}</span></div>`;
+      html += `<div class="irow"><span class="lbl">Items</span><span class="icons">${items.map(([id, [g, w]]) => `<span class="it">${iimg(id)}<small class="${g >= 5 ? wrc(w / g) : 'muted'}">${g >= 5 ? Math.round((w / g) * 100) + '%' : g + 'g'}</small></span>`).join('')}</span></div>`;
+    } else {
+      html += `<p class="muted small">Not enough games in this exact matchup yet, so here's ${esc(you.name)}'s usual ${RN[role]} build:</p>`;
+      if (r.start) html += `<div class="irow"><span class="lbl">Start</span><span class="icons">${r.start.split(',').map(iimg).join('')}</span></div>`;
+      if (r.core) html += `<div class="irow"><span class="lbl">Core</span><span class="icons">${r.core.split(',').map(iimg).join('<span class="arr">›</span>')}</span></div>`;
+    }
+    const { attack: a, magic: m } = them.info;
+    const boots = a >= m + 3 ? '3047' : m >= a + 3 ? '3111' : null;
+    if (boots && r.boots !== boots) {
+      html += `<p class="muted small">Into ${esc(them.name)}, ${boots === '3047' ? 'Plated Steelcaps' : "Mercury's Treads"} are worth considering over your usual boots if they're ahead.</p>`;
+    }
+    const e = them.roles[role];
+    if (e?.core) html += `<div class="irow"><span class="lbl">They build</span><span class="icons">${e.core.split(',').map(iimg).join('<span class="arr">›</span>')}</span></div>`;
+    const planner = new URLSearchParams({ r: role, a: ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'].map((x) => (x === role ? you.id : '')).join(','), e: ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'].map((x) => (x === role ? them.id : '')).join(',') });
+    html += `<p><a class="btn" href="/matchup#${planner}">Plan a full build for this game ›</a></p>`;
+    return html;
+  }
+
+  async function render() {
+    const a = find(inA.value); const b = find(inB.value);
+    if (!a || !b) { guide.hidden = true; empty.hidden = false; return; }
+    const role = inR.value;
+    history.replaceState(null, '', `#a=${a.id}&b=${b.id}&r=${role.toLowerCase()}`);
+    document.title = `How to play ${a.n} against ${b.n} · ${RN[role]}`;
+    empty.hidden = true; guide.hidden = false;
+    guide.innerHTML = '<p class="panel muted">Loading…</p>';
+    const [you, them] = await Promise.all([load(a.id), load(b.id)]);
+    const lane = laneLine(you, them, role);
+    const spells = [{ k: 'P', name: them.passive.name, cd: '', d: them.passive.d, src: `${DD}/${V}/img/passive/${them.passive.img}` },
+      ...them.spells.map((s) => ({ ...s, src: `${DD}/${V}/img/spell/${s.img}` }))];
+    guide.innerHTML = `
+      <section class="panel hero">
+        <div class="duo">
+          <a href="/champions/${you.id}"><img src="${cimg(you.id)}" alt="" width="72" height="72"><b>${esc(you.name)}</b></a>
+          <span class="vs">VS</span>
+          <a href="/champions/${them.id}"><img src="${cimg(them.id)}" alt="" width="72" height="72"><b>${esc(them.name)}</b></a>
+        </div>
+        <div class="hero-txt">
+          <h2>How to play ${esc(you.name)} against ${esc(them.name)} <span class="muted">· ${RN[role]}</span></h2>
+          ${lane.html}
+        </div>
+      </section>
+      <div class="grid2">
+        <section class="panel">
+          <h3 class="sec-h">Know ${esc(them.name)}</h3>
+          <ul class="notes">${kitNotes(you, them).map((n) => `<li>${n}</li>`).join('')}</ul>
+          ${them.enemytips.length ? `<h4>Riot's tips against ${esc(them.name)}</h4><ul class="notes tips">${them.enemytips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+        </section>
+        <section class="panel">
+          <h3 class="sec-h">Their abilities</h3>
+          <ul class="kit">${spells.map((s) => `<li data-tip="${esc(s.d)}"><img src="${s.src}" alt="" width="36" height="36"><span class="key">${s.k}</span><span class="kn">${esc(s.name)}</span><span class="muted small">${s.cd ? 'Cooldown ' + esc(s.cd) + 's' : 'Passive'}</span></li>`).join('')}</ul>
+          <p class="muted small">Hover an ability for what it does. Cooldowns by rank.</p>
+        </section>
+      </div>
+      ${them.combos.length ? `<section class="panel">
+        <h3 class="sec-h">Combos to watch for</h3>
+        <ul class="combos">${them.combos.map(([n, seq, tip]) => `<li><b>${esc(n)}</b><code>${esc(seq)}</code><span class="muted">${esc(tip)}</span></li>`).join('')}</ul>
+        <p class="muted small">See them in action on <a href="/champions/${them.id}#combos">${esc(them.name)}'s page</a>.</p>
+      </section>` : ''}
+      <div class="grid2">
+        <section class="panel"><h3 class="sec-h">Who's stronger when</h3>${spikes(you, them, role)}</section>
+        <section class="panel"><h3 class="sec-h">What to build</h3>${build(you, them, role)}</section>
+      </div>
+      <p class="low-note">* Fewer than 100 games: the win rate may be inflated (or deflated) by the small sample size.</p>`;
+  }
+
+  readHash();
+  inA.addEventListener('change', () => { const a = find(inA.value); if (a) inR.value = mainRole(a.id); render(); });
+  inB.addEventListener('change', render);
+  inR.addEventListener('change', render);
+  document.getElementById('pick')!.addEventListener('submit', (e) => { e.preventDefault(); render(); });
+  render();
+  const back = document.getElementById('backLink') as HTMLAnchorElement;
+  if (document.referrer && new URL(document.referrer).origin === location.origin) back.addEventListener('click', (e) => { e.preventDefault(); history.back(); });
+</script>
+
+<style>
+  .back { display: inline-block; color: var(--muted); text-decoration: none; margin: 0.2rem 0 0.6rem; font-size: 0.9rem; }
+  .back:hover { color: var(--accent); }
+  .top { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+  .top h1 { margin: 0; }
+  .pick { display: flex; gap: 1rem; flex-wrap: wrap; align-items: end; margin: 1rem 0; }
+  .pick label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .pick input, .pick select { font: inherit; font-size: 1rem; text-transform: none; letter-spacing: 0; color: var(--text); background: #0f131c; border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 0.7rem; min-width: 14rem; }
+  .pick select { min-width: 9rem; }
+  #guide :global(.hero) { display: flex; gap: 1.5rem; align-items: center; flex-wrap: wrap; }
+  #guide :global(.duo) { display: flex; align-items: center; gap: 0.8rem; }
+  #guide :global(.duo a) { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; color: var(--text); text-decoration: none; }
+  #guide :global(.duo img) { border-radius: 10px; border: 2px solid var(--accent); }
+  #guide :global(.duo .vs) { font-weight: 800; color: var(--accent); font-size: 1.2rem; }
+  #guide :global(.hero h2) { margin: 0 0 0.5rem; }
+  #guide :global(.lane-wr) { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
+  #guide :global(.big) { font-size: 1.6rem; font-weight: 700; }
+  #guide :global(.tag) { font-size: 0.8rem; font-weight: 700; padding: 0.2rem 0.7rem; border-radius: 999px; border: 1px solid var(--border); }
+  #guide :global(.t-good) { color: #6fdc8c; border-color: #2e6b45; background: #1f5f3a33; }
+  #guide :global(.t-bad) { color: #ff7b85; border-color: #7a2f36; background: #5f1f2433; }
+  #guide :global(.t-ok) { color: #e8c15a; border-color: #785a28; }
+  #guide :global(.grid2) { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1rem; align-items: start; }
+  #guide :global(.grid2 .panel) { margin: 0; }
+  #guide :global(.grid2) { margin: 1rem 0; }
+  #guide :global(.sec-h) { display: flex; align-items: center; gap: 0.55rem; font-size: 0.85rem; margin: 0 0 0.7rem; color: var(--accent); text-transform: uppercase; letter-spacing: 0.08em; }
+  #guide :global(.sec-h::before) { content: ''; width: 4px; height: 1.05em; border-radius: 2px; background: var(--accent); }
+  #guide :global(h4) { margin: 0.9rem 0 0.4rem; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  #guide :global(.notes) { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.45rem; line-height: 1.45; }
+  #guide :global(.kit) { list-style: none; margin: 0 0 0.5rem; padding: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+  #guide :global(.kit li) { display: grid; grid-template-columns: 36px 1.4rem 1fr auto; align-items: center; gap: 0.6rem; cursor: help; padding: 0.2rem; border-radius: 6px; }
+  #guide :global(.kit li:hover) { background: #ffffff08; }
+  #guide :global(.kit img) { border-radius: 6px; border: 1px solid #3a4356; }
+  #guide :global(.key) { font-weight: 800; color: var(--accent); text-align: center; }
+  #guide :global(.combos) { list-style: none; margin: 0 0 0.5rem; padding: 0; display: flex; flex-direction: column; gap: 0.55rem; }
+  #guide :global(.combos li) { display: grid; grid-template-columns: minmax(9rem, auto) minmax(8rem, auto) 1fr; gap: 0.8rem; align-items: baseline; }
+  #guide :global(.combos code) { color: #f0d9a0; background: #ffffff0a; padding: 0.1rem 0.45rem; border-radius: 6px; font-size: 0.85rem; }
+  @media (width <= 640px) { #guide :global(.combos li) { grid-template-columns: 1fr; gap: 0.2rem; } }
+  #guide :global(.sp) { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-bottom: 0.4rem; }
+  #guide :global(.sp th), #guide :global(.sp td) { padding: 0.35rem 0.3rem; text-align: center; }
+  #guide :global(.sp thead th) { color: var(--muted); font-weight: 500; font-size: 0.75rem; }
+  #guide :global(.sp tbody th) { text-align: left; white-space: nowrap; font-weight: 600; }
+  #guide :global(.sp tbody th img) { vertical-align: middle; border-radius: 4px; }
+  #guide :global(.sp tbody tr + tr) { border-top: 1px solid #ffffff10; }
+  #guide :global(.spike-verdict) { margin: 0 0 0.6rem; font-weight: 600; }
+  #guide :global(.irow) { display: flex; align-items: center; gap: 0.8rem; padding: 0.4rem 0; }
+  #guide :global(.lbl) { width: 5.5rem; color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+  #guide :global(.icons) { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+  #guide :global(.icons img) { border-radius: 6px; border: 1px solid #3a4356; }
+  #guide :global(.it) { display: flex; flex-direction: column; align-items: center; font-size: 0.72rem; font-weight: 700; }
+  #guide :global(.arr) { color: var(--muted); }
+  #guide :global(.btn) { display: inline-block; margin-top: 0.6rem; padding: 0.45rem 0.9rem; border: 1px solid var(--accent); border-radius: 8px; color: var(--accent); text-decoration: none; font-weight: 600; font-size: 0.9rem; }
+  #guide :global(.btn:hover) { background: #c8aa6e18; }
+  #guide :global(.wr) { font-weight: 700; font-variant-numeric: tabular-nums; }
+  #guide :global(.good) { color: #4fc38a; } #guide :global(.ok) { color: #c9d27a; } #guide :global(.meh) { color: #e0a458; } #guide :global(.bad) { color: #e06a6a; }
+  #guide :global(.lowss) { color: #e0b050; font-weight: 800; margin-left: 0.1rem; cursor: help; }
+  #guide :global(.low-note) { font-size: 0.78rem; color: var(--muted); font-style: italic; }
+  #guide:not(:has(.lowss)) :global(.low-note) { display: none; }
+  .small, #guide :global(.small) { font-size: 0.82rem; }
+</style>

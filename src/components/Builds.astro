@@ -337,8 +337,8 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
               const c = counters(r, 5);
               const syn = synergy(r, 3).filter((g) => g.role !== r.role);
               const champRow = (m: { champ: string; games: number; winRate: number }) => (
-                <a class="mrow" href={`/champions/${m.champ}`}
-                   title={`${name} wins ${pct(m.winRate)} of ${m.games} lane games against ${cName(m.champ)}`}>
+                <a class="mrow" href={`/vs/#a=${champion}&b=${m.champ}&r=${r.role.toLowerCase()}`}
+                   title={`How to play ${name} against ${cName(m.champ)}: ${pct(m.winRate)} win rate in ${m.games} lane games`}>
                   {champById[m.champ] && <img src={img.champion(version, champById[m.champ].image.full)} alt="" width="32" height="32" loading="lazy" />}
                   <span class="mname">{cName(m.champ)}<span class="muted small">{m.games} games</span></span>
                   <span class="wrbar"><span class={wrClass(m.winRate)} style={`width:${m.winRate * 100}%`} /></span>
@@ -351,12 +351,12 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                   <div class="cards three">
                     <div class="card tint-bad">
                       <h4>Countered by</h4>
-                      <p class="muted small sub">{name}'s lane win rate against them</p>
+                      <p class="muted small sub">{name}'s lane win rate against them. Click one for how to play it.</p>
                       {c.worst.length ? c.worst.map(champRow) : <p class="muted small">Not enough lane games yet</p>}
                     </div>
                     <div class="card tint-good">
                       <h4>Strong against</h4>
-                      <p class="muted small sub">{name}'s lane win rate against them</p>
+                      <p class="muted small sub">{name}'s lane win rate against them. Click one for how to play it.</p>
                       {c.best.length ? c.best.map(champRow) : <p class="muted small">Not enough lane games yet</p>}
                     </div>
                     <div class="card">

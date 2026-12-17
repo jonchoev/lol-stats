@@ -28,6 +28,7 @@ export interface ChampionDetail extends ChampionSummary {
   allytips: string[];
   enemytips: string[];
   info: { attack: number; defense: number; magic: number; difficulty: number };
+  partype: string;
   stats: Record<string, number>;
   passive: { name: string; description: string; image: { full: string } };
   spells: Spell[];

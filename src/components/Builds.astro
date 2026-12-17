@@ -221,16 +221,17 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                             <span class={`wr ${wrClass(rp.winRate)}`}>{pct(rp.winRate)} WR{rp.games < LOW && <span class="lowss" title="Fewer than 100 games: win rate may be inflated by the small sample size">*</span>}</span>
                             <span class="muted small">{rp.games.toLocaleString()} games · {pct(rp.games / r.games)} pick</span>
                           </p>
+                          <div class="rs-top">
                           {shards.length === 3 && (
-                            <>
+                            <div class="rs-col">
                               <p class="mini-h">Stat shards</p>
                               <ul class="shard-list">
                                 {shards.map((s) => <li><img src={`/shards/${s}.png`} alt="" width="16" height="16" />{SHARD_TEXT[s] ?? s}</li>)}
                               </ul>
-                            </>
+                            </div>
                           )}
                           {r.spells?.length ? (
-                            <>
+                            <div class="rs-col">
                               <p class="mini-h">Summoner spells</p>
                               {r.spells.slice(0, 2).map((sp, si) => (
                                 <div class={`alt-row ${si ? 'alt' : ''}`}>
@@ -243,13 +244,14 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                                   <span class="muted small">{pct(sp.games / r.games)} pick · {sp.games.toLocaleString()}</span>
                                 </div>
                               ))}
-                            </>
+                            </div>
                           ) : (
-                            <>
+                            <div class="rs-col">
                               <p class="mini-h">Summoner spells</p>
                               <p class="muted small">Collecting: shows up after the next data update.</p>
-                            </>
+                            </div>
                           )}
+                          </div>
                           {r.skills[0] && (
                             <>
                               <p class="mini-h">Skill max order</p>
@@ -669,6 +671,8 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
   .rune-side p { margin: 0.2rem 0; }
   .ks-name { font-weight: 700; font-size: 1.05rem; }
   .stat-line { display: flex; align-items: center; gap: 0.6rem; }
+  .rs-top { display: flex; flex-wrap: wrap; column-gap: 3rem; row-gap: 0; }
+  .rs-col { min-width: 0; }
   .mini-h { margin-top: 0.9rem !important; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.72rem; color: var(--muted); }
   .shard-list { list-style: none; margin: 0.3rem 0; padding: 0; font-size: 0.85rem; }
   .shard-list li { display: flex; align-items: center; gap: 0.4rem; padding: 0.1rem 0; }

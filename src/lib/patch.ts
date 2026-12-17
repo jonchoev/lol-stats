@@ -166,10 +166,14 @@ export async function patchDiff(version: string, prev: string): Promise<PatchDif
 
 /** +1 when a number went up, -1 when down, 0 otherwise (cooldowns and costs count the other way round). */
 export function direction(ch: Change): number {
-  const num = (s?: string) => (s ? parseFloat(s.replace(/^[^\d.-]*/, '').split('/')[0]) : NaN);
-  const a = num(ch.before), b = num(ch.after);
-  if (isNaN(a) || isNaN(b) || a === b) return 0;
-  return (b > a) !== /cooldown|cost/i.test(ch.label) ? 1 : -1;
+  // compare every rank (e.g. "75 / 115 / 155" -> "75 / 110 / 145"), not just the first number
+  const nums = (s?: string) => (s ? s.split('/').map((x) => parseFloat(x.replace(/^[^\d.-]*/, ''))) : []);
+  const a = nums(ch.before), b = nums(ch.after);
+  if (!a.length || !b.length || a.some(isNaN) || b.some(isNaN)) return 0;
+  const avg = (xs: number[]) => xs.reduce((t, x) => t + x, 0) / xs.length;
+  const d = avg(b) - avg(a);
+  if (Math.abs(d) < 1e-9) return 0;
+  return (d > 0) !== /cooldown|cost/i.test(ch.label) ? 1 : -1;
 }
 
 /** Buff, Nerf, Mixed or Adjusted, from the numbers that changed. */

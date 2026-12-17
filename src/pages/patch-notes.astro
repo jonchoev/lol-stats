@@ -1,12 +1,19 @@
 ---
 import Base from '../layouts/Base.astro';
-import { getVersions, patchDiff, patchLabel } from '../lib/patch';
+import { getVersions, patchDiff, patchLabel, verdict, type Change } from '../lib/patch';
 import { img } from '../lib/ddragon';
 import Tile from '../components/PatchTile.astro';
 
 const versions = await getVersions(4);
 const patches = await Promise.all(versions.slice(0, 3).map((v, i) => patchDiff(v, versions[i + 1])));
 const RUNE_IMG = 'https://ddragon.leagueoflegends.com/cdn/img/';
+// Split each list into buffs, nerfs and the rest, like the official notes
+const GROUPS = [['Buff', 'Buffs'], ['Nerf', 'Nerfs'], ['Other', 'Adjustments & mixed changes']] as const;
+const groupOf = (changes: Change[], tag?: string) => {
+  if (tag) return tag === 'Removed' ? 'Nerf' : 'Other';
+  const v = changes.length ? verdict(changes) : 'Adjusted';
+  return v === 'Buff' || v === 'Nerf' ? v : 'Other';
+};
 const count = (p: (typeof patches)[number]) => p.champs.length + p.items.length + p.runes.length + p.skins.length;
 ---
 
@@ -41,28 +48,52 @@ const count = (p: (typeof patches)[number]) => p.champs.length + p.items.length 
       {count(p) === 0 && <p class="muted">No changes found in the game files for this patch.</p>}
 
       {p.champs.length > 0 && (
+        <>
         <h2 id={`champs-${i}`}>Champions</h2>
-        <ul class="tiles">
-          {p.champs.map((c) => (
-            <Tile name={c.name} img={img.champion(p.version, c.image)} href={`/champions/${c.id}`} tag={c.isNew ? 'New champion' : undefined} changes={c.changes} />
-          ))}
-        </ul>
+        {GROUPS.map(([g, label]) => {
+          const list = p.champs.filter((c) => groupOf(c.changes, c.isNew ? 'New champion' : undefined) === g);
+          return list.length > 0 && (
+            <>
+            <h3 class={`g g-${g}`}>{label} <span>{list.length}</span></h3>
+            <ul class="tiles">
+              {list.map((c) => <Tile name={c.name} img={img.champion(p.version, c.image)} href={`/champions/${c.id}`} tag={c.isNew ? 'New champion' : undefined} changes={c.changes} />)}
+            </ul>
+            </>
+          );
+        })}
+        </>
       )}
 
       {p.items.length > 0 && (
+        <>
         <h2 id={`items-${i}`}>Items</h2>
-        <ul class="tiles">
-          {p.items.map((it) => (
-            <Tile name={it.name} img={img.item(it.removed ? p.prev : p.version, it.image)} tag={it.isNew ? 'New' : it.removed ? 'Removed' : undefined} changes={it.changes} />
-          ))}
-        </ul>
+        {GROUPS.map(([g, label]) => {
+          const list = p.items.filter((it) => groupOf(it.changes, it.isNew ? 'New' : it.removed ? 'Removed' : undefined) === g);
+          return list.length > 0 && (
+            <>
+            <h3 class={`g g-${g}`}>{label} <span>{list.length}</span></h3>
+            <ul class="tiles">
+              {list.map((it) => <Tile name={it.name} img={img.item(it.removed ? p.prev : p.version, it.image)} tag={it.isNew ? 'New' : it.removed ? 'Removed' : undefined} changes={it.changes} />)}
+            </ul>
+            </>
+          );
+        })}
+        </>
       )}
 
       {p.runes.length > 0 && (
+        <>
         <h2 id={`runes-${i}`}>Runes</h2>
-        <ul class="tiles">
-          {p.runes.map((r) => <Tile name={r.name} img={RUNE_IMG + r.icon} changes={r.changes} />)}
-        </ul>
+        {GROUPS.map(([g, label]) => {
+          const list = p.runes.filter((r) => groupOf(r.changes) === g);
+          return list.length > 0 && (
+            <>
+            <h3 class={`g g-${g}`}>{label} <span>{list.length}</span></h3>
+            <ul class="tiles">{list.map((r) => <Tile name={r.name} img={RUNE_IMG + r.icon} changes={r.changes} />)}</ul>
+            </>
+          );
+        })}
+        </>
       )}
 
       {p.skins.length > 0 && (
@@ -138,6 +169,11 @@ const count = (p: (typeof patches)[number]) => p.champs.length + p.items.length 
   .jump a { text-decoration: none; padding: 0.3rem 0.7rem; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); color: var(--muted); font-size: 0.9rem; }
   .jump b { color: var(--text); margin-left: 0.25rem; }
   h2 { margin: 1.75rem 0 0.75rem; font-size: 1.25rem; border-bottom: 1px solid var(--border); padding-bottom: 0.4rem; }
+  .g { margin: 1rem 0 0.6rem; font-size: 0.95rem; display: flex; align-items: center; gap: 0.5rem; }
+  .g span { font-size: 0.75rem; padding: 0.05rem 0.5rem; border-radius: 999px; }
+  .g-Buff { color: #6fdc8c; } .g-Buff span { background: #1f5f3a; color: #b6f0c9; }
+  .g-Nerf { color: #ff7b85; } .g-Nerf span { background: #5f1f24; color: #f3b9bd; }
+  .g-Other { color: #c3cad6; } .g-Other span { background: #2a3140; }
   .tiles { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 0.7rem; }
   .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 0.85rem 1rem; }
   .chead { display: flex; align-items: center; gap: 0.7rem; text-decoration: none; }

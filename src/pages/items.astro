@@ -1,61 +1,256 @@
 ---
 import Base from '../layouts/Base.astro';
-import { getItems, latestVersion, img, cleanHtml } from '../lib/ddragon';
+import { getItems, latestVersion, img, parseItemText } from '../lib/ddragon';
 
 const [items, version] = await Promise.all([getItems(), latestVersion()]);
-const finished = items.filter((i) => !i.into?.length && i.gold.total >= 2000);
-const other = items.filter((i) => !finished.includes(i));
+const byId = new Map(items.map((i) => [i.id, i]));
+const has = (i: (typeof items)[number], t: string) => i.tags.includes(t);
+
+// Shop sections, in the same order as the in-game shop
+type Cat = 'starter' | 'consumable' | 'boots' | 'basic' | 'epic' | 'legendary';
+const catOf = (i: (typeof items)[number]): Cat | null => {
+  if (i.gold.total === 0 || /^Quest:/.test(i.name)) return null;
+  if (has(i, 'Consumable') || has(i, 'Trinket')) return 'consumable';
+  if (has(i, 'Boots')) return 'boots';
+  const from = (i.from ?? []).filter((f) => byId.has(f));
+  const into = (i.into ?? []).filter((f) => byId.has(f));
+  if (!from.length && !into.length && i.gold.total >= 2000) return 'legendary';
+  if ((has(i, 'Lane') || has(i, 'Jungle')) && !from.length && (!into.length || i.name === 'Dark Seal')) return 'starter';
+  if (!from.length) return 'basic';
+  if (into.length) return 'epic';
+  return 'legendary';
+};
+const SECTIONS: [Cat, string][] = [['starter', 'Starter items'], ['consumable', 'Consumables & trinkets'], ['boots', 'Boots'], ['basic', 'Basic items'], ['epic', 'Epic items'], ['legendary', 'Legendary items']];
+const shop = items
+  .map((i) => ({ ...i, cat: catOf(i) }))
+  .filter((i) => i.cat)
+  .sort((a, b) => a.gold.total - b.gold.total || a.name.localeCompare(b.name));
+
+// Stat filters, like the shop's left column
+const STATS: [string, string[]][] = [
+  ['Attack damage', ['Damage']], ['Critical strike', ['CriticalStrike']], ['Attack speed', ['AttackSpeed']],
+  ['On-hit', ['OnHit']], ['Armor penetration', ['ArmorPenetration']], ['Ability power', ['SpellDamage']],
+  ['Mana', ['Mana', 'ManaRegen']], ['Magic penetration', ['MagicPenetration']], ['Health', ['Health', 'HealthRegen']],
+  ['Armor', ['Armor']], ['Magic resist', ['SpellBlock', 'MagicResist']], ['Ability haste', ['AbilityHaste', 'CooldownReduction']],
+  ['Move speed', ['NonbootsMovement', 'Boots']], ['Life steal & vamp', ['LifeSteal', 'SpellVamp']],
+];
+
+// What the details panel needs, keyed by id
+const info = Object.fromEntries(shop.map((i) => {
+  const t = parseItemText(i.description);
+  return [i.id, {
+    n: i.name, g: i.gold.total, b: (i.gold as { base?: number }).base ?? i.gold.total, s: t.stats, t: t.text, p: i.plaintext,
+    f: (i.from ?? []).filter((x) => byId.has(x)), i: (i.into ?? []).filter((x) => byId.has(x)), m: byId.get(i.id)!.image.full,
+  }];
+}));
+const first = shop.find((i) => i.cat === 'legendary')?.id ?? shop[0].id;
 ---
 
-<Base title="Items" description="Every Summoner's Rift item with cost and stats.">
-  <h1>Items</h1>
-  <input id="search" type="search" placeholder="Search items…" autocomplete="off" />
+<Base title="Items" description="Every Summoner's Rift item, laid out like the in-game shop, with stats, costs and build paths.">
+  <section class="shop">
+    <header class="shop-head">
+      <h1>Shop</h1>
+      <label class="search">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2"/></svg>
+        <input id="search" type="search" placeholder="Search items" autocomplete="off" aria-label="Search items" />
+      </label>
+      <span class="patch">Patch {Number(version.split('.')[0]) + 10}.{version.split('.')[1]}</span>
+    </header>
 
-  {
-    [
-      ['Finished items', finished],
-      ['Components and others', other],
-    ].map(([label, list]) => (
-      <section>
-        <h2>{label as string}</h2>
-        <ul class="list">
-          {(list as typeof items).map((i) => (
-            <li data-name={i.name.toLowerCase()}>
-              <details>
-                <summary>
-                  <img src={img.item(version, i.image.full)} alt="" data-item={i.id} width="40" height="40" loading="lazy" />
-                  <span class="name">{i.name}</span>
-                  <span class="gold">{i.gold.total}g</span>
-                </summary>
-                <div class="desc" set:html={cleanHtml(i.description)} />
-              </details>
-            </li>
-          ))}
-        </ul>
-      </section>
-    ))
-  }
+    <div class="shop-body">
+      <aside class="filters" aria-label="Filter by stat">
+        <button class="f active" data-f="">All items</button>
+        {STATS.map(([label, tags]) => <button class="f" data-f={tags.join(',')}>{label}</button>)}
+      </aside>
+
+      <div class="grid-wrap" id="grid">
+        {SECTIONS.map(([cat, label]) => (
+          <div class="sec" data-sec={cat}>
+            <h2>{label}</h2>
+            <ul class="items">
+              {shop.filter((i) => i.cat === cat).map((i) => (
+                <li data-id={i.id} data-name={i.name.toLowerCase()} data-tags={i.tags.join(',')}>
+                  <button class:list={['it', { sel: i.id === first }]} title={i.name} aria-label={`${i.name}, ${i.gold.total} gold`}>
+                    <img src={img.item(version, i.image.full)} alt="" width="48" height="48" loading="lazy" />
+                    <span class="cost">{i.gold.total}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+        <p class="none" id="none" hidden>No items match.</p>
+      </div>
+
+      <aside class="detail" id="detail" aria-live="polite">
+        <div class="tree" id="tree"></div>
+        <div class="dhead">
+          <img id="dImg" src="" alt="" width="52" height="52" />
+          <div>
+            <p class="dname" id="dName"></p>
+            <p class="dcost"><span class="coin"></span><span id="dCost"></span> <span class="dbase" id="dBase"></span></p>
+          </div>
+        </div>
+        <p class="dplain" id="dPlain"></p>
+        <ul class="dstats" id="dStats"></ul>
+        <div class="dtext" id="dText"></div>
+        <div class="into" id="intoWrap">
+          <p class="lbl">Builds into</p>
+          <div class="into-row" id="into"></div>
+        </div>
+      </aside>
+    </div>
+  </section>
 </Base>
 
-<script>
-  const search = document.getElementById('search') as HTMLInputElement;
-  const rows = [...document.querySelectorAll<HTMLLIElement>('.list li')];
-  search.addEventListener('input', () => {
-    const q = search.value.trim().toLowerCase();
-    for (const li of rows) li.hidden = !!q && !li.dataset.name!.includes(q);
+<script define:vars={{ info, version, first }}>
+  const icon = (id) => `https://ddragon.leagueoflegends.com/cdn/${version}/img/item/${info[id].m}`;
+  const $ = (id) => document.getElementById(id);
+  const node = (id, size) => {
+    const b = document.createElement('button');
+    b.className = 'tnode';
+    b.dataset.id = id;
+    b.title = info[id].n;
+    b.innerHTML = `<img src="${icon(id)}" alt="" width="${size}" height="${size}"><span class="cost">${info[id].g}</span>`;
+    return b;
+  };
+  // Build tree: the item on top, its components below, and their components below that
+  const branch = (id, depth) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'branch';
+    wrap.appendChild(node(id, depth === 0 ? 44 : 36));
+    const kids = depth < 2 ? info[id].f : [];
+    if (kids.length) {
+      const row = document.createElement('div');
+      row.className = 'kids';
+      for (const k of kids) if (info[k]) row.appendChild(branch(k, depth + 1));
+      wrap.appendChild(row);
+    }
+    return wrap;
+  };
+  const show = (id) => {
+    const d = info[id];
+    if (!d) return;
+    $('tree').replaceChildren(branch(id, 0));
+    $('dImg').src = icon(id);
+    $('dName').textContent = d.n;
+    $('dCost').textContent = d.g;
+    $('dBase').textContent = d.f.length ? `(${d.b} to combine)` : '';
+    $('dPlain').textContent = d.p || '';
+    $('dStats').replaceChildren(...d.s.map((s) => Object.assign(document.createElement('li'), { textContent: s })));
+    $('dText').replaceChildren(...d.t.map((t) => {
+      const p = document.createElement('p');
+      const m = /^([^:]{2,40}):\s*(.*)$/.exec(t);
+      if (m) { const b = document.createElement('strong'); b.textContent = m[1]; p.append(b, ` ${m[2]}`); } else p.textContent = t;
+      return p;
+    }));
+    $('into').replaceChildren(...d.i.filter((x) => info[x]).map((x) => node(x, 36)));
+    $('intoWrap').hidden = !d.i.length;
+    document.querySelectorAll('.it').forEach((b) => b.classList.toggle('sel', b.closest('li').dataset.id === id));
+  };
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.it, .tnode');
+    if (!b) return;
+    const id = b.dataset.id ?? b.closest('li')?.dataset.id;
+    show(id);
+    if (matchMedia('(width <= 900px)').matches && b.classList.contains('it')) $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  show(first);
+
+  // Search and stat filters
+  let q = '', f = '';
+  const lis = [...document.querySelectorAll('#grid li')];
+  const apply = () => {
+    const want = f ? f.split(',') : [];
+    for (const li of lis) {
+      const tags = li.dataset.tags.split(',');
+      li.hidden = (q && !li.dataset.name.includes(q)) || (want.length && !want.some((t) => tags.includes(t)));
+    }
+    document.querySelectorAll('.sec').forEach((s) => (s.hidden = !s.querySelector('li:not([hidden])')));
+    $('none').hidden = lis.some((li) => !li.hidden);
+  };
+  $('search').addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); apply(); });
+  document.querySelector('.filters').addEventListener('click', (e) => {
+    const b = e.target.closest('.f');
+    if (!b) return;
+    f = b.dataset.f;
+    document.querySelectorAll('.f').forEach((x) => x.classList.toggle('active', x === b));
+    apply();
   });
 </script>
 
+<style is:global>
+  .shop .cost { font-size: 0.72rem; font-weight: 700; color: #f0e6d2; display: flex; align-items: center; justify-content: center; gap: 3px; line-height: 1; }
+  .shop .cost::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe7a3, #c89b3c 60%, #7a5a1e); }
+  .shop .tnode { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; background: none; border: 0; cursor: pointer; }
+  .shop .tnode img { border: 1px solid #785a28; background: #010a13; }
+  .shop .tnode:hover img { border-color: #f0e6d2; }
+  .shop .branch { display: flex; flex-direction: column; align-items: center; position: relative; }
+  .shop .kids { display: flex; gap: 0.6rem; margin-top: 14px; padding-top: 12px; position: relative; justify-content: center; }
+  .shop .kids::before { content: ''; position: absolute; top: -14px; left: 50%; height: 12px; border-left: 1px solid #785a28; }
+  .shop .kids > .branch::before { content: ''; position: absolute; top: -12px; left: 50%; height: 12px; border-left: 1px solid #785a28; }
+  .shop .kids > .branch:not(:only-child)::after { content: ''; position: absolute; top: -12px; height: 1px; background: #785a28; left: -0.3rem; right: -0.3rem; }
+  .shop .kids > .branch:first-child::after { left: 50%; }
+  .shop .kids > .branch:last-child::after { right: 50%; }
+</style>
+
 <style>
-  input {
-    width: 100%; padding: 0.6rem 0.8rem; border-radius: 6px; margin-bottom: 1rem;
-    border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 1rem;
+  .shop {
+    --gold: #c8aa6e; --gold-dim: #785a28; --gold-light: #f0e6d2; --ink: #a09b8c;
+    background: linear-gradient(180deg, #0a1428, #010a13 70%);
+    border: 1px solid var(--gold-dim);
+    box-shadow: inset 0 0 0 3px #010a13, inset 0 0 0 4px rgba(200, 170, 110, 0.2), 0 10px 40px rgba(0, 0, 0, 0.5);
+    color: var(--gold-light);
   }
-  .list { list-style: none; padding: 0; display: grid; gap: 0.4rem; }
-  details { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
-  summary { display: flex; align-items: center; gap: 0.75rem; padding: 0.4rem 0.75rem; cursor: pointer; }
-  summary img { border-radius: 4px; }
-  .name { flex: 1; }
-  .gold { color: var(--accent); }
-  .desc { padding: 0 1rem 0.75rem 4rem; color: var(--muted); font-size: 0.9rem; }
+  .shop-head { display: flex; align-items: center; gap: 1rem; padding: 0.9rem 1.2rem; border-bottom: 1px solid var(--gold-dim); background: rgba(1, 10, 19, 0.6); }
+  h1 { margin: 0; font-family: 'Beaufort for LOL', Cinzel, Georgia, serif; font-size: 1.3rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold-light); }
+  .search { flex: 0 1 360px; margin: 0 auto; display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.7rem; background: #010a13; border: 1px solid var(--gold-dim); color: var(--ink); }
+  .search:focus-within { border-color: var(--gold); color: var(--gold); }
+  .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--gold-light); font-size: 0.92rem; }
+  .patch { font-size: 0.72rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--ink); }
+  .shop-body { display: grid; grid-template-columns: 170px 1fr 320px; min-height: 640px; }
+  .filters { display: flex; flex-direction: column; padding: 0.6rem 0; border-right: 1px solid rgba(120, 90, 40, 0.5); background: rgba(1, 10, 19, 0.45); }
+  .f { text-align: left; padding: 0.45rem 1rem; background: none; border: 0; border-left: 2px solid transparent; color: var(--ink); font: inherit; font-size: 0.86rem; cursor: pointer; }
+  .f:hover { color: var(--gold-light); }
+  .f.active { color: var(--gold); border-left-color: var(--gold); background: linear-gradient(90deg, rgba(200, 170, 110, 0.14), transparent); }
+  .grid-wrap { padding: 0.6rem 1.1rem 1.2rem; overflow: hidden; }
+  .sec[hidden], .items li[hidden] { display: none; }
+  h2 {
+    margin: 0.9rem 0 0.6rem; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold);
+    display: flex; align-items: center; gap: 0.7rem;
+  }
+  h2::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--gold-dim), transparent); }
+  .items { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, 58px); gap: 0.55rem 0.5rem; }
+  .it { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; background: none; border: 0; cursor: pointer; }
+  .it img { border: 1px solid #3c3c41; background: #010a13; transition: border-color 0.12s, box-shadow 0.12s; }
+  .it:hover img { border-color: var(--gold); }
+  .it.sel img { border-color: var(--gold-light); box-shadow: 0 0 0 1px var(--gold), 0 0 12px rgba(200, 170, 110, 0.55); }
+  .none { color: var(--ink); text-align: center; margin-top: 2rem; }
+  .detail { border-left: 1px solid rgba(120, 90, 40, 0.5); background: rgba(1, 10, 19, 0.55); padding: 1rem 1.1rem; position: sticky; top: 0; align-self: start; max-height: 100vh; overflow: auto; }
+  .tree { display: flex; justify-content: center; padding: 0.4rem 0 1rem; margin-bottom: 0.9rem; border-bottom: 1px solid rgba(120, 90, 40, 0.5); min-height: 70px; }
+  .dhead { display: flex; gap: 0.75rem; align-items: center; }
+  .dhead img { border: 1px solid var(--gold); }
+  .dname { margin: 0; font-weight: 700; font-size: 1.05rem; color: var(--gold-light); }
+  .dcost { margin: 0.15rem 0 0; display: flex; align-items: center; gap: 0.35rem; color: #f0b232; font-weight: 700; }
+  .coin { width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe7a3, #c89b3c 60%, #7a5a1e); }
+  .dbase { color: var(--ink); font-weight: 400; font-size: 0.82rem; }
+  .dplain { color: var(--ink); font-style: italic; font-size: 0.85rem; margin: 0.6rem 0; }
+  .dplain:empty { display: none; }
+  .dstats { list-style: none; padding: 0; margin: 0.7rem 0; display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.9rem; color: var(--gold-light); }
+  .dstats:empty { display: none; }
+  .dtext :global(p) { margin: 0 0 0.6rem; font-size: 0.86rem; line-height: 1.5; color: #cdbe91; }
+  .dtext :global(strong) { color: var(--gold-light); }
+  .into { margin-top: 0.9rem; padding-top: 0.8rem; border-top: 1px solid rgba(120, 90, 40, 0.5); }
+  .into[hidden] { display: none; }
+  .lbl { margin: 0 0 0.5rem; font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); }
+  .into-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  @media (width <= 900px) {
+    .shop-body { grid-template-columns: 1fr; }
+    .filters { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid rgba(120, 90, 40, 0.5); padding: 0; }
+    .f { white-space: nowrap; border-left: 0; border-bottom: 2px solid transparent; }
+    .f.active { border-bottom-color: var(--gold); background: none; }
+    .detail { position: static; max-height: none; border-left: 0; border-top: 1px solid var(--gold-dim); }
+    .shop-head { flex-wrap: wrap; }
+    .search { order: 3; flex-basis: 100%; }
+  }
 </style>

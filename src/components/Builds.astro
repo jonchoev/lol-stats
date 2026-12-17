@@ -7,7 +7,7 @@ interface Stat { key: string; games: number; winRate: number }
 interface RoleBuild {
   role: string; games: number; winRate: number;
   core: Stat[]; slot4?: Stat[]; slot5?: Stat[]; slot6?: Stat[]; full?: Stat[]; vs?: Pair[]; with?: Pair[]; starting: Stat[]; boots: Stat[]; runes: Stat[]; shards: Stat[]; skills: Stat[]; spells?: Stat[];
-  dur?: Record<string, [number, number]>; jgStart?: Record<string, [number, number]> | null; jgGank?: Record<string, [number, number]> | null; jgT?: number | null;
+  dur?: Record<string, [number, number]>; jgStart?: Record<string, [number, number]> | null; jgGank?: Record<string, [number, number]> | null; jgT?: number | null; jgPath?: Stat[] | null;
 }
 interface BuildsFile {
   patch: string; matches: number; updated: string; region: string; tiers: string[];
@@ -91,6 +91,41 @@ const runePage = (key: string) => {
 const DUR = [['<20', 'Under 20 min', 'early'], ['20-25', '20–25 min', 'early'], ['25-30', '25–30 min', 'mid'], ['30-35', '30–35 min', 'late'], ['35+', '35+ min', 'late']] as const;
 const GANK: Record<string, string> = { TOP: 'Top lane', MIDDLE: 'Mid lane', BOTTOM: 'Bot lane', JUNGLE: 'In the jungle', none: 'No takedown before 10:00' };
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+// jungle paths: route keys like "Red>Krugs>Raptors>Bot river" (blue side's frame; red side is the map flipped)
+const SPOT: Record<string, [number, number]> = {
+  Blue: [3820, 8000], Gromp: [2100, 8450], Wolves: [3800, 6500], Raptors: [6950, 5450], Red: [7770, 4050], Krugs: [8400, 2700],
+  'Top lane': [2300, 12200], 'Mid lane': [7400, 7400], 'Bot lane': [12200, 2300], 'Top river': [4700, 10000], 'Bot river': [10000, 4700],
+  Base: [900, 900], 'Own jungle': [5200, 5200], 'Enemy jungle': [9600, 9600],
+};
+const spotXY = (n: string): [number, number] => {
+  if (SPOT[n]) return SPOT[n];
+  const e = n.replace(/^Enemy /, '');
+  return SPOT[e] ? [14750 - SPOT[e][0], 14750 - SPOT[e][1]] : [7400, 7400];
+};
+const flipName = (n: string) => n.replace(/^Top /, '\u0000').replace(/^Bot /, 'Top ').replace('\u0000', 'Bot ');
+const PS = 180;
+const mapXY = ([x, y]: [number, number], red: boolean): [number, number] => {
+  if (red) { x = 14750 - x; y = 14750 - y; }
+  return [((x + 120) / 14990) * PS, PS - ((y + 120) / 15100) * PS];
+};
+function pathSvg(key: string, red: boolean) {
+  const pts = key.split('>').map((n) => mapXY(spotXY(n), red));
+  const segs = pts.slice(1).map((p, i) => {
+    const [x1, y1] = pts[i]; const [x2, y2] = p;
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1; const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+    return `<line x1="${(x1 + ux * 8).toFixed(1)}" y1="${(y1 + uy * 8).toFixed(1)}" x2="${(x2 - ux * 9).toFixed(1)}" y2="${(y2 - uy * 9).toFixed(1)}" marker-end="url(#jgArrow)"/>`;
+  }).join('');
+  const dots = pts.map(([x, y], i) => `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="7"/><text y="3.5">${i + 1}</text></g>`).join('');
+  return `<svg viewBox="0 0 ${PS} ${PS}" class="jg-map" role="img" aria-label="Jungle path on the minimap"><defs><marker id="jgArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#f0d9a0"/></marker></defs><image href="/maps/map11.webp" width="${PS}" height="${PS}" opacity="0.7"/><g class="jg-lines">${segs}</g><g class="jg-dots">${dots}</g></svg>`;
+}
+// best path: highest small-sample-adjusted win rate among common ones; the alternative is the next one
+function jgPaths(list: Stat[] | null | undefined) {
+  if (!list?.length) return [];
+  const total = list.reduce((a, s) => a + s.games, 0);
+  const common = list.filter((s) => s.games >= Math.max(5, total * 0.08));
+  const score = (s: Stat) => (s.winRate * s.games + 10) / (s.games + 20);
+  return [...common].sort((a, b) => score(b) - score(a)).slice(0, 2).map((s) => ({ ...s, share: s.games / total }));
+}
 const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
 ---
 
@@ -458,6 +493,33 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                                 ); })}
                               </>
                             )}
+                            {(() => {
+                              const paths = jgPaths(r.jgPath);
+                              if (!paths.length) return null;
+                              return (
+                                <div class="jg-paths" data-side="blue">
+                                  <div class="jg-ph">
+                                    <p class="jg-sub">Jungle paths <span class="muted">· where {name} is at 1:00, 2:00, 3:00 and 4:00</span></p>
+                                    <span class="jg-sides" role="group" aria-label="Map side">
+                                      <button type="button" class="jg-sbtn on" data-jgside="blue">Blue side</button>
+                                      <button type="button" class="jg-sbtn" data-jgside="red">Red side</button>
+                                    </span>
+                                  </div>
+                                  <div class="jg-pgrid">
+                                    {paths.map((pth, i) => (
+                                      <div class="jg-path">
+                                        <div class="jg-pt"><strong>{i === 0 ? 'Ideal' : 'Alternative'}</strong><span class={`wr ${wrClass(pth.winRate)}`}>{pct(pth.winRate)}{pth.games < LOW && <span class="lowss">*</span>}</span><span class="muted small">{Math.round(pth.share * 100)}% of games · {pth.games}</span></div>
+                                        <div class="side-blue" set:html={pathSvg(pth.key, false)} />
+                                        <div class="side-red" set:html={pathSvg(pth.key, true)} />
+                                        <ol class="jg-steps side-blue">{pth.key.split('>').map((n) => <li>{n}</li>)}</ol>
+                                        <ol class="jg-steps side-red">{pth.key.split('>').map((n) => <li>{flipName(n)}</li>)}</ol>
+                                      </div>
+                                    ))}
+                                  </div>
+                                  <p class="muted small">Riot's match data only records each player's position once a minute, so this shows where junglers are at each minute rather than every camp they take.</p>
+                                </div>
+                              );
+                            })()}
                           </>
                         )}
                       </div>
@@ -507,6 +569,21 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
   .sv .lowss { line-height: 1; }
   .sl { font-size: 0.78rem; text-align: center; }
   .sg { font-size: 0.7rem; }
+
+  .jg-paths { margin-top: 0.9rem; padding-top: 0.7rem; border-top: 1px solid #ffffff10; }
+  .jg-ph { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
+  .jg-sides { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+  .jg-sbtn { font: inherit; font-size: 0.75rem; background: none; border: 0; color: var(--muted); padding: 0.15rem 0.6rem; cursor: pointer; }
+  .jg-sbtn.on { background: #c8aa6e22; color: var(--text); }
+  .jg-pgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.7rem; margin: 0.4rem 0; }
+  .jg-path { display: flex; flex-direction: column; gap: 0.35rem; }
+  .jg-pt { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+  .jg-paths[data-side="blue"] .side-red, .jg-paths[data-side="red"] .side-blue { display: none; }
+  .jg-path :global(.jg-map) { width: 100%; max-width: 200px; border-radius: 8px; border: 1px solid var(--border); background: #0b0e14; }
+  .jg-path :global(.jg-lines line) { stroke: #f0d9a0; stroke-width: 2; }
+  .jg-path :global(.jg-dots circle) { fill: #0b0e14; stroke: #c8aa6e; stroke-width: 1.5; }
+  .jg-path :global(.jg-dots text) { fill: #f0d9a0; font-size: 9px; font-weight: 700; text-anchor: middle; }
+  .jg-steps { margin: 0; padding-left: 1.2rem; font-size: 0.82rem; display: flex; flex-direction: column; gap: 0.1rem; }
   /* jungle opening */
   .jg-start { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.8rem; }
   .jg-side { display: flex; flex-direction: column; gap: 0.1rem; padding: 0.55rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; background: #ffffff05; }
@@ -653,4 +730,11 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
       card.querySelectorAll<HTMLElement>('.rune-page').forEach((p) => (p.hidden = p.dataset.page !== b.dataset.rp));
     });
   });
+
+  // jungle paths: flip the map between blue and red side
+  document.querySelectorAll<HTMLButtonElement>('[data-jgside]').forEach((b) => b.addEventListener('click', () => {
+    const box = b.closest<HTMLElement>('.jg-paths')!;
+    box.dataset.side = b.dataset.jgside!;
+    box.querySelectorAll('[data-jgside]').forEach((x) => x.classList.toggle('on', x === b));
+  }));
 </script>

@@ -286,10 +286,12 @@ function extract(match, timeline, ctx) {
       ch.killParticipation ?? 0,
       (p.goldEarned ?? 0) / minutes,
     ];
-    let jgStart = null, jgGank = null, jgT = null;
+    let jgStart = null, jgGank = null, jgT = null, jgPath = null;
     if (p.teamPosition === 'JUNGLE') {
       const pos = timeline.info.frames[2]?.participantFrames?.[p.participantId]?.position;
       if (pos) jgStart = pos.y > pos.x ? 'top' : 'bot';
+      const steps = [1, 2, 3, 4].map((i) => jgSpot(timeline.info.frames[i]?.participantFrames?.[p.participantId]?.position, p.teamId));
+      if (steps.every(Boolean)) jgPath = steps.filter((v, i) => v !== steps[i - 1]).join('>');
       for (const frame of timeline.info.frames) {
         const ev = frame.events.find((e) => e.type === 'CHAMPION_KILL' &&
           (e.killerId === p.participantId || e.assistingParticipantIds?.includes(p.participantId)));
@@ -311,6 +313,7 @@ function extract(match, timeline, ctx) {
       bm,
       jgStart,
       jgGank,
+      jgPath,
       jgT,
       win: p.win,
       starting: starting.length ? starting.join(',') : null,
@@ -341,7 +344,35 @@ function extract(match, timeline, ctx) {
   return out;
 }
 
-const FIELDS = ['dur', 'jgStart', 'jgGank', 'starting', 'core', 'boots', 'runes', 'shards', 'skills', 'spells', 'slot4', 'slot5', 'slot6', 'full', 'vs'];
+
+// ---------- jungle route: where the jungler is at 1:00, 2:00, 3:00 and 4:00 ----------
+// Positions are put in the blue side's frame (red side is flipped through the map centre), so a route
+// reads the same on both sides; the site flips it back for red side.
+const JG_SPOTS = [
+  ['Blue', 3820, 8000], ['Gromp', 2100, 8450], ['Wolves', 3800, 6500],
+  ['Raptors', 6950, 5450], ['Red', 7770, 4050], ['Krugs', 8400, 2700],
+];
+function jgSpot(pos, teamId) {
+  if (!pos) return null;
+  let { x, y } = pos;
+  if (teamId === 200) { x = 14750 - x; y = 14750 - y; }
+  let best = null, bd = 1300 ** 2;
+  for (const [name, cx, cy] of JG_SPOTS) {
+    for (const [px, py, n] of [[cx, cy, name], [14750 - cx, 14750 - cy, 'Enemy ' + name]]) {
+      const d = (x - px) ** 2 + (y - py) ** 2;
+      if (d < bd) { bd = d; best = n; }
+    }
+  }
+  if (best) return best;
+  if (x + y < 3400) return 'Base';
+  if (x < 2000 || y > 12750) return 'Top lane';
+  if (y < 2000 || x > 12750) return 'Bot lane';
+  if (Math.abs(x - y) < 1300) return 'Mid lane';
+  if (Math.abs(x + y - 14750) < 1700) return y > x ? 'Top river' : 'Bot river';
+  return x + y < 14750 ? 'Own jungle' : 'Enemy jungle';
+}
+
+const FIELDS = ['dur', 'jgStart', 'jgGank', 'jgPath', 'starting', 'core', 'boots', 'runes', 'shards', 'skills', 'spells', 'slot4', 'slot5', 'slot6', 'full', 'vs'];
 const SCHEMA = 2; // bump when the extracted fields change, so old counts are reset
 
 // bans count per champion; banMatches = matches since ban tracking began
@@ -414,6 +445,7 @@ function summarise(state) {
         bmw: r.bmw ? { n: r.bmw.n, avg: r.bmw.s.map((v) => +(v / r.bmw.n).toFixed(3)) } : null,
         jgStart: r.jgStart ? Object.fromEntries(Object.entries(r.jgStart)) : null,
         jgGank: r.jgGank ? Object.fromEntries(Object.entries(r.jgGank)) : null,
+        jgPath: r.jgPath ? top(r.jgPath, 6, 3) : null,
         jgT: r.jgT ? Math.round(r.jgT[1] / r.jgT[0]) : null,
         // lane matchups: [opponent, games, wins], for counters and the tier list
         vs: Object.entries(r.vs ?? {})

@@ -34,7 +34,7 @@ const catOf = (i: (typeof items)[number]): Cat | null => {
   if (into.length) return 'epic';
   return 'legendary';
 };
-const SECTIONS: [Cat, string][] = [['starter', 'Starter items'], ['basic', 'Basic items'], ['epic', 'Epic items'], ['legendary', 'Legendary items']];
+const SECTIONS: [Cat, string][] = [['starter', 'Starter'], ['basic', 'Basic'], ['epic', 'Epic'], ['legendary', 'Legendary']];
 const SIDE: [Cat, string][] = [['consumable', 'Consumables'], ['boots', 'Boots']];
 const shop = items
   .map((i) => ({ ...i, cat: catOf(i) }))
@@ -157,16 +157,16 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
 ---
 
 <Base title="Items" description="Every Summoner's Rift item, laid out like the in-game shop, with stats, costs, build paths and recommended items per champion.">
-  <section class="shop">
-    <aside class="side" aria-label="Consumables and boots">
+  <div class="shop-wrap">
+  <aside class="side" aria-label="Consumables and boots">
       {SIDE.map(([cat, label]) => (
-        <div class="sec panel" data-sec={cat}>
+        <div class="sec" data-sec={cat}>
           <h2>{label}</h2>
           <ul class="items">
               {shop.filter((i) => i.cat === cat).map((i) => (
                     <li data-id={i.id} data-name={i.name.toLowerCase()} data-tags={i.tags.join(',')} data-cls={classesOf(i).join(',')}>
-                      <button class:list={['it', { sel: i.id === first, aram: i.aram }]} title={i.aram ? `${i.name} (ARAM only)` : i.name} aria-label={`${i.name}, ${i.gold.total} gold${i.aram ? ', ARAM only' : ''}`}>
-                        <img src={img.item(version, i.image.full)} alt="" width="46" height="46" loading="lazy" />
+                      <button class:list={['it', { sel: i.id === first, aram: i.aram }]} data-item={i.id} aria-label={`${i.name}, ${i.gold.total} gold${i.aram ? ', ARAM only' : ''}`}>
+                        <img src={img.item(version, i.image.full)} alt="" width="40" height="40" loading="lazy" />
                         {i.aram && <span class="aram-tag">ARAM</span>}
                         <span class="cost">{i.gold.total}</span>
                       </button>
@@ -176,6 +176,7 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
         </div>
       ))}
     </aside>
+  <section class="shop">
     <div class="shop-main">
       <nav class="stabs" role="tablist">
         <button class="stab" data-tab="rec" role="tab">Recommended</button>
@@ -189,10 +190,10 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
         </label>
         <div class="cls" role="group" aria-label="Recommended for">
           <button class="c active" data-c="" title="All items" aria-label="All items">
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="currentColor"><rect x="3" y="3" width="5" height="5"/><rect x="9.5" y="3" width="5" height="5"/><rect x="16" y="3" width="5" height="5"/><rect x="3" y="9.5" width="5" height="5"/><rect x="9.5" y="9.5" width="5" height="5"/><rect x="16" y="9.5" width="5" height="5"/><rect x="3" y="16" width="5" height="5"/><rect x="9.5" y="16" width="5" height="5"/><rect x="16" y="16" width="5" height="5"/></g></svg>
+            <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><g fill="currentColor"><rect x="3" y="3" width="5" height="5"/><rect x="9.5" y="3" width="5" height="5"/><rect x="16" y="3" width="5" height="5"/><rect x="3" y="9.5" width="5" height="5"/><rect x="9.5" y="9.5" width="5" height="5"/><rect x="16" y="9.5" width="5" height="5"/><rect x="3" y="16" width="5" height="5"/><rect x="9.5" y="16" width="5" height="5"/><rect x="16" y="16" width="5" height="5"/></g></svg>
           </button>
           {CLASSES.map((c) => (
-            <button class="c" data-c={c} title={`Recommended for ${c}s`} aria-label={c}><img src={`/classes/${c.toLowerCase()}.webp`} alt="" width="26" height="26" /></button>
+            <button class="c" data-c={c} title={`Recommended for ${c}s`} aria-label={c}><img src={`/classes/${c.toLowerCase()}.webp`} alt="" width="20" height="20" /></button>
           ))}
           <span class="cls-name" id="clsName">All items</span>
         </div>
@@ -216,8 +217,8 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
                 <ul class="items">
                   {shop.filter((i) => i.cat === cat).map((i) => (
                     <li data-id={i.id} data-name={i.name.toLowerCase()} data-tags={i.tags.join(',')} data-cls={classesOf(i).join(',')}>
-                      <button class:list={['it', { sel: i.id === first, aram: i.aram }]} title={i.aram ? `${i.name} (ARAM only)` : i.name} aria-label={`${i.name}, ${i.gold.total} gold${i.aram ? ', ARAM only' : ''}`}>
-                        <img src={img.item(version, i.image.full)} alt="" width="46" height="46" loading="lazy" />
+                      <button class:list={['it', { sel: i.id === first, aram: i.aram }]} data-item={i.id} aria-label={`${i.name}, ${i.gold.total} gold${i.aram ? ', ARAM only' : ''}`}>
+                        <img src={img.item(version, i.image.full)} alt="" width="40" height="40" loading="lazy" />
                         {i.aram && <span class="aram-tag">ARAM</span>}
                         <span class="cost">{i.gold.total}</span>
                       </button>
@@ -248,7 +249,7 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
     </div>
 
     <aside class="detail" id="detail" aria-live="polite">
-      <p class="lbl" id="intoLbl">Builds into</p>
+      <p class="lbl">Builds into</p>
       <div class="into-row" id="into"></div>
       <div class="tree" id="tree"></div>
       <div class="dhead">
@@ -263,6 +264,7 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
       <div class="dtext" id="dText"></div>
     </aside>
   </section>
+  </div>
 </Base>
 
 <script define:vars={{ info, version, first, rec, ROLE_NAME }}>
@@ -328,7 +330,7 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
     // only the items this one builds into; the row is hidden when there are none
     const into = d.i.filter((x) => info[x]);
     $('into').replaceChildren(...into.map((x) => node(x, 40, 'slot')));
-    $('into').hidden = $('intoLbl').hidden = !into.length;
+    $('into').hidden = !into.length;
     document.querySelectorAll('.it').forEach((b) => b.classList.toggle('sel', (b.dataset.id ?? b.closest('li')?.dataset.id) === id));
   };
   document.addEventListener('click', (e) => {
@@ -423,58 +425,59 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
 </style>
 
 <style>
-  .shop {
+  .shop-wrap {
     --teal: #3ce0d0; --teal-dim: #0f5560; --cream: #e8e2cf; --ink: #8fa3a3; --line: #1d3a40;
-    display: grid; grid-template-columns: 172px minmax(0, 1fr) 400px; gap: 0; color: var(--cream);
-    background: linear-gradient(180deg, #0b2229 0%, #071419 60%, #061015 100%);
-    border: 2px solid #5b4a2a; outline: 1px solid #1d3a40; outline-offset: -5px;
-    box-shadow: 0 14px 44px rgba(0, 0, 0, 0.6);
+    display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 10px; align-items: start; color: var(--cream);
     font-family: 'Beaufort for LOL', 'Spiegel', system-ui, sans-serif;
   }
+  .shop {
+    display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 0;
+    background: linear-gradient(180deg, rgba(10, 30, 38, 0.97) 0%, rgba(6, 18, 24, 0.97) 100%);
+    border: 1px solid #3b5157; box-shadow: 0 0 0 1px #010a13, 0 14px 44px rgba(0, 0, 0, 0.6);
+  }
   .shop-main { border-right: 1px solid var(--line); min-width: 0; }
-  .side { display: flex; flex-direction: column; gap: 0.7rem; padding: 0.7rem 0.6rem; border-right: 1px solid var(--line); background: rgba(4, 12, 16, 0.6); }
-  .panel { border: 1px solid #2c4a52; background: linear-gradient(180deg, #0c2a33, #08181e); padding: 0.4rem 0.45rem 0.6rem; }
-  .panel h2 { margin: 0.1rem 0 0.45rem !important; }
-  .side :global(.items) { grid-template-columns: repeat(3, 1fr) !important; gap: 0.35rem 0.2rem !important; }
+  /* consumables and boots: small panels outside the shop window, two items per row */
+  .side { display: flex; flex-direction: column; gap: 10px; }
+  .side .sec { padding: 0.45rem 0.4rem 0.55rem; background: linear-gradient(180deg, rgba(10, 30, 38, 0.97), rgba(6, 18, 24, 0.97)); border: 1px solid #3b5157; box-shadow: 0 0 0 1px #010a13; }
+  .side h2 { margin: 0 0 0.45rem; text-align: center; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink); font-family: system-ui, sans-serif; }
+  .side :global(.items) { grid-template-columns: repeat(2, 1fr) !important; gap: 0.4rem 0.2rem !important; }
   .side :global(.it) { width: 100% !important; }
-  .side :global(.it img) { width: 40px; height: 40px; }
-  .side :global(.cost) { font-size: 0.85rem; }
-  .shop :global(.it) { position: relative; }
-  .shop :global(.aram-tag) {
+  .shop-wrap :global(.it) { position: relative; }
+  .shop-wrap :global(.aram-tag) {
     position: absolute; top: 0; right: 2px; font-size: 0.55rem; font-weight: 800; letter-spacing: 0.04em; padding: 0 3px;
     background: #6b3fd1; color: #fff; border: 1px solid #b79bff; line-height: 1.3; font-family: system-ui, sans-serif;
   }
   .shop :global(.it.aram img) { border-color: #8b6be0; }
   .aram-note { margin: 0 0 0.6rem; padding: 0.4rem 0.6rem; border: 1px solid #6b3fd1; background: rgba(107, 63, 209, 0.15); color: #d9ccff; font-size: 0.85rem; }
   .aram-note[hidden] { display: none; }
-  .stabs { display: flex; justify-content: center; gap: 0; border-bottom: 1px solid var(--line); }
+  .stabs { display: flex; height: 44px; background: rgba(1, 10, 19, 0.55); border-bottom: 1px solid #2c4a52; }
   .stab {
-    flex: 1; max-width: 240px; padding: 1rem 0.5rem 0.85rem; background: none; border: 0; cursor: pointer; position: relative;
-    font: inherit; font-weight: 700; font-size: 1.05rem; letter-spacing: 0.06em; text-transform: uppercase; color: #c9bf9f;
-    font-family: Georgia, 'Times New Roman', serif;
+    flex: 1; max-width: 200px; padding: 0 0.5rem; background: none; border: 0; cursor: pointer; position: relative;
+    font: inherit; font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; text-transform: uppercase; color: #a8a089;
+    font-family: system-ui, sans-serif;
   }
   .stab:hover { color: #f0e6d2; }
-  .stab.active { color: #fff; }
+  .stab.active { color: #f0e6d2; }
   .stab.active::after {
-    content: ''; position: absolute; left: 20%; right: 20%; bottom: -1px; height: 3px;
+    content: ''; position: absolute; left: 15%; right: 15%; bottom: -1px; height: 2px;
     background: linear-gradient(90deg, transparent, var(--teal), transparent); box-shadow: 0 0 10px var(--teal);
   }
   .pane[hidden] { display: none; }
-  .search { display: flex; align-items: center; gap: 0.6rem; margin: 0.9rem 0.9rem 0.6rem; padding: 0.55rem 0.8rem; background: #0a1a1f; border: 1px solid #3b5157; color: #c9d3d2; }
+  .search { display: flex; align-items: center; gap: 0.5rem; margin: 0.6rem 0.7rem 0.4rem; padding: 0.35rem 0.6rem; background: #030d12; border: 1px solid #3b5157; color: #c9d3d2; }
   .search:focus-within { border-color: var(--teal); }
-  .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--cream); font-size: 1rem; }
+  .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--cream); font-size: 0.85rem; }
   .search input::placeholder { color: #6f8586; }
   .cls { display: flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.9rem 0.6rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  .c { display: grid; place-items: center; width: 48px; height: 40px; padding: 0; background: none; border: 0; border-bottom: 2px solid transparent; color: #c9c1a5; cursor: pointer; }
+  .c { display: grid; place-items: center; width: 36px; height: 30px; padding: 0; background: none; border: 0; border-bottom: 2px solid transparent; color: #c9c1a5; cursor: pointer; }
   .c img { filter: grayscale(1) brightness(1.9) sepia(0.25); opacity: 0.85; }
   .c:hover img, .c:hover { opacity: 1; color: #fff; }
   .c.active { border-bottom-color: var(--teal); color: #fff; }
   .c.active img { opacity: 1; filter: grayscale(1) brightness(2.3); }
   .cls-name { margin-left: auto; font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); }
-  .grid-area { display: grid; grid-template-columns: 54px minmax(0, 1fr); }
+  .grid-area { display: grid; grid-template-columns: 40px minmax(0, 1fr); }
   .stats { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.6rem 0; border-right: 1px solid var(--line); }
   .stats hr { width: 26px; border: 0; border-top: 1px solid #2c4a52; margin: 0.35rem 0; }
-  .f { display: grid; place-items: center; width: 36px; height: 32px; padding: 0; background: none; border: 1px solid transparent; border-radius: 50%; color: #c9c1a5; cursor: pointer; }
+  .f { display: grid; place-items: center; width: 28px; height: 26px; padding: 0; background: none; border: 1px solid transparent; border-radius: 50%; color: #c9c1a5; cursor: pointer; }
   .f img { opacity: 0.7; filter: grayscale(1) brightness(1.6); }
   .f:hover img { opacity: 1; }
   .f.active { border-color: var(--teal); box-shadow: 0 0 8px rgba(60, 224, 208, 0.4); }
@@ -482,22 +485,23 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
   .grid { padding: 0.3rem 0.9rem 1.2rem; max-height: 820px; overflow-y: auto; scrollbar-color: #3b5157 transparent; }
   .sec[hidden], .items li[hidden] { display: none; }
   .grid :global(h2), #recBody :global(h2) {
-    margin: 0.9rem 0 0.5rem; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink);
+    margin: 0.8rem 0 0.45rem; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #e0dccd;
     display: flex; align-items: center; gap: 0.6rem; font-family: system-ui, sans-serif;
   }
-  .grid :global(h2)::after, #recBody :global(h2)::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, #2c4a52, transparent); }
-  .shop :global(.items) { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, 66px); gap: 0.5rem 0.4rem; }
-  .shop :global(.it) { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 66px; padding: 3px 0 4px; background: none; border: 1px solid transparent; cursor: pointer; }
+  .shop-wrap :global(.items) { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, 50px); gap: 0.45rem 0.35rem; }
+  .shop-wrap :global(.it) { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 50px; padding: 2px 0 3px; background: none; border: 1px solid transparent; cursor: pointer; }
+  .shop-wrap :global([data-item]) { cursor: pointer; }
+  .shop-wrap :global(.it .cost) { font-size: 0.78rem; font-weight: 600; color: #e8e2cf; font-family: system-ui, sans-serif; }
   .shop :global(.it img) { border: 1px solid #2a3a3e; background: #061015; transition: border-color 0.12s; }
   .shop :global(.it:hover img) { border-color: #a8b8b4; }
   .shop :global(.it.sel) { border-color: var(--teal); background: rgba(15, 85, 96, 0.35); box-shadow: inset 0 0 0 1px rgba(60, 224, 208, 0.3); }
   .none { color: var(--ink); text-align: center; margin-top: 2rem; }
-  .detail { padding: 1rem 1.1rem 1.4rem; background: rgba(6, 16, 21, 0.5); }
-  .lbl { margin: 0 0 0.6rem; font-family: Georgia, serif; font-weight: 700; font-size: 1.05rem; letter-spacing: 0.04em; text-transform: uppercase; color: #f0e6d2; }
-  .into-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.35rem; margin-bottom: 1.4rem; }
+  .detail { padding: 0 1.1rem 1.4rem; background: rgba(6, 16, 21, 0.5); }
+  .lbl { display: flex; align-items: center; height: 44px; margin: 0 -1.1rem 0.7rem; padding: 0 1.1rem; background: rgba(1, 10, 19, 0.55); border-bottom: 1px solid #2c4a52; font-family: system-ui, sans-serif; font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; text-transform: uppercase; color: #f0e6d2; }
+  .into-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.35rem; margin-bottom: 0.6rem; }
   .into-row > :global(*) { width: 100%; }
   .into-row :global(img) { width: 100%; height: auto; }
-  .into-row[hidden], #intoLbl[hidden] { display: none; }
+  .into-row[hidden] { display: none; }
   .tree { display: flex; justify-content: center; overflow: hidden; padding: 1rem 0 1.4rem; min-height: 200px; border-bottom: 1px solid #2c4a52; margin-bottom: 1rem; }
   .dhead { display: flex; gap: 0.75rem; align-items: center; margin-bottom: 0.8rem; }
   .dhead > img { border: 1px solid #3b5157; }
@@ -517,9 +521,12 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
   .rec-note { color: var(--ink); font-size: 0.8rem; padding: 0.4rem 0.9rem 1rem; margin: 0; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   @media (width <= 900px) {
+    .shop-wrap { grid-template-columns: minmax(0, 1fr); }
     .shop { grid-template-columns: minmax(0, 1fr); }
-    .side { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line); order: 2; }
-    .side .panel { flex: 1; }
+    .side { flex-direction: row; order: 2; }
+    .side .sec { flex: 1; }
+    .side :global(.items) { grid-template-columns: repeat(auto-fill, 50px) !important; }
+    .side :global(.it) { width: 50px !important; }
     .shop-main { order: 1; }
     .detail { order: 3; }
     .shop-main { border-right: 0; }
@@ -528,7 +535,7 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
     .cls-name { flex-basis: 100%; margin: 0.2rem 0 0; }
     .c { width: 38px; }
     .cls { gap: 0.1rem; padding: 0.2rem 0.5rem 0.5rem; }
-    .shop :global(.items) { grid-template-columns: repeat(auto-fill, 60px); }
-    .shop :global(.it) { width: 60px; }
+    .shop-wrap :global(.items) { grid-template-columns: repeat(auto-fill, 60px); }
+    .shop-wrap :global(.it) { width: 60px; }
   }
 </style>

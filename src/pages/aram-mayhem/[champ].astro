@@ -1,0 +1,196 @@
+---
+// ARAM: Mayhem build guide for one champion: summoner spells, items, and a tier list of
+// its augments for each rarity, from collected Mayhem games (scripts/collect.mjs).
+import Base from '../../layouts/Base.astro';
+import { getChampions, getChampion, getAllItems, getSummonerSpells, latestVersion, img } from '../../lib/ddragon';
+import { MAYHEM_AUGMENTS, type MayhemFile } from '../../lib/mayhem';
+
+export async function getStaticPaths() {
+  return (await getChampions()).map((c) => ({ params: { champ: c.id } }));
+}
+
+const { champ: id } = Astro.params;
+const files = import.meta.glob<{ default: MayhemFile }>('../../data/mayhem/na1.json', { eager: true });
+const file = files['../../data/mayhem/na1.json']?.default;
+const [champ, version, items, spells] = await Promise.all([getChampion(id!), latestVersion(), getAllItems(), getSummonerSpells()]);
+const spellById = new Map(spells.map((s) => [s.key, s]));
+
+// current patch, or last patch while the current one has few games
+const cur = file?.current?.champs[id!];
+const prev = file?.previous?.champs[id!];
+const useCur = !!cur && (cur.games >= 30 || !prev || cur.games >= prev.games);
+const data = useCur ? cur : prev;
+const sumOf = useCur ? file?.current : file?.previous;
+const LOW = 100;
+const pct = (n: number, d = 1) => `${(n * 100).toFixed(d)}%`;
+const wrClass = (w: number) => (w >= 0.53 ? 'good' : w >= 0.5 ? 'ok' : w >= 0.47 ? 'meh' : 'bad');
+
+// augment tiers per rarity: win rate pulled toward the champion's own win rate for small samples,
+// then graded by how far above or below the champion's average it is
+const base = data?.winRate ?? 0.5;
+const PRIOR = 10;
+const augById = new Map(MAYHEM_AUGMENTS.map((a) => [a.id, a]));
+const TIERS: [string, number][] = [['S', 0.05], ['A', 0.02], ['B', -0.01], ['C', -0.04], ['D', -1]];
+const byRarity = ['Prismatic', 'Gold', 'Silver'].map((rarity) => {
+  const list = (data?.allAugs ?? [])
+    .map(([aid, g, w]) => ({ a: augById.get(aid), g, w, wr: w / g, adj: (w + PRIOR * base) / (g + PRIOR) }))
+    .filter((x) => x.a && x.a.rarity === rarity)
+    .sort((x, y) => y.adj - x.adj || y.g - x.g);
+  const tiers = TIERS.map(([t, min], i) => ({
+    t,
+    list: list.filter((x) => x.adj - base >= min && (i === 0 || x.adj - base < TIERS[i - 1][1])),
+  })).filter((r) => r.list.length);
+  return { rarity, tiers, count: list.length };
+});
+const games = data?.games ?? 0;
+const itemImg = (iid: string) => img.item(version, items[iid]?.image.full ?? `${iid}.png`);
+---
+
+<Base title={`${champ.name} ARAM: Mayhem build`} description={`${champ.name} ARAM: Mayhem build: items, augment tier list by rarity, and summoner spells.`}>
+  <a class="back" href="/aram-mayhem"><span aria-hidden="true">‹</span> ARAM: Mayhem</a>
+
+  <section class="head">
+    <img src={img.champion(version, champ.image.full)} alt="" width="72" height="72" />
+    <div>
+      <h1>{champ.name} <span class="muted">ARAM: Mayhem build</span></h1>
+      {data ? (
+        <p class="muted">
+          <span class={`wr ${wrClass(data.winRate)}`}>{pct(data.winRate)} WR{games < LOW && <span class="lowss">*</span>}</span>
+          {' '}{games.toLocaleString()} games · patch {sumOf?.patch} · NA, all three maps
+          {!useCur && ' (last patch: the current patch has too few games so far)'}
+        </p>
+      ) : <p class="muted">No Mayhem games with {champ.name} collected yet. This guide fills in as games are collected.</p>}
+    </div>
+    <a class="sr-link" href={`/champions/${champ.id}`}>Summoner's Rift build ›</a>
+  </section>
+
+  {data && (
+    <>
+      <div class="grid2">
+        <section class="panel">
+          <h2>Summoner spells</h2>
+          {data.spells?.length ? data.spells.slice(0, 3).map((s, i) => (
+            <div class={`row ${i ? 'alt' : ''}`}>
+              <span class="icons">
+                {s.id.split(',').map((k) => spellById.get(k) && <img src={img.spell(version, spellById.get(k)!.image.full)} alt={spellById.get(k)!.name} title={spellById.get(k)!.name} width="32" height="32" loading="lazy" />)}
+              </span>
+              <span class={`wr ${wrClass(s.winRate)}`}>{pct(s.winRate)} WR{s.games < LOW && <span class="lowss">*</span>}</span>
+              <span class="muted small">{pct(s.games / games)} pick · {s.games}</span>
+            </div>
+          )) : <p class="muted small">Collecting: shows up after the next data update.</p>}
+        </section>
+        <section class="panel">
+          <h2>Boots</h2>
+          {data.boots?.length ? data.boots.slice(0, 3).map((b, i) => (
+            <div class={`row ${i ? 'alt' : ''}`}>
+              <span class="icons"><img src={itemImg(b.id)} alt={items[b.id]?.name} data-item={b.id} width="32" height="32" loading="lazy" /></span>
+              <span class="nm">{items[b.id]?.name}</span>
+              <span class={`wr ${wrClass(b.winRate)}`}>{pct(b.winRate)}{b.games < LOW && <span class="lowss">*</span>}</span>
+              <span class="muted small">{pct(b.games / games)} pick</span>
+            </div>
+          )) : <p class="muted small">Collecting: shows up after the next data update.</p>}
+        </section>
+      </div>
+
+      <section class="panel">
+        <h2>Items</h2>
+        {data.items?.length ? (
+          <>
+            <p class="muted small sub">Most built finished items. The first three are the core build.</p>
+            <ol class="items">
+              {data.items.slice(0, 9).map((it, i) => (
+                <li class={i < 3 ? 'core' : ''}>
+                  <img src={itemImg(it.id)} alt={items[it.id]?.name} data-item={it.id} width="44" height="44" loading="lazy" />
+                  <span class="t">
+                    <b>{items[it.id]?.name}</b>
+                    <span><span class={`wr ${wrClass(it.winRate)}`}>{pct(it.winRate)}{it.games < LOW && <span class="lowss">*</span>}</span> <span class="muted small">{pct(it.games / games)} pick · {it.games}</span></span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </>
+        ) : <p class="muted small">Collecting: shows up after the next data update.</p>}
+      </section>
+
+      <section class="panel">
+        <h2>Augment tier list</h2>
+        <p class="muted small sub">
+          Graded by win rate compared with {champ.name}'s average ({pct(base)}), pulled toward that average when an augment has
+          few games. Hover an augment for its description and numbers.
+        </p>
+        {byRarity.map((r) => (
+          <div class={`rar r-${r.rarity}`}>
+            <h3>{r.rarity}</h3>
+            {r.tiers.length ? r.tiers.map((t) => (
+              <div class="trow">
+                <span class={`tier t-${t.t}`}>{t.t}</span>
+                <div class="augs">
+                  {t.list.map((x) => (
+                    <span class="aug" title={`${x.a!.name}: ${pct(x.wr)} win rate in ${x.g} games${x.g < LOW ? ' (small sample)' : ''}\n${x.a!.desc}`}>
+                      <img src={x.a!.icon} alt="" width="40" height="40" loading="lazy" />
+                      <span class="an">{x.a!.name}</span>
+                      <span class={`aw ${wrClass(x.wr)}`}>{pct(x.wr, 0)}{x.g < LOW && '*'}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )) : <p class="muted small">Not enough games with {r.rarity} augments yet.</p>}
+          </div>
+        ))}
+        <p class="low-note">* Fewer than 100 games: the win rate may be inflated (or deflated) by the small sample size.</p>
+      </section>
+    </>
+  )}
+</Base>
+
+<style>
+  .back {
+    display: inline-flex; align-items: center; gap: 0.4rem; margin: 0 0 0.75rem; padding: 0.35rem 0.85rem 0.35rem 0.65rem;
+    color: #c8aa6e; text-decoration: none; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em;
+    border: 1px solid #785a28; background: rgba(1, 10, 19, 0.7);
+  }
+  .back span { font-size: 1.2rem; line-height: 1; }
+  .back:hover { color: #f0e6d2; border-color: #c8aa6e; }
+  .head { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem; padding: 1rem 1.25rem; background: rgba(1, 10, 19, 0.72); border: 1px solid #785a28; }
+  .head > img { border: 2px solid #c8aa6e; }
+  .head h1 { margin: 0 0 0.3rem; font-size: 1.6rem; }
+  .head h1 .muted { font-size: 1rem; font-weight: 500; }
+  .head p { margin: 0; }
+  .sr-link { margin-left: auto; color: var(--accent); font-size: 0.9rem; }
+  .muted { color: var(--muted); }
+  .small { font-size: 0.8rem; }
+  .sub { margin: -0.4rem 0 0.8rem; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.25rem; }
+  @media (width <= 760px) { .grid2 { grid-template-columns: 1fr; } }
+  .row { display: flex; align-items: center; gap: 0.7rem; margin: 0.45rem 0; flex-wrap: wrap; }
+  .row::before { content: 'Alt'; width: 2.1rem; text-align: center; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); border: 1px solid var(--border); border-radius: 3px; visibility: hidden; }
+  .row.alt::before { visibility: visible; }
+  .icons { display: flex; gap: 0.25rem; }
+  .icons img { border-radius: 5px; border: 1px solid #3a4356; }
+  .nm { min-width: 9rem; }
+  .wr { display: inline-block; font-weight: 700; font-size: 0.85rem; padding: 0.05rem 0.45rem; border-radius: 999px; background: #ffffff0a; white-space: nowrap; }
+  .good { color: #4ade80; } .ok { color: #d9e36b; } .meh { color: #f0a24a; } .bad { color: #f06b6b; }
+  .lowss { color: #e0b050; font-weight: 800; margin-left: 0.1rem; }
+  .items { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.55rem; }
+  .items li { display: flex; gap: 0.6rem; align-items: center; padding: 0.4rem 0.55rem; background: #1b2030; border: 1px solid var(--border); border-radius: 8px; }
+  .items li.core { border-color: #785a28; background: rgba(200, 170, 110, 0.07); }
+  .items img { border-radius: 6px; border: 1px solid #785a28; }
+  .items .t { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+  .rar { margin: 0.9rem 0 1.1rem; }
+  .rar h3 { margin: 0 0 0.5rem; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; }
+  .r-Prismatic h3 { color: #d59cf5; }
+  .r-Gold h3 { color: #e8c15a; }
+  .r-Silver h3 { color: #c7d0dc; }
+  .trow { display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.45rem 0; border-top: 1px solid #ffffff0d; }
+  .tier { flex: none; width: 2rem; height: 2rem; display: grid; place-items: center; font-weight: 800; border-radius: 6px; color: #0e1117; margin-top: 0.3rem; }
+  .t-S { background: #ff7f7f; } .t-A { background: #ffbf7f; } .t-B { background: #ffdf7f; } .t-C { background: #bfff7f; } .t-D { background: #7fbfff; }
+  .augs { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .aug { display: flex; flex-direction: column; align-items: center; width: 74px; gap: 0.15rem; cursor: help; }
+  .aug img { width: 40px; height: 40px; border-radius: 8px; }
+  .r-Prismatic .aug img { border: 1px solid #a86bd1; }
+  .r-Gold .aug img { border: 1px solid #b8913a; }
+  .r-Silver .aug img { border: 1px solid #8792a2; }
+  .an { font-size: 0.68rem; text-align: center; line-height: 1.2; max-height: 2.4em; overflow: hidden; }
+  .aw { font-size: 0.7rem; font-weight: 700; }
+  .low-note { font-size: 0.78rem; color: var(--muted); font-style: italic; margin: 0.8rem 0 0; }
+</style>

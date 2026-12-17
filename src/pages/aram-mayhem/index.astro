@@ -1,17 +1,15 @@
 ---
-import Base from '../layouts/Base.astro';
-import { getChampions, latestVersion, img } from '../lib/ddragon';
-import { MAYHEM_AUGMENTS, HEADLINERS, mayhemTiers, type MayhemFile } from '../lib/mayhem';
+import Base from '../../layouts/Base.astro';
+import { getChampions, latestVersion, img } from '../../lib/ddragon';
+import { MAYHEM_AUGMENTS, HEADLINERS, type MayhemFile } from '../../lib/mayhem';
 
-const files = import.meta.glob<{ default: MayhemFile }>('../data/mayhem/na1.json', { eager: true });
-const file = files['../data/mayhem/na1.json']?.default;
+const files = import.meta.glob<{ default: MayhemFile }>('../../data/mayhem/na1.json', { eager: true });
+const file = files['../../data/mayhem/na1.json']?.default;
 const sum = file && (file.current.matches >= 100 || file.current.matches >= (file.previous?.matches ?? 0)) ? file.current : file?.previous ?? null;
 const [champions, version] = await Promise.all([getChampions(), latestVersion()]);
 const champ = Object.fromEntries(champions.map((c) => [c.id, c]));
 const augs = MAYHEM_AUGMENTS;
 const augById = new Map(augs.map((a) => [a.id, a]));
-const minGames = sum ? Math.max(5, Math.round(sum.matches * 0.01)) : 5;
-const rows = sum ? mayhemTiers(sum, minGames) : [];
 const pct = (n: number, d = 1) => `${(n * 100).toFixed(d)}%`;
 const wr = (n: number) => (n >= 0.53 ? 'good' : n <= 0.47 ? 'bad' : '');
 const RARITIES = ['Prismatic', 'Gold', 'Silver'];
@@ -56,7 +54,7 @@ const MAPS = [
   <div class="top">
     <h1>ARAM: Mayhem</h1>
     <div class="tabs" id="tabs">
-      <button class="tab active" data-tab="champs">Champion tier list</button>
+      <button class="tab active" data-tab="champs">Champions</button>
       <button class="tab" data-tab="augs">Augments</button>
       <button class="tab" data-tab="headliners">Headliners</button>
       <button class="tab" data-tab="maps">Maps</button>
@@ -65,56 +63,21 @@ const MAPS = [
   </div>
 
   <section id="champs" class="pane">
-    {!sum || rows.length === 0 ? (
-      <p class="panel muted">
-        No ARAM: Mayhem games collected yet. Mayhem games are now sampled alongside ranked and Arena games, so the tier list
-        fills in over the next day or so. In the meantime the augments, Headliners, maps and rules tabs are ready.
-      </p>
-    ) : (
-      <>
-        <p class="muted small">
-          From {sum.matches.toLocaleString()} NA ARAM: Mayhem games on patch {sum.patch}
-          {sum !== file?.current && ' (last patch; the current patch has too few games so far)'}.
-          Ranked by win rate, pulled toward 50% for small samples. A champion needs {minGames} games to be ranked.
-          All three maps are counted together.
-        </p>
-        <div class="panel table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th class="num">#</th><th>Tier</th><th>Champion</th>
-                <th class="num">Win rate</th><th class="num">Games</th>
-                <th><abbr data-tip="Augments with the best win rate on this champion (3+ games)">Best augments</abbr></th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr>
-                  <td class="num muted">{i + 1}</td>
-                  <td><span class={`tier t-${r.tier}`}>{r.tier}</span></td>
-                  <td>
-                    <a class="champ" href={`/champions/${r.champ}`}>
-                      {champ[r.champ] && <img src={img.champion(version, champ[r.champ].image.full)} alt="" width="32" height="32" loading="lazy" />}
-                      {champ[r.champ]?.name ?? r.champ}
-                    </a>
-                  </td>
-                  <td class={`num ${wr(r.winRate)}`}>{pct(r.winRate)}</td>
-                  <td class="num">{r.games.toLocaleString()}</td>
-                  <td>
-                    <span class="augs">
-                      {r.augs.length ? r.augs.slice(0, 4).map((a) => {
-                        const info = augById.get(a.id);
-                        return info ? <img class={`aug r-${info.rarity}`} src={info.icon} alt={info.name} title={`${info.name}: ${pct(a.winRate)} win rate in ${a.games} games`} width="26" height="26" loading="lazy" /> : null;
-                      }) : <span class="muted small">Not enough games</span>}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </>
-    )}
+    <div class="cg-bar">
+      <input id="cgSearch" type="search" placeholder="Search champions…" autocomplete="off" aria-label="Search champions" />
+      <span class="muted small">Pick a champion for its Mayhem build: items, augments by rarity with a tier list, and summoner spells.</span>
+    </div>
+    <ul class="cgrid" id="cgrid">
+      {champions.map((c) => (
+        <li data-name={c.name.toLowerCase().replace(/[^a-z0-9]/g, '')}>
+          <a href={`/aram-mayhem/${c.id}`}>
+            <img src={img.champion(version, c.image.full)} alt="" width="64" height="64" loading="lazy" decoding="async" />
+            <span>{c.name}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+    <p class="muted" id="cgNone" hidden>No champions match.</p>
   </section>
 
   <section id="augs" class="pane" hidden>
@@ -305,7 +268,31 @@ const MAPS = [
   sortSel.addEventListener('change', apply);
 </script>
 
+<script>
+  const cs = document.getElementById('cgSearch') as HTMLInputElement | null;
+  if (cs) {
+    const lis = [...document.querySelectorAll<HTMLLIElement>('#cgrid li')];
+    cs.addEventListener('input', () => {
+      const q = cs.value.toLowerCase().replace(/[^a-z0-9]/g, '');
+      lis.forEach((li) => (li.hidden = !!q && !li.dataset.name!.includes(q)));
+      document.getElementById('cgNone')!.hidden = lis.some((li) => !li.hidden);
+    });
+    cs.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { const a = lis.find((li) => !li.hidden)?.querySelector('a'); if (a) location.href = a.href; }
+    });
+  }
+</script>
+
 <style>
+  .cg-bar { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin: 0.4rem 0 1rem; }
+  .cg-bar input { flex: 0 1 320px; padding: 0.5rem 0.8rem; background: #1e2328; border: 1px solid #3c3c41; color: var(--text); font: inherit; border-radius: 6px; }
+  .cgrid { list-style: none; margin: 0; padding: 1rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 0.9rem 0.6rem; background: rgba(1, 10, 19, 0.6); border: 1px solid #785a28; }
+  .cgrid li[hidden] { display: none; }
+  .cgrid a { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; text-decoration: none; color: var(--text); font-size: 0.78rem; }
+  .cgrid img { width: 64px; height: 64px; border: 1px solid #785a28; transition: border-color 0.15s, transform 0.15s; }
+  .cgrid a:hover img { border-color: #c8aa6e; transform: translateY(-2px); }
+  .cgrid a:hover span { color: #f0e6d2; }
+  .cgrid span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .top { display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; }
   .tabs { display: flex; gap: 0.4rem; flex-wrap: wrap; }
   .tab, .role { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 999px; padding: 0.35rem 0.85rem; cursor: pointer; font: inherit; }

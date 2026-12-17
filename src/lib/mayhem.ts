@@ -7,7 +7,11 @@ export interface Headliner { name: string; short: string; long: string }
 export interface WinStat { games: number; winRate: number }
 export interface MayhemSummary {
   patch: string; matches: number; updated: string;
-  champs: Record<string, WinStat & { augs: ({ id: number } & WinStat)[] }>;
+  champs: Record<string, WinStat & {
+    augs: ({ id: number } & WinStat)[];
+    allAugs?: [number, number, number][]; // [augment id, games, wins]
+    items?: ({ id: string } & WinStat)[]; boots?: ({ id: string } & WinStat)[]; spells?: ({ id: string } & WinStat)[];
+  }>;
   augs: Record<string, WinStat & { champs: ({ champ: string } & WinStat)[] }>;
 }
 export interface MayhemFile { region: string; current: MayhemSummary; previous: MayhemSummary | null }

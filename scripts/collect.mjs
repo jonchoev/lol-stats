@@ -53,7 +53,16 @@ const ARENA_OUT = (root) => path.join(root, `src/data/arena/${PLATFORM}.json`);
 const LAB_STATE = (root) => path.join(root, `data/lab-${PLATFORM}.json`);
 const LAB_OUT = (root) => path.join(root, `src/data/lab/${PLATFORM}.json`);
 
-const MAYHEM_QUEUE = 2400;
+// Riot lists several ARAM: Mayhem queue ids (2400 plus event variants). Which one is live changes,
+// so each sampled player is asked about one of them: mostly the one that has found games, sometimes another.
+const MAYHEM_QUEUES = [2400, 2401, 2403, 2405, 2450, 3240, 3270, 3280];
+function pickMayhemQueue(mayhem) {
+  const st = (mayhem.qstats ??= {});
+  const best = MAYHEM_QUEUES.filter((q) => st[q]?.[1]).sort((a, b) => st[b][1] / st[b][0] - st[a][1] / st[a][0])[0];
+  if (best && Math.random() < 0.8) return best;
+  // least tried first
+  return [...MAYHEM_QUEUES].sort((a, b) => (st[a]?.[0] ?? 0) - (st[b]?.[0] ?? 0))[0];
+}
 const MAYHEM_SHARE = Number(process.env.MAYHEM_SHARE ?? 0.35);
 const MAYHEM_STATE = (root) => path.join(root, `data/mayhem-${PLATFORM}.json`);
 const MAYHEM_OUT = (root) => path.join(root, `src/data/mayhem/${PLATFORM}.json`);
@@ -468,9 +477,15 @@ const addWin = (obj, key, win) => {
   if (win) e[1]++;
 };
 
-function addMayhem(mayhem, match, byKey) {
+function addMayhem(mayhem, match, byKey, items = {}) {
   if (match.info.gameDuration < 300) return;
   mayhem.matches++;
+  // finished items (no upgrades left, 2000+ gold) and tier-2 boots, from the final inventory
+  const isBoots = (id) => items[id]?.tags?.includes('Boots') && items[id]?.from?.includes('1001');
+  const isDone = (id) => {
+    const it = items[id];
+    return it && !it.into?.length && it.gold?.total >= 2000 && !it.tags?.includes('Consumable') && !it.tags?.includes('Trinket');
+  };
   for (const p of match.info.participants) {
     const champ = byKey[p.championId];
     if (!champ) continue;
@@ -482,6 +497,13 @@ function addMayhem(mayhem, match, byKey) {
       addWin(mayhem.augs, a, p.win);
       addWin(c.augs, a, p.win);
     }
+    const inv = [0, 1, 2, 3, 4, 5].map((i) => String(p[`item${i}`]));
+    for (const id of new Set(inv)) {
+      if (isBoots(id)) addWin((c.boots ??= {}), id, p.win);
+      else if (isDone(id)) addWin((c.items ??= {}), id, p.win);
+    }
+    const sp = [p.summoner1Id, p.summoner2Id].filter(Boolean).sort((a, b) => (a === 4 ? -1 : b === 4 ? 1 : a - b)).join(',');
+    if (sp) addWin((c.spells ??= {}), sp, p.win);
   }
 }
 
@@ -490,6 +512,11 @@ function summariseMayhem(mayhem) {
   const champs = {};
   const byAug = {};
   for (const [name, c] of Object.entries(mayhem.champs)) {
+    const list = (o, min, n) => Object.entries(o ?? {})
+      .filter(([, e]) => e[0] >= min)
+      .sort((a, b) => b[1][0] - a[1][0])
+      .slice(0, n)
+      .map(([id, e]) => ({ id, ...winOf(e) }));
     champs[name] = {
       ...winOf(c.all),
       augs: Object.entries(c.augs)
@@ -497,6 +524,11 @@ function summariseMayhem(mayhem) {
         .map(([id, e]) => ({ id: Number(id), ...winOf(e) }))
         .sort((a, b) => b.winRate - a.winRate || b.games - a.games)
         .slice(0, 6),
+      // for the champion guide: every augment seen twice or more, items, boots, summoner spells
+      allAugs: Object.entries(c.augs).filter(([, e]) => e[0] >= 2).map(([id, e]) => [Number(id), e[0], e[1]]),
+      items: list(c.items, 2, 14),
+      boots: list(c.boots, 2, 4),
+      spells: list(c.spells, 2, 4),
     };
     for (const [id, e] of Object.entries(c.augs)) if (e[0] >= 3) (byAug[id] ??= []).push({ champ: name, ...winOf(e) });
   }
@@ -663,16 +695,20 @@ async function main() {
       }
     }
     if (Math.random() < MAYHEM_SHARE) {
-      const mIds = await riot(REGION, `/lol/match/v5/matches/by-puuid/${puuid}/ids?queue=${MAYHEM_QUEUE}&startTime=${patchStart}&count=5`);
+      const mq = pickMayhemQueue(mayhem);
+      const mIds = await riot(REGION, `/lol/match/v5/matches/by-puuid/${puuid}/ids?queue=${mq}&startTime=${patchStart}&count=5`);
+      const qs = (mayhem.qstats[mq] ??= [0, 0]);
+      qs[0]++;
+      if (mIds?.length) qs[1]++;
       for (const id of mIds ?? []) {
         if (mayhemSeen.has(id) || timeLeft() < 30_000) continue;
         mayhemSeen.add(id);
         const m = await riot(REGION, `/lol/match/v5/matches/${id}`);
         const v = m?.info?.gameVersion?.split('.').slice(0, 2).join('.');
-        if (v === patch) addMayhem(mayhem, m, ctx.byKey);
+        if (v === patch) addMayhem(mayhem, m, ctx.byKey, ctx.items);
         else if (v && mayhem.matches < 300 && !mayhem.previous) {
           mayhem.older ??= { patch: v, matches: 0, champs: {}, augs: {} };
-          if (mayhem.older.patch === v) addMayhem(mayhem.older, m, ctx.byKey);
+          if (mayhem.older.patch === v) addMayhem(mayhem.older, m, ctx.byKey, ctx.items);
         }
       }
     }

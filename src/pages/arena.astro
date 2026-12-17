@@ -44,6 +44,7 @@ const card = { sum, totalPicks, champ, version };
       <button class="tab" data-tab="augs">Augments ({augments.length})</button>
       <button class="tab" data-tab="items">Prismatic items ({prismatics.length})</button>
       <button class="tab" data-tab="perks">Champion perks</button>
+      <button class="tab" data-tab="select">Champ select</button>
       <button class="tab" data-tab="guests">Guests of Honor ({GUESTS.length})</button>
     </div>
   </div>
@@ -180,6 +181,34 @@ const card = { sum, totalPicks, champ, version };
     </ul>
   </section>
 
+  <section id="select" class="pane" hidden>
+    <ul class="guest-grid explain">
+      <li class="guest">
+        <span class="gimg ph">?</span>
+        <div>
+          <p class="gname">Bravery</p>
+          <p class="geff">Instead of picking a champion, you lock in Bravery and get a random one, in the skin you last used on it. You don't see who you got until the loading screen.</p>
+          <p class="geff"><strong>What you get for it:</strong></p>
+          <ul class="perk-list">
+            <li>A bonus Stat Anvil at the start</li>
+            <li>An extra 100 gold every item round</li>
+            <li>Extra augment rerolls, and since patch 26.9 each augment offer has a chance of one more bonus reroll</li>
+          </ul>
+          <p class="muted small">Since patch 26.16, on Wednesdays every player can only choose Bravery or one of their Crowd Favorites.</p>
+        </div>
+      </li>
+      <li class="guest">
+        <span class="gimg ph">★</span>
+        <div>
+          <p class="gname">Crowd Favorites <span class="muted">(the “fan favorite” picks)</span></p>
+          <p class="geff">In champ select each player is shown 2 to 5 suggested champions (more if you own more champions). These are your Crowd Favorites.</p>
+          <p class="geff"><strong>What you get for it:</strong> picking one of them gives you a bonus Stat Anvil. It's there to get people trying more champions instead of the same few.</p>
+        </div>
+      </li>
+    </ul>
+    <p class="muted small">Sources: <a href="https://senseos.gg/guides/league-of-legends/how-arena-works/">SenseOS Arena guide</a> (updated Dec 2026) and <a href="https://www.altchar.com/game-news/league-of-legends-patch-25.05-arena-update-everything-you-need-to-know-ap28Z9c7ifXO">AltChar's patch 25.05 Arena overview</a>.</p>
+  </section>
+
   <section id="perks" class="pane" hidden>
     <p class="muted small">
       Champions whose kits work differently in Arena. Riot doesn't publish this as data, so it's kept by hand from the
@@ -271,6 +300,8 @@ const card = { sum, totalPicks, champ, version };
   .guest p { margin: 0 0 0.35rem; }
   .gname { font-weight: 700; }
   .geff { font-size: 0.9rem; line-height: 1.45; color: #cfd4dd; }
+  .explain .guest { align-items: flex-start; }
+  .perk-list { margin: 0 0 0.5rem; padding-left: 1.1rem; font-size: 0.9rem; color: #cfd4dd; line-height: 1.5; }
   .guest.wide { grid-column: 1 / -1; flex-wrap: wrap; }
   .guest.wide > div { flex: 1; min-width: 240px; }
   .gaugs { flex-basis: 100%; margin-top: 0.4rem; }
@@ -288,6 +319,7 @@ const card = { sum, totalPicks, champ, version };
     document.querySelectorAll<HTMLElement>('.pane').forEach((p) => (p.hidden = p.id !== b.dataset.tab));
     history.replaceState(null, '', b.dataset.tab === 'champs' ? location.pathname : `#${b.dataset.tab === 'augs' ? 'augments' : b.dataset.tab}`);
   });
+  if (location.hash === '#select') (document.querySelector('[data-tab="select"]') as HTMLElement)?.click();
   if (location.hash === '#perks') (document.querySelector('[data-tab="perks"]') as HTMLElement)?.click();
   if (location.hash === '#items') (document.querySelector('[data-tab="items"]') as HTMLElement)?.click();
   document.getElementById('itemSearch')?.addEventListener('input', (e) => {

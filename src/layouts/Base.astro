@@ -178,6 +178,19 @@ const cur = (h: string) => (h === '/' ? here === '/' || here.startsWith('/champi
         if (el) place(el);
       });
       document.addEventListener('scroll', () => { tip.hidden = true; current = null; }, true);
+      // plain-English explanations for common stat terms, for players new to stat sites
+      const GLOSSARY: [string, string][] = [
+        ['.wr', 'Win rate: the share of games won with this choice.'],
+        ['.lowss', 'Fewer than 100 games: this win rate may be inflated (or deflated) by the small sample size.'],
+        ['.kda', 'KDA: (kills + assists) ÷ deaths. Higher means more impact for fewer deaths.'],
+      ];
+      const explain = () => {
+        for (const [sel, text] of GLOSSARY) document.querySelectorAll<HTMLElement>(`${sel}:not([data-tip])`).forEach((el) => (el.dataset.tip = text));
+      };
+      explain();
+      // content rendered later (player lookup, planner) gets the same tips
+      let queued = false;
+      new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; explain(); }); } }).observe(document.body, { childList: true, subtree: true });
     </script>
     <div id="itemCard" hidden></div>
     <script define:vars={{ ddVersion }}>

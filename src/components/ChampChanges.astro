@@ -1,0 +1,51 @@
+---
+// "What changed for this champion": the most recent of the last three patches that touched it.
+import { recentPatches, verdict } from '../lib/patch';
+import PatchLine from './PatchLine.astro';
+
+const { id, name } = Astro.props as { id: string; name: string };
+const patches = await recentPatches();
+const hit = patches.map((p) => ({ p, c: p.champs.find((c) => c.id === id) })).find((x) => x.c && (x.c.changes.length || x.c.isNew));
+const latest = patches[0];
+const tag = hit?.c && hit.c.changes.length ? verdict(hit.c.changes) : null;
+---
+
+<section class={`panel changes ${hit ? '' : 'slim'}`}>
+  <div class="ch-head">
+    <h2>What changed for {name}</h2>
+    {hit && <span class={`tag t-${tag}`}>{hit.c!.isNew ? 'New champion' : tag} · patch {hit.p.label}</span>}
+  </div>
+  {hit ? (
+    <>
+      {hit.p !== latest && <p class="muted small">No changes in patch {latest.label}. Last changed in {hit.p.label}:</p>}
+      <ul class="lines">{hit.c!.changes.slice(0, 5).map((ch) => <PatchLine ch={ch} />)}</ul>
+      {hit.c!.changes.length > 5 && (
+        <details class="more">
+          <summary>Show {hit.c!.changes.length - 5} more changes</summary>
+          <ul class="lines">{hit.c!.changes.slice(5).map((ch) => <PatchLine ch={ch} />)}</ul>
+        </details>
+      )}
+      <p class="muted small"><a href="/patch-notes">All patch notes</a> · <a href={hit.p.officialUrl}>Official {hit.p.label} notes</a></p>
+    </>
+  ) : (
+    <p class="muted small">No changes to {name} in the last three patches ({patches.map((p) => p.label).join(', ')}).</p>
+  )}
+</section>
+
+<style>
+  .ch-head { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
+  .ch-head h2 { margin: 0; }
+  .slim { display: flex; align-items: baseline; gap: 0.8rem; flex-wrap: wrap; padding-top: 0.7rem; padding-bottom: 0.7rem; }
+  .slim .ch-head { margin: 0; }
+  .slim h2 { font-size: 1rem; }
+  .slim p { margin: 0; }
+  .tag { font-size: 0.75rem; font-weight: 700; padding: 0.15rem 0.6rem; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+  .t-Buff { color: #6fdc8c; border-color: #2e6b45; background: #1f5f3a33; }
+  .t-Nerf { color: #ff7b85; border-color: #7a2f36; background: #5f1f2433; }
+  .t-Mixed, .t-Adjusted { color: #e8c15a; border-color: #785a28; }
+  .lines { list-style: none; margin: 0 0 0.6rem; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+  .more summary { cursor: pointer; color: var(--accent); font-size: 0.85rem; margin-bottom: 0.5rem; }
+  .small { font-size: 0.82rem; }
+  .muted { color: var(--muted); }
+  a { color: var(--accent); }
+</style>

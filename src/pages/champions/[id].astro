@@ -2,6 +2,7 @@
 import Base from '../../layouts/Base.astro';
 import Builds from '../../components/Builds.astro';
 import Combos from '../../components/Combos.astro';
+import ChampChanges from '../../components/ChampChanges.astro';
 import ProGame from '../../components/ProGame.astro';
 import ProDialog from '../../components/ProDialog.astro';
 import { PLAY_ROWS, SOLO_ROWS, proLookups } from '../../lib/pro';
@@ -67,6 +68,7 @@ const statRows: [string, string, string?][] = [
     )}
   </section>
 
+  <ChampChanges id={champ.id} name={champ.name} />
   <Builds champion={champ.id} name={champ.name} />
 
   {proL && (

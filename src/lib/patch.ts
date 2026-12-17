@@ -182,3 +182,10 @@ export function verdict(changes: Change[]): 'Buff' | 'Nerf' | 'Mixed' | 'Adjuste
   const up = d.filter((x) => x > 0).length, down = d.filter((x) => x < 0).length;
   return up && down ? 'Mixed' : up ? 'Buff' : down ? 'Nerf' : 'Adjusted';
 }
+
+// The last three patches' diffs, computed once per build and shared by every champion page.
+let recent: Promise<PatchDiff[]> | null = null;
+export function recentPatches(): Promise<PatchDiff[]> {
+  recent ??= getVersions(4).then((v) => Promise.all(v.slice(0, 3).map((ver, i) => patchDiff(ver, v[i + 1]))));
+  return recent;
+}

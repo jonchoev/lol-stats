@@ -49,7 +49,7 @@ function layoutTree(tree: { id: number; name: string; icon: string; slots: { run
   const slots = primary ? tree.slots : tree.slots.slice(1);
   const ys = primary ? PRIMARY_Y : SECONDARY_Y;
   const head = { y: 20, name: tree.name, icon: tree.icon };
-  const dots: { x: number; y: number; size: number; on: boolean; key: boolean; name: string; icon: string }[] = [];
+  const dots: { x: number; y: number; size: number; on: boolean; key: boolean; name: string; icon: string; tip: string }[] = [];
   const pts: string[] = [`${BW / 2},${head.y + 14}`];
   slots.forEach((slot, si) => {
     const key = primary && si === 0;
@@ -57,7 +57,7 @@ function layoutTree(tree: { id: number; name: string; icon: string; slots: { run
     slot.runes.forEach((r, i) => {
       const x = ((i + 0.5) / slot.runes.length) * BW;
       const on = chosen.has(r.id);
-      dots.push({ x, y: ys[si], size, on, key, name: r.name, icon: r.icon });
+      dots.push({ x, y: ys[si], size, on, key, name: r.name, icon: r.icon, tip: `${r.name}: ${String((r as { shortDesc?: string }).shortDesc ?? '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()}` });
       if (on) pts.push(`${x},${ys[si]}`);
     });
   });
@@ -160,14 +160,14 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                                 <img src={runeIcon(col.head.icon)} alt="" width="26" height="26" />{col.head.name}
                               </span>
                               {col.dots.map((d: any) => (
-                                <img class={`rune ${d.on ? 'on' : 'off'} ${d.key ? 'ks' : ''}`} src={runeIcon(d.icon)} alt={d.name} title={d.name}
+                                <img class={`rune ${d.on ? 'on' : 'off'} ${d.key ? 'ks' : ''}`} src={runeIcon(d.icon)} alt={d.name} data-tip={d.tip}
                                      width={d.size} height={d.size} style={`left:${d.x - d.size / 2}px;top:${d.y - d.size / 2}px`} loading="lazy" />
                               ))}
                               {ci === 1 && (
                                 <>
                                   <span class="shards-h" style={`top:${SHARD_Y[0] - 40}px`}>Stat shards</span>
                                   {SHARD_ROWS.map((row, ri) => row.map((id, i) => (
-                                    <img class={`shard ${shards[ri] === id ? 'on' : 'off'}`} src={`/shards/${id}.png`} alt={SHARD_TEXT[id]} title={SHARD_TEXT[id]}
+                                    <img class={`shard ${shards[ri] === id ? 'on' : 'off'}`} src={`/shards/${id}.png`} alt={SHARD_TEXT[id]} data-tip={SHARD_TEXT[id]}
                                          width="22" height="22" style={`left:${((i + 0.5) / 3) * BW - 11}px;top:${SHARD_Y[ri] - 11}px`} loading="lazy" />
                                   )))}
                                 </>

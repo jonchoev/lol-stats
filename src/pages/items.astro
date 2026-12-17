@@ -226,7 +226,7 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
     </div>
 
     <aside class="detail" id="detail" aria-live="polite">
-      <p class="lbl">Builds into</p>
+      <p class="lbl" id="intoLbl">Builds into</p>
       <div class="into-row" id="into"></div>
       <div class="tree" id="tree"></div>
       <div class="dhead">
@@ -298,11 +298,10 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
       if (m) { const b = document.createElement('strong'); b.textContent = m[1]; p.append(b, document.createElement('br'), m[2]); } else p.textContent = t;
       return p;
     }));
-    // seven slots, like the game, filled with what this item builds into
+    // only the items this one builds into; the row is hidden when there are none
     const into = d.i.filter((x) => info[x]);
-    const slots = into.map((x) => node(x, 40, 'slot'));
-    while (slots.length < 7 || slots.length % 7) { const e = document.createElement('span'); e.className = 'slot empty'; slots.push(e); }
-    $('into').replaceChildren(...slots);
+    $('into').replaceChildren(...into.map((x) => node(x, 40, 'slot')));
+    $('into').hidden = $('intoLbl').hidden = !into.length;
     document.querySelectorAll('.it').forEach((b) => b.classList.toggle('sel', (b.dataset.id ?? b.closest('li')?.dataset.id) === id));
   };
   document.addEventListener('click', (e) => {
@@ -471,7 +470,7 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
   .into-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.35rem; margin-bottom: 1.4rem; }
   .into-row > :global(*) { width: 100%; }
   .into-row :global(img) { width: 100%; height: auto; }
-  .into-row :global(.slot.empty) { width: 100%; height: auto; aspect-ratio: 1; }
+  .into-row[hidden], #intoLbl[hidden] { display: none; }
   .tree { display: flex; justify-content: center; padding: 1rem 0 1.4rem; min-height: 200px; border-bottom: 1px solid #2c4a52; margin-bottom: 1rem; }
   .dhead { display: flex; gap: 0.75rem; align-items: center; margin-bottom: 0.8rem; }
   .dhead > img { border: 1px solid #3b5157; }

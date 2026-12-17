@@ -1,7 +1,8 @@
 ---
 import Base from '../layouts/Base.astro';
 import { getChampions, latestVersion, img } from '../lib/ddragon';
-import { getArenaAugments, arenaTiers, type ArenaFile } from '../lib/arena';
+import AugCard from '../components/AugCard.astro';
+import { getArenaAugments, arenaTiers, CHAMPION_AUGMENTS, SYNERGIES, isQuest, type ArenaFile } from '../lib/arena';
 
 const files = import.meta.glob<{ default: ArenaFile }>('../data/arena/*.json', { eager: true });
 const file = files['../data/arena/na1.json']?.default;
@@ -16,6 +17,13 @@ const rows = sum ? arenaTiers(sum, minGames) : [];
 const totalPicks = sum ? Object.values(sum.augs).reduce((t, a) => t + a.games, 0) : 0;
 const pct = (n: number, d = 1) => `${(n * 100).toFixed(d)}%`;
 const RARITIES = ['Prismatic', 'Gold', 'Silver', 'Special'];
+// Champion-specific: the hand-made list, plus any augment that only one champion has ever picked (10+ games)
+const champOnly = new Set(augments.filter((a) => CHAMPION_AUGMENTS[a.id] || (sum?.augs[String(a.id)]?.pickedBy === 1 && (sum?.augs[String(a.id)]?.games ?? 0) >= 10)).map((a) => a.id));
+const synergyIds = new Set(SYNERGIES.flatMap((g) => g.ids));
+const catsOf = (id: number, name: string) =>
+  [champOnly.has(id) && 'champ', synergyIds.has(id) && 'synergy', isQuest(name) && 'quest'].filter(Boolean).join(' ');
+const count = (c: string) => augments.filter((a) => catsOf(a.id, a.name).includes(c)).length;
+const card = { sum, totalPicks, champ, version };
 ---
 
 <Base title="Arena" description="Arena champion tier list and every Arena augment, with average placements.">
@@ -90,6 +98,12 @@ const RARITIES = ['Prismatic', 'Gold', 'Silver', 'Special'];
   </section>
 
   <section id="augs" class="pane" hidden>
+    <div class="roles cats" id="cats">
+      <button class="role active" data-c="">All augments</button>
+      <button class="role" data-c="champ">Champion-specific ({count('champ')})</button>
+      <button class="role" data-c="synergy">Ability synergies ({synergyIds.size})</button>
+      <button class="role" data-c="quest">Quests ({count('quest')})</button>
+    </div>
     <div class="filters">
       <div class="roles" id="rarity">
         <button class="role active" data-r="">All</button>
@@ -104,30 +118,28 @@ const RARITIES = ['Prismatic', 'Gold', 'Silver', 'Special'];
         <input id="augSearch" type="search" placeholder="Search augments…" autocomplete="off" />
       </div>
     </div>
+    <p class="muted small cat-note" data-for="champ" hidden>Augments only one champion can get. Riot's data doesn't label these, so new ones are added as they show up in collected games.</p>
+    <p class="muted small cat-note" data-for="quest" hidden>Quest augments give a reward once you meet the requirement, like a takedown count or owning certain items.</p>
     {augments.length === 0 ? (
       <p class="panel muted">The augment list couldn't be loaded for this build.</p>
     ) : (
-      <ul class="aug-grid" id="augList">
-        {augments.map((a) => {
-          const s = sum?.augs[String(a.id)];
-          return (
-            <li class={`aug-card r-${a.rarity}`} data-r={a.rarity} data-name={a.name.toLowerCase()} data-text={`${a.name} ${a.desc}`.toLowerCase()}
-                data-place={s && s.games >= 5 ? s.avgPlace : 9} data-picks={s?.games ?? 0}>
-              <img src={a.icon} alt="" width="48" height="48" loading="lazy" />
-              <div>
-                <p class="aug-name">{a.name} <span class={`rar rt-${a.rarity}`}>{a.rarity}</span></p>
-                <p class="aug-desc">{a.desc}</p>
-                {s && s.games >= 5 && (
-                  <p class="muted small">
-                    Avg place <strong class={s.avgPlace <= 3 ? 'good' : s.avgPlace >= 4 ? 'bad' : ''}>{s.avgPlace.toFixed(2)}</strong>
-                    {' '}· 1st {pct(s.firstRate, 0)} · picked {s.games.toLocaleString()}× ({pct(s.games / totalPicks, 2)} of picks)
-                  </p>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      <>
+        <ul class="aug-grid" id="augList">
+          {augments.map((a) => <AugCard a={a} cats={catsOf(a.id, a.name)} {...card} />)}
+        </ul>
+        <div id="synList" hidden>
+          {SYNERGIES.map((g) => (
+            <section class="syn-group">
+              <h2>{g.name} <span class="muted small">{g.hint}</span></h2>
+              <ul class="aug-grid">
+                {g.ids.map((id) => augments.find((a) => a.id === id)).filter(Boolean).map((a) => (
+                  <AugCard a={a!} cats={catsOf(a!.id, a!.name)} {...card} />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </>
     )}
   </section>
 </Base>
@@ -154,22 +166,16 @@ const RARITIES = ['Prismatic', 'Gold', 'Silver', 'Special'];
   .t-S { background: #ff8a65; } .t-A { background: #f5c451; } .t-B { background: #8fd16a; }
   .t-C { background: #5fb3e8; } .t-D { background: #a99be8; } .t-F { background: #8a93a3; }
   .augs { display: flex; gap: 0.3rem; }
+  .aug.r-Prismatic { border-color: #c77dff; } .aug.r-Gold { border-color: #e2b84a; } .aug.r-Silver { border-color: #b8c2cc; }
   .aug { border-radius: 6px; border: 1.5px solid var(--border); background: #0008; }
-  .aug.r-Prismatic, .aug-card.r-Prismatic img { border-color: #c77dff; }
-  .aug.r-Gold, .aug-card.r-Gold img { border-color: #e2b84a; }
-  .aug.r-Silver, .aug-card.r-Silver img { border-color: #b8c2cc; }
   .filters { display: flex; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin: 0.75rem 0 1rem; }
   .roles, .right { display: flex; gap: 0.4rem; flex-wrap: wrap; }
   select, #augSearch { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.4rem 0.6rem; font: inherit; }
+  .cats { margin-top: 0.9rem; }
+  .aug-grid[hidden] { display: none; }
+  .cat-note { margin: -0.4rem 0 0.8rem; }
+  .syn-group h2 { font-size: 1rem; margin: 1.2rem 0 0.6rem; display: flex; gap: 0.6rem; align-items: baseline; flex-wrap: wrap; }
   .aug-grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 0.75rem; }
-  .aug-card[hidden] { display: none; }
-  .aug-card { display: flex; gap: 0.75rem; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem; }
-  .aug-card img { border-radius: 8px; border: 2px solid var(--border); background: #0008; flex-shrink: 0; }
-  .aug-card p { margin: 0 0 0.3rem; }
-  .aug-name { font-weight: 700; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-  .aug-desc { font-size: 0.88rem; line-height: 1.45; color: #cfd4dd; }
-  .rar { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; border-radius: 999px; padding: 0 0.45rem; border: 1px solid; }
-  .rt-Prismatic { color: #c77dff; } .rt-Gold { color: #e2b84a; } .rt-Silver { color: #b8c2cc; } .rt-Special { color: var(--muted); }
 </style>
 
 <script>
@@ -183,9 +189,12 @@ const RARITIES = ['Prismatic', 'Gold', 'Silver', 'Special'];
   if (location.hash === '#augments') (document.querySelector('[data-tab="augs"]') as HTMLElement)?.click();
 
   const list = document.getElementById('augList');
-  if (list) {
+  const syn = document.getElementById('synList');
+  if (list && syn) {
     const cards = [...list.children] as HTMLElement[];
+    const allCards = [...document.querySelectorAll<HTMLElement>('.aug-card')];
     let rarity = '';
+    let cat = '';
     let q = '';
     const sortSel = document.getElementById('augSort') as HTMLSelectElement;
     const apply = () => {
@@ -194,18 +203,30 @@ const RARITIES = ['Prismatic', 'Gold', 'Silver', 'Special'];
         key === 'place' ? Number(a.dataset.place) - Number(b.dataset.place)
         : key === 'picks' ? Number(b.dataset.picks) - Number(a.dataset.picks)
         : (a.dataset.name ?? '').localeCompare(b.dataset.name ?? ''));
-      for (const c of cards) {
-        c.hidden = (rarity !== '' && c.dataset.r !== rarity) || (q !== '' && !(c.dataset.text ?? '').includes(q));
-        list.appendChild(c);
+      for (const c of cards) list.appendChild(c);
+      // synergies are shown grouped by mechanic; the other tabs filter the main grid
+      list.hidden = cat === 'synergy';
+      syn.hidden = cat !== 'synergy';
+      for (const c of allCards) {
+        c.hidden = (rarity !== '' && c.dataset.r !== rarity)
+          || (q !== '' && !(c.dataset.text ?? '').includes(q))
+          || (cat !== '' && cat !== 'synergy' && !(c.dataset.cats ?? '').split(' ').includes(cat));
       }
+      syn.querySelectorAll<HTMLElement>('.syn-group').forEach((g) => {
+        g.hidden = !g.querySelector('.aug-card:not([hidden])');
+      });
+      document.querySelectorAll<HTMLElement>('.cat-note').forEach((n) => (n.hidden = n.dataset.for !== cat));
     };
-    document.getElementById('rarity')?.addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest('button');
-      if (!b) return;
-      rarity = b.dataset.r ?? '';
-      document.querySelectorAll('#rarity .role').forEach((x) => x.classList.toggle('active', x === b));
-      apply();
-    });
+    const pick = (id: string, attr: string, set: (v: string) => void) =>
+      document.getElementById(id)?.addEventListener('click', (e) => {
+        const b = (e.target as HTMLElement).closest('button');
+        if (!b) return;
+        set(b.dataset[attr] ?? '');
+        document.querySelectorAll(`#${id} .role`).forEach((x) => x.classList.toggle('active', x === b));
+        apply();
+      });
+    pick('rarity', 'r', (v) => (rarity = v));
+    pick('cats', 'c', (v) => (cat = v));
     document.getElementById('augSearch')?.addEventListener('input', (e) => {
       q = (e.target as HTMLInputElement).value.trim().toLowerCase();
       apply();

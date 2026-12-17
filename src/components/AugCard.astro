@@ -1,0 +1,76 @@
+---
+// One Arena augment card (used by the Arena page's list and synergy groups).
+import type { Augment, ArenaSummary } from '../lib/arena';
+import { CHAMPION_AUGMENTS, isQuest } from '../lib/arena';
+import { img } from '../lib/ddragon';
+
+interface Props {
+  a: Augment;
+  sum: ArenaSummary | null;
+  totalPicks: number;
+  champ: Record<string, { name: string; image: { full: string } }>;
+  version: string;
+  cats: string;
+}
+const { a, sum, totalPicks, champ, version, cats } = Astro.props;
+const s = sum?.augs[String(a.id)];
+const only = CHAMPION_AUGMENTS[a.id];
+const pct = (n: number, d = 1) => `${(n * 100).toFixed(d)}%`;
+---
+
+<li class={`aug-card r-${a.rarity}`} data-r={a.rarity} data-cats={cats} data-name={a.name.toLowerCase()}
+    data-text={`${a.name} ${a.desc} ${only ?? ''}`.toLowerCase()}
+    data-place={s && s.games >= 5 ? s.avgPlace : 9} data-picks={s?.games ?? 0}>
+  <img class="aug-icon" src={a.icon} alt="" width="48" height="48" loading="lazy" />
+  <div>
+    <p class="aug-name">
+      {a.name}
+      <span class={`rar rt-${a.rarity}`}>{a.rarity}</span>
+      {isQuest(a.name) && <span class="rar rt-quest">Quest</span>}
+    </p>
+    {only && (
+      <p class="only">
+        {champ[only] && <img src={img.champion(version, champ[only].image.full)} alt="" width="18" height="18" loading="lazy" />}
+        {champ[only]?.name ?? only} only
+      </p>
+    )}
+    <p class="aug-desc">{a.desc}</p>
+    {s && s.games >= 5 && (
+      <p class="muted small">
+        Avg place <strong class={s.avgPlace <= 3 ? 'good' : s.avgPlace >= 4 ? 'bad' : ''}>{s.avgPlace.toFixed(2)}</strong>
+        {' '}· 1st {pct(s.firstRate, 0)} · picked {s.games.toLocaleString()}× ({pct(s.games / totalPicks, 2)} of picks)
+      </p>
+    )}
+    {s?.champs && s.champs.length > 0 && (
+      <p class="best muted small">
+        Best on
+        {s.champs.map((c) => champ[c.champ] && (
+          <a href={`/champions/${c.champ}`} title={`${champ[c.champ].name}: avg place ${c.avgPlace.toFixed(2)} in ${c.games} games`}>
+            <img src={img.champion(version, champ[c.champ].image.full)} alt={champ[c.champ].name} width="22" height="22" loading="lazy" />
+          </a>
+        ))}
+      </p>
+    )}
+  </div>
+</li>
+
+<style>
+  .aug-card.r-Prismatic .aug-icon { border-color: #c77dff; }
+  .aug-card.r-Gold .aug-icon { border-color: #e2b84a; }
+  .aug-card.r-Silver .aug-icon { border-color: #b8c2cc; }
+  .aug-card[hidden] { display: none; }
+  .aug-card { display: flex; gap: 0.75rem; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem; }
+  .aug-icon { border-radius: 8px; border: 2px solid var(--border); background: #0008; flex-shrink: 0; }
+  .aug-card p { margin: 0 0 0.3rem; }
+  .aug-name { font-weight: 700; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .aug-desc { font-size: 0.88rem; line-height: 1.45; color: #cfd4dd; }
+  .rar { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; border-radius: 999px; padding: 0 0.45rem; border: 1px solid; }
+  .rt-Prismatic { color: #c77dff; } .rt-Gold { color: #e2b84a; } .rt-Silver { color: #b8c2cc; } .rt-Special { color: var(--muted); }
+  .rt-quest { color: #4fc3b0; }
+  .aug-card .only { display: flex; align-items: center; gap: 0.35rem; font-size: 0.8rem; font-weight: 600; color: var(--accent); }
+  .aug-card .only img, .best img { border-radius: 4px; border: 1px solid var(--border); }
+  .best { display: flex; align-items: center; gap: 0.3rem; flex-wrap: wrap; }
+  .good { color: #4fc38a; }
+  .bad { color: #e06a6a; }
+  .small { font-size: 0.85rem; }
+</style>

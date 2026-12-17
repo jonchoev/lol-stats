@@ -4,11 +4,35 @@ export interface ArenaStat { games: number; avgPlace: number; firstRate: number;
 export interface ArenaSummary {
   patch: string; matches: number; updated: string;
   champs: Record<string, ArenaStat & { augs: (ArenaStat & { id: number })[] }>;
-  augs: Record<string, ArenaStat>;
+  augs: Record<string, ArenaStat & { champs?: (ArenaStat & { champ: string })[]; pickedBy?: number }>;
 }
 export interface ArenaFile { region: string; current: ArenaSummary; previous: ArenaSummary | null }
 
 export interface Augment { id: number; name: string; rarity: string; desc: string; icon: string }
+
+// Augments only offered to one champion (Riot's data doesn't mark these, so they're listed by hand).
+export const CHAMPION_AUGMENTS: Record<number, string> = {
+  314: 'Sylas', // Unshackled: hijack your ally's ultimate
+  327: 'Zaahen', // Undying Guard
+  319: 'Yunara', // Quest: Three Sacred Treasures
+};
+
+// Augments that only pay off with certain kinds of abilities, grouped by mechanic.
+export const SYNERGIES: { name: string; hint: string; ids: number[] }[] = [
+  { name: 'Spinning abilities', hint: 'Garen, Darius, Katarina, Mordekaiser and others with spin abilities', ids: [214] },
+  { name: 'Dashes, leaps and blinks', hint: 'Champions with mobility abilities', ids: [19, 27, 63, 73, 221, 321, 330] },
+  { name: 'Ultimates', hint: 'Short-cooldown or game-changing ultimates', ids: [11, 88, 112, 194, 211, 233] },
+  { name: 'Stealth and clones', hint: 'Shaco, Evelynn, Twitch, Leblanc, Neeko and others', ids: [236, 207] },
+  { name: 'Crowd control', hint: 'Champions with stuns, roots and knock-ups', ids: [136, 42, 85, 18, 218] },
+  { name: 'Healing and shielding', hint: 'Enchanters and sustain champions', ids: [141, 76, 198, 343, 118, 215, 15] },
+  { name: 'Attacks and on-hit', hint: 'Marksmen and on-hit fighters', ids: [29, 107, 87, 225, 220, 58, 36, 81] },
+  { name: 'Critical strikes', hint: 'Crit marksmen and fighters', ids: [336, 47, 48, 92, 77] },
+  { name: 'Long range', hint: 'Artillery mages and long-range marksmen', ids: [86, 113] },
+  { name: 'Mana', hint: 'Mana-hungry mages and tanks', ids: [311, 56] },
+  { name: 'Energy', hint: 'Energized items (Rapid Firecannon, Statikk Shiv and others)', ids: [344] },
+];
+
+export const isQuest = (name: string) => /^Quest:/i.test(name);
 
 export const RARITY: Record<number, string> = { 0: 'Silver', 1: 'Gold', 2: 'Prismatic', 4: 'Special' };
 
@@ -17,7 +41,7 @@ const fmt = (n: number) => (Math.abs(n - Math.round(n)) < 0.01 ? String(Math.rou
 // Fill in @Value@ and @Value*100@ placeholders and drop the client's markup.
 function describe(text: string, values: Record<string, number[]>) {
   return text
-    .replace(/@([A-Za-z0-9_.]+)(?:\*(-?[\d.]+))?@/g, (_, key, mult) => {
+    .replace(/@([A-Za-z0-9_.:]+)(?:\*(-?[\d.]+))?@/g, (_, key, mult) => {
       const v = values[key];
       if (!v) return '';
       const n = (v[1] ?? v[0]) * (mult ? Number(mult) : 1);

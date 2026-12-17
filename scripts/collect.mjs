@@ -418,7 +418,19 @@ function summariseArena(arena) {
         .slice(0, 6),
     };
   }
-  const augs = Object.fromEntries(Object.entries(arena.augs).map(([id, e]) => [id, statOf(e)]));
+  // per augment: the champions it does best on (3+ games), for the augment cards
+  const byAug = {};
+  for (const [name, c] of Object.entries(arena.champs)) {
+    for (const [id, e] of Object.entries(c.augs)) {
+      if (e[0] >= 3) (byAug[id] ??= []).push({ champ: name, ...statOf(e) });
+    }
+  }
+  const augs = Object.fromEntries(Object.entries(arena.augs).map(([id, e]) => [id, {
+    ...statOf(e),
+    champs: (byAug[id] ?? []).sort((a, b) => a.avgPlace - b.avgPlace).slice(0, 5),
+    // how many different champions picked it (a one-champion augment shows up as 1)
+    pickedBy: Object.values(arena.champs).filter((c) => c.augs[id]).length,
+  }]));
   return { patch: arena.patch, matches: arena.matches, updated: new Date().toISOString(), champs, augs };
 }
 

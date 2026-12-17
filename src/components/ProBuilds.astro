@@ -28,6 +28,18 @@ const shown = (t: { id: string; rows: ProRow[] }) => {
   const per: Record<string, number> = {};
   return t.rows.filter((r) => (per[r.league] = (per[r.league] ?? 0) + 1) <= limit);
 };
+// Most picked per lane: games and wins per league -> role -> champion (client renders the filtered view)
+const agg = (rows: ProRow[]) => {
+  const out: Record<string, Record<string, Record<string, [number, number]>>> = {};
+  for (const r of rows) {
+    if (!r.role) continue;
+    for (const l of ['', r.league]) {
+      const e = ((out[l] ??= {})[r.role] ??= {})[r.champ] ??= [0, 0];
+      e[0]++; e[1] += r.win ? 1 : 0;
+    }
+  }
+  return out;
+};
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'not yet');
 const ROLES = [['TOP', 'Top'], ['JUNGLE', 'Jungle'], ['MIDDLE', 'Mid'], ['BOTTOM', 'Bot'], ['UTILITY', 'Support']];
 const TABS = [
@@ -54,17 +66,20 @@ const TABS = [
       ) : (
         <>
           {!champ && (
-            <div class="top">
-              <h3>Most picked</h3>
-              <ul>
-                {top(t.rows).map(([id, s]) => L.champ[id] && (
-                  <li><a href={`/pro-builds/${id}`} title={`${L.champ[id].name} pro builds`}>
-                    <img src={img.champion(version, L.champ[id].image.full)} alt={L.champ[id].name} width="40" height="40" loading="lazy" />
-                    <span class="tg">{s.games}</span><span class="tw">{Math.round((100 * s.wins) / s.games)}%</span>
-                  </a></li>
-                ))}
-              </ul>
-            </div>
+            <section class="mp" data-agg={JSON.stringify(agg(t.rows))} data-v={version} data-names={JSON.stringify(Object.fromEntries([...new Set(t.rows.map((r) => r.champ))].map((c) => [c, L.champ[c]?.name ?? c])))}>
+              <div class="mp-head">
+                <h3>Most picked by lane</h3>
+                <div class="chips" data-mf="league">
+                  <button class="chip active" data-v="">All</button>
+                  {leaguesOf(t.rows).map((l) => <button class="chip" data-v={l}>{l}</button>)}
+                </div>
+                <div class="chips" data-mf="role">
+                  <button class="chip active" data-v="">All roles</button>
+                  {ROLES.map(([r, label]) => <button class="chip ic" data-v={r} title={label} aria-label={label}><img src={`/roles/${r.toLowerCase()}.webp`} alt="" width="16" height="16" /></button>)}
+                </div>
+              </div>
+              <div class="mp-cols"></div>
+            </section>
           )}
           <div class="filters">
             <div class="chips" data-f="league">
@@ -89,6 +104,39 @@ const TABS = [
 </div>
 
 <script>
+  // "Most picked by lane": one column per lane (or a longer list for one lane), filtered by league
+  const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mid', BOTTOM: 'Bot', UTILITY: 'Support' };
+  for (const mp of document.querySelectorAll<HTMLElement>('.mp')) {
+    const agg = JSON.parse(mp.dataset.agg!);
+    const v = mp.dataset.v;
+    const names = JSON.parse(mp.dataset.names!);
+    const f: Record<string, string> = { league: '', role: '' };
+    const render = () => {
+      const data = agg[f.league] ?? {};
+      const roles = f.role ? [f.role] : Object.keys(ROLE_NAME);
+      const n = f.role ? 15 : 6;
+      mp.querySelector('.mp-cols')!.className = `mp-cols ${f.role ? 'one' : ''}`;
+      mp.querySelector('.mp-cols')!.innerHTML = roles.map((r) => {
+        const champs = Object.entries((data[r] ?? {}) as Record<string, [number, number]>);
+        const total = champs.reduce((t, [, x]) => t + x[0], 0);
+        const list = champs.sort((a, b) => b[1][0] - a[1][0] || b[1][1] - a[1][1]).slice(0, n);
+        return `<div class="mp-col"><p class="mp-role"><img src="/roles/${r.toLowerCase()}.webp" alt="" width="16" height="16">${ROLE_NAME[r]}</p>
+          ${list.length ? `<ol>${list.map(([c, [g, w]]) => `<li><a href="/pro-builds/${c}" title="${names[c]} pro builds">
+            <img src="https://ddragon.leagueoflegends.com/cdn/${v}/img/champion/${c}.png" alt="" width="32" height="32" loading="lazy">
+            <span class="mp-n">${names[c]}</span>
+            <span class="mp-s" title="Picked in ${Math.round((100 * g) / Math.max(1, total))}% of ${ROLE_NAME[r]} games"><span class="${w / g >= 0.5 ? 'up' : 'down'}">${Math.round((100 * w) / g)}% WR</span> · <b>${g}</b> games${f.role ? ` · ${Math.round((100 * g) / Math.max(1, total))}% pick` : ''}</span></a></li>`).join('')}</ol>` : '<p class="mp-empty">No games</p>'}</div>`;
+      }).join('');
+    };
+    mp.querySelectorAll<HTMLElement>('[data-mf]').forEach((g) => g.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('.chip');
+      if (!b) return;
+      f[g.dataset.mf!] = b.dataset.v ?? '';
+      g.querySelectorAll('.chip').forEach((x) => x.classList.toggle('active', x === b));
+      render();
+    }));
+    render();
+  }
+
   for (const pb of document.querySelectorAll<HTMLElement>('.pb')) {
     const tabs = [...pb.querySelectorAll<HTMLButtonElement>('.tab')];
     const show = (id: string) => {
@@ -132,14 +180,23 @@ const TABS = [
   .pane[hidden], .games > li[hidden], .none[hidden] { display: none; }
   .note { color: var(--muted); font-size: 0.85rem; margin: 0 0 0.9rem; }
   .empty-note { color: var(--muted); padding: 1.5rem; text-align: center; background: rgba(23, 27, 36, 0.78); border-radius: 8px; }
-  .top { margin-bottom: 1rem; }
-  .top h3 { margin: 0 0 0.5rem; font-size: 0.78rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
-  .top ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.6rem; }
-  .top a { display: grid; justify-items: center; gap: 1px; text-decoration: none; font-size: 0.72rem; }
-  .top img { border-radius: 6px; border: 1px solid var(--border); }
-  .top a:hover img { border-color: var(--accent); }
-  .tg { color: var(--text); font-weight: 700; }
-  .tw { color: var(--muted); }
+  .mp { background: rgba(23, 27, 36, 0.8); border: 1px solid var(--border); border-radius: 10px; padding: 0.8rem 1rem 1rem; margin-bottom: 1.2rem; }
+  .mp-head { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; margin-bottom: 0.8rem; }
+  .mp-head h3 { margin: 0 auto 0 0; font-size: 0.82rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .mp :global(.mp-cols) { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.9rem; }
+  .mp :global(.mp-cols.one) { grid-template-columns: minmax(0, 1fr); }
+  .mp :global(.mp-cols.one ol) { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.3rem 1rem; }
+  .mp :global(.mp-role) { margin: 0 0 0.45rem; font-weight: 700; display: flex; align-items: center; gap: 0.35rem; padding-bottom: 0.35rem; border-bottom: 1px solid var(--border); }
+  .mp :global(ol) { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
+  .mp :global(li a) { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 0.5rem; align-items: center; text-decoration: none; padding: 0.15rem; border-radius: 6px; }
+  .mp :global(li a:hover) { background: rgba(255, 255, 255, 0.05); }
+  .mp :global(li img) { grid-row: span 2; border-radius: 6px; }
+  .mp :global(.mp-n) { font-weight: 600; font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mp :global(.mp-s) { font-size: 0.72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mp :global(.mp-s b) { color: var(--text); }
+  .mp :global(.up) { color: #5fbf7f; }
+  .mp :global(.down) { color: #e07a7a; }
+  .mp :global(.mp-empty) { color: var(--muted); font-size: 0.82rem; }
   .filters { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.7rem; }
   .chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
   .chip { background: rgba(23, 27, 36, 0.85); border: 1px solid var(--border); color: var(--muted); border-radius: 999px; padding: 0.25rem 0.7rem; font: inherit; font-size: 0.82rem; cursor: pointer; display: inline-flex; align-items: center; }
@@ -149,5 +206,6 @@ const TABS = [
   .q { margin-left: auto; min-width: 220px; padding: 0.4rem 0.7rem; border-radius: 6px; border: 1px solid var(--border); background: rgba(14, 17, 23, 0.85); color: var(--text); font: inherit; font-size: 0.85rem; }
   .games { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
   .none, .more { color: var(--muted); font-size: 0.85rem; text-align: center; margin: 0.8rem 0; }
+  @media (width <= 1000px) { .mp :global(.mp-cols) { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); } }
   @media (width <= 600px) { .q { margin-left: 0; min-width: 0; flex: 1 1 100%; } }
 </style>

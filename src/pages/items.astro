@@ -281,7 +281,7 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
     const n = node(id, depth === 0 ? 56 : 42);
     if (depth === 0) n.classList.add('root');
     wrap.appendChild(n);
-    const kids = depth < 2 ? info[id].f : [];
+    const kids = depth < 6 ? info[id].f : [];
     if (kids.length) {
       const row = document.createElement('div');
       row.className = 'kids';

@@ -522,6 +522,7 @@ const lookup = {
       <div class="layout">
         <aside class="side">
         <section class="panel" id="recent">${renderRecent(d.matches)}</section>
+        <section class="panel coach" id="coach" hidden></section>
         ${d.season ? `<section class="panel season" id="season">${renderSeason(d.season)}</section>` : ''}
         </aside>
 
@@ -530,7 +531,73 @@ const lookup = {
           <section class="matches" id="matchList">${renderMatchList(d.matches, d.lpChanges, d.platform)}${d.matches.length >= 10 ? histFoot(true) : ''}</section>
         </div>
         </section>
-      </div>`;
+      </div>`;  coach(d.matches);
+  }
+
+
+  // ---------- coaching: recent Summoner's Rift games vs Emerald+ players on the same champions ----------
+  // benchmark order: [cs/min, vision/min, deaths, kills, assists, damage share, kill participation, gold/min]
+  let coachData: Promise<any> | null = null;
+  const SR_QUEUES = new Set([400, 420, 430, 440, 480, 490]);
+  async function coach(matches: any[]) {
+    const box = document.getElementById('coach');
+    if (!box) return;
+    const games = matches.filter((m: any) => SR_QUEUES.has(m.queueId) && !m.remake && m.role && m.duration > 600);
+    if (games.length < 3) return;
+    const data = await (coachData ??= fetch('/coach.json').then((r) => r.json()).catch(() => null));
+    if (!data || !document.body.contains(box)) return;
+    // [sum you, sum benchmark, games] per metric
+    const acc: Record<string, [number, number, number]> = {};
+    const add = (k: string, you: number | null | undefined, b: number) => {
+      if (you == null || !isFinite(you) || !b) return;
+      const a = (acc[k] ??= [0, 0, 0]); a[0] += you; a[1] += b; a[2]++;
+    };
+    for (const m of games) {
+      const id = champ(m.championId)?.id;
+      const cb = data.champs[id]?.[m.role];
+      const b: number[] = cb ? cb.slice(1) : data.roles[m.role];
+      if (!b) continue;
+      const min = m.duration / 60;
+      const sup = m.role === 'UTILITY';
+      if (!sup) add('cs', m.cs / min, b[0]);
+      add('vision', m.vision / min, b[1]);
+      add('deaths', m.deaths, b[2]);
+      add('kp', m.killParticipation, b[6]);
+      if (!sup && m.dmgShare != null) add('dmg', m.dmgShare, b[5]);
+      add('gold', m.gold / min, b[7]);
+    }
+    const INFO: Record<string, { name: string; fmt: (v: number) => string; lowerBetter?: boolean; tip: string; good: string }> = {
+      cs: { name: 'CS per minute', fmt: (v) => v.toFixed(1), tip: 'Every 15 CS is about one kill\'s worth of gold. Focus on last hits for the first 10 minutes, and catch side waves between fights instead of walking around with your team.', good: 'Your farming is better than average for your champions.' },
+      vision: { name: 'Vision score per minute', fmt: (v) => v.toFixed(2), tip: 'Buy a Control Ward on every back, use your trinket whenever it\'s up, and ward the river before dragon, Baron and Void Grubs spawn.', good: 'You ward more than most players on your champions.' },
+      deaths: { name: 'Deaths per game', fmt: (v) => v.toFixed(1), lowerBetter: true, tip: 'Dying less is the quickest way to win more. Check the minimap before you trade, and back off when the enemy jungler and support go missing from the map.', good: 'You die less than most players on your champions.' },
+      kp: { name: 'Kill participation', fmt: (v) => `${Math.round(v * 100)}%`, tip: 'You\'re missing your team\'s fights. Group up for dragons, Void Grubs and Baron, and push your wave before you move so you don\'t lose farm.', good: 'You\'re in most of your team\'s fights.' },
+      dmg: { name: 'Share of team damage', fmt: (v) => `${Math.round(v * 100)}%`, tip: 'You\'re dealing less damage than expected. Stay in range for the whole fight instead of only using your combo once, and look at your build against their tanks.', good: 'You carry your share of the damage.' },
+      gold: { name: 'Gold per minute', fmt: (v) => Math.round(v).toString(), tip: 'Your income is low. Take farm and plates in lane, take free jungle camps near you, and avoid long walks with nothing to do.', good: 'Your income is above average for your champions.' },
+    };
+    const rows = Object.entries(acc).filter(([, a]) => a[2] >= 3).map(([k, [y, b, n]]) => {
+      const you = y / n, bench = b / n, info = INFO[k];
+      const gap = info.lowerBetter ? (you - bench) / bench : (bench - you) / bench; // > 0 means worse
+      return { k, you, bench, gap, info };
+    });
+    if (!rows.length) return;
+    const weak = rows.filter((r) => r.gap > 0.1).sort((a, b) => b.gap - a.gap).slice(0, 3);
+    const strong = rows.filter((r) => r.gap < -0.1).sort((a, b) => a.gap - b.gap).slice(0, 1);
+    const bar = (r: (typeof rows)[number]) => {
+      const max = Math.max(r.you, r.bench) * 1.1 || 1;
+      return `<div class="cbars"><span class="cb you ${r.gap > 0.1 ? 'worse' : r.gap < -0.1 ? 'better' : ''}" style="width:${(r.you / max) * 100}%"></span><span class="cb bench" style="width:${(r.bench / max) * 100}%"></span></div>`;
+    };
+    box.innerHTML = `
+      <h2>Coaching</h2>
+      <p class="muted small">Your last ${games.length} Summoner's Rift games compared with ${data.collected ? 'Emerald+ players on the same champions and roles' : 'typical Emerald+ players in the same roles (rough averages until more games are collected)'}.</p>
+      ${weak.length ? weak.map((r) => `
+        <div class="ctip">
+          <div class="ch"><strong>${r.info.name}</strong><span class="muted small">You ${r.info.fmt(r.you)} · Emerald+ ${r.info.fmt(r.bench)}</span></div>
+          ${bar(r)}
+          <p>${r.info.tip}</p>
+        </div>`).join('') : '<p class="cgood">No big gaps: you\'re at or above the Emerald+ average in every area we track. Nice.</p>'}
+      ${strong.map((r) => `<p class="cgood"><strong>Strength:</strong> ${r.info.good} (${r.info.fmt(r.you)} vs ${r.info.fmt(r.bench)})</p>`).join('')}
+      <p class="muted tiny"><span class="key you"></span> You <span class="key bench"></span> Emerald+ average</p>`;
+    box.hidden = false;
   }
 
   // ---------- match analysis pop-up ----------
@@ -1619,4 +1686,20 @@ const lookup = {
     .match { grid-template-columns: 110px auto 1fr; }
     .stats, .players { display: none; }
   }
+
+  .coach h2 { margin: 0 0 0.3rem; }
+  .coach .small { font-size: 0.8rem; }
+  .coach .tiny { font-size: 0.72rem; margin: 0.6rem 0 0; display: flex; align-items: center; gap: 0.35rem; }
+  .coach .ctip { padding: 0.6rem 0; border-top: 1px solid #ffffff10; }
+  .coach .ctip p { margin: 0.35rem 0 0; font-size: 0.85rem; line-height: 1.45; }
+  .coach .ch { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
+  .coach .cbars { display: flex; flex-direction: column; gap: 3px; margin-top: 0.35rem; }
+  .coach .cb { display: block; height: 6px; border-radius: 3px; }
+  .coach .cb.you { background: #c9d27a; }
+  .coach .cb.you.worse { background: #e0a458; }
+  .coach .cb.you.better { background: #4fc38a; }
+  .coach .cb.bench { background: #5b6478; }
+  .coach .key { display: inline-block; width: 10px; height: 6px; border-radius: 3px; margin-left: 0.3rem; }
+  .coach .key.you { background: #e0a458; } .coach .key.bench { background: #5b6478; }
+  .coach .cgood { font-size: 0.85rem; color: #8fdcb0; margin: 0.6rem 0 0; }
 </style>

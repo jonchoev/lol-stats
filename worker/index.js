@@ -137,6 +137,7 @@ function trimMatch(m, puuid, smite = null) {
     gold: me.goldEarned,
     damage: me.totalDamageDealtToChampions,
     vision: me.visionScore,
+    dmgShare: me.challenges?.teamDamagePercentage ?? null, // for coaching tips
     items: [me.item0, me.item1, me.item2, me.item3, me.item4, me.item5, me.item6],
     roleItem: me.roleBoundItem || 0, // role quest reward slot
     smite,

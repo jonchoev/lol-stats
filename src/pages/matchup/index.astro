@@ -429,7 +429,7 @@ const meta = await plannerMeta();
     let html = '';
     const mv = opp ? rd.vs.find((v) => v[0] === opp) : null;
     html += `<div class="who"><img src="${champ[myId].i}" alt="" width="40" height="40"><div><b>${champ[myId].n}</b> <span class="muted">${RN[roleUsed]}${roleUsed !== role ? ` (not enough ${RN[role]} games)` : ''}</span>`;
-    if (opp) html += `<br><span class="muted">vs</span> <b>${champ[opp].n}</b> ${mv ? `<span class="muted">· won ${mv[2]} of ${mv[1]} lane games (${pct(mv[2] / mv[1])})</span>` : `<span class="muted">· no games of this matchup yet</span>`}`;
+    if (opp) html += `<br><span class="muted">vs</span> <b>${champ[opp].n}</b> ${mv ? `<span class="muted">· won ${mv[2]} of ${mv[1]} lane games (${pct(mv[2] / mv[1])}${mv[1] < 100 ? '*' : ''})</span>` : `<span class="muted">· no games of this matchup yet</span>`}`;
     const sd = lab?.sd?.[st.side];
     if (st.side) html += `<br><span class="muted">${st.side === 'blue' ? 'Blue' : 'Red'} side: ${sd && sd[0] >= 10 ? `${pct(sd[1] / sd[0])} win rate in ${sd[0]} games` : 'side win rate still being collected'}</span>`;
     html += `</div></div>`;
@@ -470,7 +470,7 @@ const meta = await plannerMeta();
       const id = x.c.id;
       const swapped = !x.boots && !baseSet.has(id);
       const repl = swapped ? dropped[di++] : undefined;
-      const why = x.why[0]?.t ?? (x.c.g ? `Bought in ${pct(x.c.g / G)} of games · ${pct(x.c.g ? x.c.w / x.c.g : 0)} win rate` : '');
+      const why = x.why[0]?.t ?? (x.c.g ? `Bought in ${pct(x.c.g / G)} of games · ${pct(x.c.g ? x.c.w / x.c.g : 0)} win rate${x.c.g < 100 ? '*' : ''}` : '');
       return `<li class="${swapped ? 'swap' : ''}">
         <span class="n">${i + 1}</span>${icon(id)}
         <div class="t"><b>${meta.items[id].n}</b>${swapped ? `<span class="tag">For this game${repl ? ` · instead of ${meta.items[repl].n}` : ''}</span>` : ''}<span class="w">${why}</span></div>
@@ -486,7 +486,8 @@ const meta = await plannerMeta();
 
     // ----- data note -----
     const n0 = opp && lab?.vo[opp]?._?.[0];
-    document.getElementById('note')!.textContent =
+    const low = seq.some((x) => x.c.g && x.c.g < 100) || (mv && mv[1] < 100);
+    document.getElementById('note')!.textContent = (low ? '* Fewer than 100 games: the win rate may be inflated (or deflated) by the small sample size. ' : '') +
       `Based on ${rd.games.toLocaleString()} ${champ[myId].n} ${RN[roleUsed]} games this patch` +
       (useLab ? `, with item choices by matchup and team makeup from ${lab!.g.toLocaleString()} of them` : '. Matchup-specific item data is still being collected, so team and lane adjustments use item stats for now') +
       (opp && useLab ? (n0 ? `. Items vs ${champ[opp].n} from ${n0} games.` : `. Not enough games vs ${champ[opp].n} yet for matchup-specific items.`) : '.');

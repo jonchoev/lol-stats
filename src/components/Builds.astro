@@ -77,6 +77,8 @@ const ROLE_NAMES: Record<string, string> = {
   TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mid', BOTTOM: 'Bot', UTILITY: 'Support',
 };
 const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
+// win rates from fewer games than this get an asterisk and a footnote
+const LOW = 100;
 const wrClass = (w: number) => (w >= 0.53 ? 'good' : w >= 0.5 ? 'ok' : w >= 0.47 ? 'meh' : 'bad');
 const itemList = (key: string) =>
   key.split(',').map((id) => ({ id, name: itemById.get(id)?.name ?? `Item ${id}`, image: itemById.get(id)?.image.full ?? `${id}.png` }));
@@ -108,7 +110,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
               <img src={`/roles/${r.role.toLowerCase()}.webp`} alt="" width="20" height="20" />
               <span class="rt-txt">
                 <strong>{ROLE_NAMES[r.role] ?? r.role}</strong>
-                <span class="muted">{r.games.toLocaleString()} games · {pct(r.winRate)} WR{r.games < 30 && ' · small sample'}</span>
+                <span class="muted">{r.games.toLocaleString()} games · {pct(r.winRate)} WR{r.games < LOW && <span class="lowss" title="Fewer than 100 games: win rate may be inflated by the small sample size">*</span>}</span>
               </span>
             </button>
           ))}
@@ -133,7 +135,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                             {sec && <img class="round" src={runeIcon(sec.icon)} alt="" width="18" height="18" />}
                             <span class="rtab-txt">
                               <span>{ks?.name ?? 'Page'}{sec && <span class="muted"> + {sec.name}</span>}</span>
-                              <span class="muted">{pct(rp.winRate)} WR · {rp.games}</span>
+                              <span class="muted">{pct(rp.winRate)} WR{rp.games < LOW && <span class="lowss" title="Fewer than 100 games: win rate may be inflated by the small sample size">*</span>} · {rp.games}</span>
                             </span>
                           </button>
                         );
@@ -176,7 +178,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                         <div class="rune-side">
                           <p class="ks-name">{runeById.get(pg.keystone)?.name}</p>
                           <p class="stat-line">
-                            <span class={`wr ${wrClass(rp.winRate)}`}>{pct(rp.winRate)} WR</span>
+                            <span class={`wr ${wrClass(rp.winRate)}`}>{pct(rp.winRate)} WR{rp.games < LOW && <span class="lowss" title="Fewer than 100 games: win rate may be inflated by the small sample size">*</span>}</span>
                             <span class="muted small">{rp.games.toLocaleString()} games · {pct(rp.games / r.games)} pick</span>
                           </p>
                           {shards.length === 3 && (
@@ -197,7 +199,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                                       <img src={img.spell(version, spellById.get(id)!.image.full)} alt={spellById.get(id)!.name} title={spellById.get(id)!.name} width="26" height="26" loading="lazy" />
                                     ))}
                                   </span>
-                                  <span class={`wr ${wrClass(sp.winRate)}`}>{pct(sp.winRate)} WR</span>
+                                  <span class={`wr ${wrClass(sp.winRate)}`}>{pct(sp.winRate)} WR{sp.games < LOW && <span class="lowss" title="Fewer than 100 games: win rate may be inflated by the small sample size">*</span>}</span>
                                   <span class="muted small">{pct(sp.games / r.games)} pick · {sp.games.toLocaleString()}</span>
                                 </div>
                               ))}
@@ -218,7 +220,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                                       <>{i > 0 && <span class="muted">›</span>}<span class={`key ${si ? 'key-alt' : ''}`}>{k}</span></>
                                     ))}
                                   </span>
-                                  <span class={`wr ${wrClass(sk.winRate)}`}>{pct(sk.winRate)} WR</span>
+                                  <span class={`wr ${wrClass(sk.winRate)}`}>{pct(sk.winRate)} WR{sk.games < LOW && <span class="lowss" title="Fewer than 100 games: win rate may be inflated by the small sample size">*</span>}</span>
                                   <span class="muted small">{pct(sk.games / r.games)} pick · {sk.games.toLocaleString()}</span>
                                 </div>
                               ))}
@@ -247,7 +249,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                           ))}
                         </span>
                         <span class="nums">
-                          <span class={`wr ${wrClass(s.winRate)}`}>{pct(s.winRate)}</span>
+                          <span class={`wr ${wrClass(s.winRate)}`}>{pct(s.winRate)}{s.games < LOW && <span class="lowss" title="Fewer than 100 games: win rate may be inflated by the small sample size">*</span>}</span>
                           <span class="muted small">{s.games.toLocaleString()}</span>
                         </span>
                       </div>
@@ -270,7 +272,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                         ))}
                       </span>
                       <span class="nums">
-                        <span class={`wr ${wrClass(s.winRate)}`}>{pct(s.winRate)} WR</span>
+                        <span class={`wr ${wrClass(s.winRate)}`}>{pct(s.winRate)} WR{s.games < LOW && <span class="lowss" title="Fewer than 100 games: win rate may be inflated by the small sample size">*</span>}</span>
                         <span class="pickbar" title={`Built in ${pct(s.games / r.games)} of games`}><span style={`width:${Math.min(100, (s.games / r.games) * 100)}%`} /></span>
                         <span class="muted small">{s.games.toLocaleString()} games</span>
                       </span>
@@ -290,7 +292,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                           <div class="irow">
                             <span class="icons"><img src={img.item(version, i.image)} alt={i.name} data-item={i.id} width="34" height="34" loading="lazy" /></span>
                             <span class="nums">
-                              <span class={`wr ${wrClass(s.winRate)}`}>{pct(s.winRate)}</span>
+                              <span class={`wr ${wrClass(s.winRate)}`}>{pct(s.winRate)}{s.games < LOW && <span class="lowss" title="Fewer than 100 games: win rate may be inflated by the small sample size">*</span>}</span>
                               <span class="muted small">{s.games.toLocaleString()}</span>
                             </span>
                           </div>
@@ -316,7 +318,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                         ))}
                       </span>
                       <span class="nums">
-                        <span class={`wr ${wrClass(s.winRate)}`}>{pct(s.winRate)} WR</span>
+                        <span class={`wr ${wrClass(s.winRate)}`}>{pct(s.winRate)} WR{s.games < LOW && <span class="lowss" title="Fewer than 100 games: win rate may be inflated by the small sample size">*</span>}</span>
                         <span class="muted small">{s.games.toLocaleString()} games</span>
                       </span>
                     </div>
@@ -335,7 +337,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                   {champById[m.champ] && <img src={img.champion(version, champById[m.champ].image.full)} alt="" width="32" height="32" loading="lazy" />}
                   <span class="mname">{cName(m.champ)}<span class="muted small">{m.games} games</span></span>
                   <span class="wrbar"><span class={wrClass(m.winRate)} style={`width:${m.winRate * 100}%`} /></span>
-                  <span class={`wr ${wrClass(m.winRate)}`}>{pct(m.winRate)}</span>
+                  <span class={`wr ${wrClass(m.winRate)}`}>{pct(m.winRate)}{m.games < LOW && <span class="lowss" title="Fewer than 100 games: win rate may be inflated by the small sample size">*</span>}</span>
                 </a>
               );
               return (
@@ -362,7 +364,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                             {g.list.map((m) => (
                               <a href={`/champions/${m.champ}`} class="mate" title={`${cName(m.champ)}: ${pct(m.winRate)} win rate together, ${m.games} games`}>
                                 {champById[m.champ] && <img src={img.champion(version, champById[m.champ].image.full)} alt={cName(m.champ)} width="30" height="30" loading="lazy" />}
-                                <span class={wrClass(m.winRate)}>{Math.round(m.winRate * 100)}%</span>
+                                <span class={wrClass(m.winRate)}>{Math.round(m.winRate * 100)}%{m.games < LOW && <span class="lowss" title="Fewer than 100 games: win rate may be inflated by the small sample size">*</span>}</span>
                               </a>
                             ))}
                           </span>
@@ -373,6 +375,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                 </div>
               );
             })()}
+            <p class="low-note">* Fewer than 100 games: the win rate may be inflated (or deflated) by the small sample size.</p>
           </section>
         ))}
       </>
@@ -394,6 +397,10 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
   .rt-txt .muted { font-size: 0.75rem; }
   .rpanel { padding: 0.6rem 0; }
   .rpanel[hidden] { display: none; }
+  .lowss { color: #e0b050; font-weight: 700; margin-left: 0.1rem; cursor: help; }
+  .low-note { font-size: 0.78rem; color: var(--muted); font-style: italic; margin: 1rem 0 0; }
+  .low-note::first-letter { color: #e0b050; font-weight: 700; }
+  .rpanel:not(:has(.lowss)) .low-note { display: none; }
   .warn { font-size: 0.75rem; color: #e0a458; border: 1px solid #e0a458; border-radius: 999px; padding: 0 0.5rem; }
   .small { font-size: 0.82rem; }
   .sec { margin-top: 1.1rem; }

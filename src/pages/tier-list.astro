@@ -70,7 +70,7 @@ const updated = data ? new Date(data.updated).toLocaleString('en-US', { month: '
                   </a>
                 </td>
                 <td class="muted">{ROLE_NAMES[r.role]}</td>
-                <td class={`num ${r.winRate >= 0.52 ? 'good' : r.winRate < 0.48 ? 'bad' : ''}`}>{pct(r.winRate)}</td>
+                <td class={`num ${r.winRate >= 0.52 ? 'good' : r.winRate < 0.48 ? 'bad' : ''}`}>{pct(r.winRate)}{r.games < 100 && <span class="lowss" title="Fewer than 100 games: win rate may be inflated by the small sample size">*</span>}</td>
                 <td class="num">{pct(r.pickRate)}</td>
                 <td class="num">{data.banMatches ? pct(r.banRate) : '–'}</td>
                 <td class="num">{r.games.toLocaleString()}</td>
@@ -99,6 +99,7 @@ const updated = data ? new Date(data.updated).toLocaleString('en-US', { month: '
         </table>
       </div>
 
+      <p class="muted small note low-note">* Fewer than 100 games: the win rate may be inflated (or deflated) by the small sample size.</p>
       <p class="muted small note">
         From {data.matches.toLocaleString()} games collected on patch {data.patch} (updated {updated}).
         Riot doesn't publish server-wide totals, so games, pick and ban rates are from this sample, which grows through the day.
@@ -111,6 +112,8 @@ const updated = data ? new Date(data.updated).toLocaleString('en-US', { month: '
 </Base>
 
 <style>
+  .lowss { color: #e0b050; font-weight: 700; margin-left: 0.1rem; cursor: help; }
+  .low-note { font-style: italic; }
   .top { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
   .filters { display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0.5rem 0 1rem; }
   .roles { display: flex; gap: 0.4rem; flex-wrap: wrap; }

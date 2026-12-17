@@ -280,6 +280,8 @@ function extract(match, timeline, ctx) {
         ? [p.perks.statPerks.offense, p.perks.statPerks.flex, p.perks.statPerks.defense].join('-')
         : null,
       skills: maxOrder.map((s) => 'QWE'[s - 1]).join(''),
+      // summoner spells, Flash first
+      spells: [p.summoner1Id, p.summoner2Id].filter(Boolean).sort((a, b) => (a === 4 ? -1 : b === 4 ? 1 : a - b)).join(',') || null,
       vs: opp ? byKey[opp.championId] ?? null : null,
       // for the matchup planner (scripts/lab.mjs); not counted by addToState
       pid: p.participantId,
@@ -293,7 +295,7 @@ function extract(match, timeline, ctx) {
   return out;
 }
 
-const FIELDS = ['starting', 'core', 'boots', 'runes', 'shards', 'skills', 'slot4', 'slot5', 'slot6', 'full', 'vs'];
+const FIELDS = ['starting', 'core', 'boots', 'runes', 'shards', 'skills', 'spells', 'slot4', 'slot5', 'slot6', 'full', 'vs'];
 const SCHEMA = 2; // bump when the extracted fields change, so old counts are reset
 
 // bans count per champion; banMatches = matches since ban tracking began
@@ -349,6 +351,7 @@ function summarise(state) {
         runes: top(r.runes ?? {}, 3, 2),
         shards: top(r.shards ?? {}, 1, 2),
         skills: top(r.skills ?? {}, 2, 2),
+        spells: top(r.spells ?? {}, 3, 2),
         // lane matchups: [opponent, games, wins], for counters and the tier list
         vs: Object.entries(r.vs ?? {})
           .filter(([, [g]]) => g >= 2)

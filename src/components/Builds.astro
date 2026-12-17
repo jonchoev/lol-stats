@@ -1,12 +1,12 @@
 ---
 // Recommended builds from collected high-elo ranked matches (scripts/collect.mjs).
-import { getItems, getRuneTrees, getChampions, latestVersion, img, runeIcon } from '../lib/ddragon';
+import { getItems, getRuneTrees, getChampions, latestVersion, img, runeIcon, getSummonerSpells } from '../lib/ddragon';
 import { counters, synergy, type Pair } from '../lib/stats';
 
 interface Stat { key: string; games: number; winRate: number }
 interface RoleBuild {
   role: string; games: number; winRate: number;
-  core: Stat[]; slot4?: Stat[]; slot5?: Stat[]; slot6?: Stat[]; full?: Stat[]; vs?: Pair[]; with?: Pair[]; starting: Stat[]; boots: Stat[]; runes: Stat[]; shards: Stat[]; skills: Stat[];
+  core: Stat[]; slot4?: Stat[]; slot5?: Stat[]; slot6?: Stat[]; full?: Stat[]; vs?: Pair[]; with?: Pair[]; starting: Stat[]; boots: Stat[]; runes: Stat[]; shards: Stat[]; skills: Stat[]; spells?: Stat[];
 }
 interface BuildsFile {
   patch: string; matches: number; updated: string; region: string; tiers: string[];
@@ -29,7 +29,8 @@ const lookup = Object.fromEntries(
 );
 const roles = lookup[champion.toLowerCase()] ?? [];
 
-const [version, items, trees, champList] = await Promise.all([latestVersion(), getItems(), getRuneTrees(), getChampions()]);
+const [version, items, trees, champList, spellList] = await Promise.all([latestVersion(), getItems(), getRuneTrees(), getChampions(), getSummonerSpells()]);
+const spellById = new Map(spellList.map((s) => [s.key, s]));
 const champById = Object.fromEntries(champList.map((c) => [c.id, c]));
 const cName = (id: string) => champById[id]?.name ?? id;
 const roleIcon = (r: string) => `/roles/${r.toLowerCase()}.webp`;
@@ -186,15 +187,41 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                               </ul>
                             </>
                           )}
+                          {r.spells?.length ? (
+                            <>
+                              <p class="mini-h">Summoner spells</p>
+                              {r.spells.slice(0, 2).map((sp, si) => (
+                                <div class={`alt-row ${si ? 'alt' : ''}`}>
+                                  <span class="sp-icons">
+                                    {sp.key.split(',').map((id) => spellById.get(id) && (
+                                      <img src={img.spell(version, spellById.get(id)!.image.full)} alt={spellById.get(id)!.name} title={spellById.get(id)!.name} width="26" height="26" loading="lazy" />
+                                    ))}
+                                  </span>
+                                  <span class={`wr ${wrClass(sp.winRate)}`}>{pct(sp.winRate)} WR</span>
+                                  <span class="muted small">{pct(sp.games / r.games)} pick · {sp.games.toLocaleString()}</span>
+                                </div>
+                              ))}
+                            </>
+                          ) : (
+                            <>
+                              <p class="mini-h">Summoner spells</p>
+                              <p class="muted small">Collecting: shows up after the next data update.</p>
+                            </>
+                          )}
                           {r.skills[0] && (
                             <>
                               <p class="mini-h">Skill max order</p>
-                              <p class="skills">
-                                {r.skills[0].key.split('').map((k, i) => (
-                                  <>{i > 0 && <span class="muted">›</span>}<span class="key">{k}</span></>
-                                ))}
-                              </p>
-                              <p class="muted small">{pct(r.skills[0].winRate)} WR · {r.skills[0].games} games</p>
+                              {r.skills.slice(0, 2).map((sk, si) => (
+                                <div class={`alt-row ${si ? 'alt' : ''}`}>
+                                  <span class="skills">
+                                    {sk.key.split('').map((k, i) => (
+                                      <>{i > 0 && <span class="muted">›</span>}<span class={`key ${si ? 'key-alt' : ''}`}>{k}</span></>
+                                    ))}
+                                  </span>
+                                  <span class={`wr ${wrClass(sk.winRate)}`}>{pct(sk.winRate)} WR</span>
+                                  <span class="muted small">{pct(sk.games / r.games)} pick · {sk.games.toLocaleString()}</span>
+                                </div>
+                              ))}
                             </>
                           )}
                         </div>
@@ -437,6 +464,12 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
   .shard-list img { border-radius: 50%; background: #000c; }
   .round { border-radius: 50% !important; background: #0008; }
   .skills { display: flex; gap: 0.4rem; align-items: center; }
+  .alt-row { display: flex; align-items: center; gap: 0.7rem; margin: 0.35rem 0; flex-wrap: wrap; }
+  .alt-row.alt { opacity: 0.85; }
+  .alt-row.alt::before { content: 'Alt'; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); border: 1px solid var(--border); padding: 0 0.3rem; border-radius: 3px; }
+  .sp-icons { display: flex; gap: 0.25rem; }
+  .sp-icons img { border-radius: 5px; border: 1px solid #3a4356; }
+  .key-alt { background: #3a4356; color: var(--text); box-shadow: none; }
   .key { display: inline-grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 6px; background: var(--accent); color: var(--bg); font-weight: 800; box-shadow: 0 2px 6px #0006; }
 
   /* matchups */

@@ -1,0 +1,148 @@
+---
+import Base from '../layouts/Base.astro';
+import { getVersions, patchDiff, patchLabel } from '../lib/patch';
+import { img } from '../lib/ddragon';
+import Line from '../components/PatchLine.astro';
+
+const versions = await getVersions(4);
+const patches = await Promise.all(versions.slice(0, 3).map((v, i) => patchDiff(v, versions[i + 1])));
+const RUNE_IMG = 'https://ddragon.leagueoflegends.com/cdn/img/';
+const count = (p: (typeof patches)[number]) => p.champs.length + p.items.length + p.runes.length + p.skins.length;
+---
+
+<Base title="Patch notes" description="Champion, item and rune changes in the latest League of Legends patches.">
+  <div class="top">
+    <h1>Patch notes</h1>
+    <div class="ptabs" role="tablist">
+      {patches.map((p, i) => (
+        <button class:list={['ptab', { active: i === 0 }]} data-p={p.label} role="tab">
+          Patch {p.label}{i === 0 && <span class="cur">Current</span>}
+        </button>
+      ))}
+    </div>
+  </div>
+
+  {patches.map((p, i) => (
+    <section class="patch" data-patch={p.label} hidden={i !== 0}>
+      <div class="intro">
+        <p>
+          Everything Riot changed in the game files between patch {patchLabel(p.prev)} and {p.label}: base stats, cooldowns, costs,
+          ranges, item stats and text, runes and new skins. Exact ability damage numbers aren't in those files, so check the{' '}
+          <a href={p.officialUrl} target="_blank" rel="noopener">official patch {p.label} notes</a> for those and for Riot's reasoning.
+        </p>
+        <div class="jump">
+          <a href={`#champs-${i}`}>Champions <b>{p.champs.length}</b></a>
+          <a href={`#items-${i}`}>Items <b>{p.items.length}</b></a>
+          <a href={`#runes-${i}`}>Runes <b>{p.runes.length}</b></a>
+          <a href={`#skins-${i}`}>New skins <b>{p.skins.length}</b></a>
+        </div>
+      </div>
+      {count(p) === 0 && <p class="muted">No changes found in the game files for this patch.</p>}
+
+      {p.champs.length > 0 && (
+        <h2 id={`champs-${i}`}>Champions</h2>
+        <div class="cards">
+          {p.champs.map((c) => (
+            <article class="card">
+              <a class="chead" href={`/champions/${c.id}`}>
+                <img src={img.champion(p.version, c.image)} alt="" width="44" height="44" loading="lazy" />
+                <h3>{c.name}</h3>
+                {c.isNew && <span class="tag new">New champion</span>}
+              </a>
+              <ul class="changes">{c.changes.map((ch) => <Line ch={ch} />)}</ul>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {p.items.length > 0 && (
+        <h2 id={`items-${i}`}>Items</h2>
+        <div class="cards">
+          {p.items.map((it) => (
+            <article class="card">
+              <div class="chead">
+                <img src={img.item(it.removed ? p.prev : p.version, it.image)} alt="" width="44" height="44" loading="lazy" data-item={it.removed ? undefined : it.id} />
+                <h3>{it.name}</h3>
+                {it.isNew && <span class="tag new">New</span>}
+                {it.removed && <span class="tag gone">Removed</span>}
+              </div>
+              {it.changes.length > 0 && <ul class="changes">{it.changes.map((ch) => <Line ch={ch} />)}</ul>}
+            </article>
+          ))}
+        </div>
+      )}
+
+      {p.runes.length > 0 && (
+        <h2 id={`runes-${i}`}>Runes</h2>
+        <div class="cards">
+          {p.runes.map((r) => (
+            <article class="card">
+              <div class="chead"><img src={RUNE_IMG + r.icon} alt="" width="44" height="44" loading="lazy" /><h3>{r.name}</h3></div>
+              <ul class="changes">{r.changes.map((ch) => <Line ch={ch} />)}</ul>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {p.skins.length > 0 && (
+        <h2 id={`skins-${i}`}>New skins</h2>
+        <ul class="skins">
+          {p.skins.map((s) => (
+            <li>
+              <a href={`/champions/${s.champ}`}>
+                <img src={`https://ddragon.leagueoflegends.com/cdn/img/champion/loading/${s.champ}_${s.num}.jpg`} alt="" width="154" height="280" loading="lazy" />
+                <span>{s.name}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  ))}
+</Base>
+
+<script>
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>('.ptab')];
+  const secs = [...document.querySelectorAll<HTMLElement>('.patch')];
+  const show = (label: string) => {
+    tabs.forEach((t) => t.classList.toggle('active', t.dataset.p === label));
+    secs.forEach((s) => (s.hidden = s.dataset.patch !== label));
+  };
+  tabs.forEach((t) => t.addEventListener('click', () => { show(t.dataset.p!); history.replaceState(null, '', `#${t.dataset.p}`); }));
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (tabs.some((t) => t.dataset.p === h)) show(h);
+</script>
+
+<style>
+  .top { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; margin-bottom: 1rem; }
+  h1 { margin: 0; }
+  .ptabs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .ptab {
+    padding: 0.45rem 0.9rem; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--muted); cursor: pointer; font-size: 0.95rem;
+  }
+  .ptab.active { color: var(--accent); border-color: var(--accent); }
+  .cur { margin-left: 0.4rem; font-size: 0.7rem; padding: 0.05rem 0.4rem; border-radius: 4px; background: var(--accent); color: var(--bg); }
+  .patch[hidden] { display: none; }
+  .intro { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; }
+  .intro p { margin: 0 0 0.75rem; color: #cfd4dd; }
+  .intro a { color: var(--accent); }
+  .jump { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .jump a { text-decoration: none; padding: 0.3rem 0.7rem; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); color: var(--muted); font-size: 0.9rem; }
+  .jump b { color: var(--text); margin-left: 0.25rem; }
+  h2 { margin: 1.75rem 0 0.75rem; font-size: 1.25rem; border-bottom: 1px solid var(--border); padding-bottom: 0.4rem; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 0.9rem; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 0.85rem 1rem; }
+  .chead { display: flex; align-items: center; gap: 0.7rem; text-decoration: none; }
+  .chead img { border-radius: 6px; border: 1px solid var(--border); }
+  h3 { margin: 0; font-size: 1.05rem; }
+  a.chead:hover h3 { color: var(--accent); }
+  .tag { font-size: 0.72rem; padding: 0.1rem 0.45rem; border-radius: 4px; font-weight: 600; }
+  .tag.new { background: #1f5f3a; color: #b6f0c9; }
+  .tag.gone { background: #5f1f24; color: #f3b9bd; }
+  .changes { list-style: none; margin: 0.7rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.9rem; }
+  .skins { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.9rem; }
+  .skins a { display: flex; flex-direction: column; gap: 0.35rem; text-decoration: none; font-size: 0.85rem; text-align: center; }
+  .skins img { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); }
+  .skins a:hover img { border-color: var(--accent); }
+</style>

@@ -1,0 +1,34 @@
+---
+import type { Change } from '../lib/patch';
+const { ch } = Astro.props as { ch: Change };
+const num = (s?: string) => (s ? parseFloat(s.split('/')[0]) : NaN);
+// Arrow color: green if a number went up, red if down. Cooldowns and costs read the other way round.
+const flip = /cooldown|cost/i.test(ch.label);
+const a = num(ch.before), b = num(ch.after);
+const dir = isNaN(a) || isNaN(b) || a === b ? '' : (b > a) !== flip ? 'up' : 'down';
+---
+<li class="line">
+  <span class="lbl">{ch.label}</span>
+  {ch.words ? (
+    <span class="words">{ch.words.map((w) => (w.k === 0 ? w.t : w.k === 1 ? <ins>{w.t}</ins> : <del>{w.t}</del>))}</span>
+  ) : ch.before !== undefined && ch.after !== undefined ? (
+    <span class="val"><span class="old">{ch.before}</span> <span class:list={['arrow', dir]}>⟶</span> <span class:list={['new', dir]}>{ch.after}</span></span>
+  ) : ch.after !== undefined ? (
+    <span class="val"><ins>{ch.after}</ins></span>
+  ) : ch.before !== undefined ? (
+    <span class="val"><del>{ch.before}</del></span>
+  ) : null}
+  {ch.note && <span class="note">{ch.note}</span>}
+</li>
+<style>
+  .line { display: flex; flex-direction: column; gap: 0.1rem; padding-left: 0.6rem; border-left: 2px solid var(--border); }
+  .lbl { color: var(--muted); font-size: 0.8rem; }
+  .words, .val { color: #dfe3ea; line-height: 1.45; }
+  ins { text-decoration: none; background: #1f5f3a66; color: #b6f0c9; border-radius: 3px; }
+  del { background: #5f1f2466; color: #f3b9bd; border-radius: 3px; }
+  .old { color: var(--muted); }
+  .arrow { color: var(--muted); }
+  .up { color: #6fdc8c; }
+  .down { color: #ff7b85; }
+  .note { color: var(--muted); font-size: 0.82rem; font-style: italic; }
+</style>

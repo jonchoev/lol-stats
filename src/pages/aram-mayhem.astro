@@ -1,0 +1,361 @@
+---
+import Base from '../layouts/Base.astro';
+import { getChampions, latestVersion, img } from '../lib/ddragon';
+import { MAYHEM_AUGMENTS, HEADLINERS, mayhemTiers, type MayhemFile } from '../lib/mayhem';
+
+const files = import.meta.glob<{ default: MayhemFile }>('../data/mayhem/na1.json', { eager: true });
+const file = files['../data/mayhem/na1.json']?.default;
+const sum = file && (file.current.matches >= 100 || file.current.matches >= (file.previous?.matches ?? 0)) ? file.current : file?.previous ?? null;
+const [champions, version] = await Promise.all([getChampions(), latestVersion()]);
+const champ = Object.fromEntries(champions.map((c) => [c.id, c]));
+const augs = MAYHEM_AUGMENTS;
+const augById = new Map(augs.map((a) => [a.id, a]));
+const minGames = sum ? Math.max(5, Math.round(sum.matches * 0.01)) : 5;
+const rows = sum ? mayhemTiers(sum, minGames) : [];
+const pct = (n: number, d = 1) => `${(n * 100).toFixed(d)}%`;
+const wr = (n: number) => (n >= 0.53 ? 'good' : n <= 0.47 ? 'bad' : '');
+const RARITIES = ['Prismatic', 'Gold', 'Silver'];
+const catsOf = (a: (typeof augs)[number]) => [a.quest && 'quest', a.ability && 'ability'].filter(Boolean).join(' ');
+
+const MAPS = [
+  {
+    name: 'Howling Abyss',
+    place: 'Freljord',
+    points: [
+      'The classic ARAM map: one icy bridge with bushes along the lane and Poros everywhere.',
+      'No alcoves, portals or power-ups, so fights are decided by poke, vision in the bushes and who engages first.',
+      'Long-range poke champions (Ziggs, Xerath, Jayce and friends) are at their strongest here.',
+    ],
+  },
+  {
+    name: "Butcher's Bridge",
+    place: 'Bilgewater',
+    points: [
+      'First added for the 2018 Bilgewater: Burning Tides event.',
+      'Cannons replace the Hexgates for getting back from base: aim one and launch back into the fight, knocking enemies up where you land.',
+      'A Power Flower sits in an alcove at the middle of the bridge. Hitting it heals, lowers cooldowns and gives a shield, so both teams fight over it.',
+      'Cannon engages favor divers and teams with follow-up crowd control.',
+    ],
+  },
+  {
+    name: "Koeshin's Crossing",
+    place: 'Ionia',
+    points: [
+      'The newest ARAM map, added with Mayhem.',
+      'The middle of the bridge widens out, which gives more room to dodge and flank than the other two maps.',
+      'Bloom Portals sit on each side behind walls. They work like Hexgates, speed you up as you walk toward them, and let you dodge ultimates or reposition for an engage.',
+    ],
+  },
+];
+---
+
+<Base title="ARAM: Mayhem" description="ARAM: Mayhem champion tier list, every augment, Headliners, maps and rules.">
+  <div class="top">
+    <h1>ARAM: Mayhem</h1>
+    <div class="tabs" id="tabs">
+      <button class="tab active" data-tab="champs">Champion tier list</button>
+      <button class="tab" data-tab="augs">Augments ({augs.length})</button>
+      <button class="tab" data-tab="headliners">Headliners ({HEADLINERS.length})</button>
+      <button class="tab" data-tab="maps">Maps (3)</button>
+      <button class="tab" data-tab="rules">How it works</button>
+    </div>
+  </div>
+
+  <section id="champs" class="pane">
+    {!sum || rows.length === 0 ? (
+      <p class="panel muted">
+        No ARAM: Mayhem games collected yet. Mayhem games are now sampled alongside ranked and Arena games, so the tier list
+        fills in over the next day or so. In the meantime the augments, Headliners, maps and rules tabs are ready.
+      </p>
+    ) : (
+      <>
+        <p class="muted small">
+          From {sum.matches.toLocaleString()} NA ARAM: Mayhem games on patch {sum.patch}
+          {sum !== file?.current && ' (last patch; the current patch has too few games so far)'}.
+          Ranked by win rate, pulled toward 50% for small samples. A champion needs {minGames} games to be ranked.
+          All three maps are counted together.
+        </p>
+        <div class="panel table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="num">#</th><th>Tier</th><th>Champion</th>
+                <th class="num">Win rate</th><th class="num">Games</th>
+                <th><abbr data-tip="Augments with the best win rate on this champion (3+ games)">Best augments</abbr></th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr>
+                  <td class="num muted">{i + 1}</td>
+                  <td><span class={`tier t-${r.tier}`}>{r.tier}</span></td>
+                  <td>
+                    <a class="champ" href={`/champions/${r.champ}`}>
+                      {champ[r.champ] && <img src={img.champion(version, champ[r.champ].image.full)} alt="" width="32" height="32" loading="lazy" />}
+                      {champ[r.champ]?.name ?? r.champ}
+                    </a>
+                  </td>
+                  <td class={`num ${wr(r.winRate)}`}>{pct(r.winRate)}</td>
+                  <td class="num">{r.games.toLocaleString()}</td>
+                  <td>
+                    <span class="augs">
+                      {r.augs.length ? r.augs.slice(0, 4).map((a) => {
+                        const info = augById.get(a.id);
+                        return info ? <img class={`aug r-${info.rarity}`} src={info.icon} alt={info.name} title={`${info.name}: ${pct(a.winRate)} win rate in ${a.games} games`} width="26" height="26" loading="lazy" /> : null;
+                      }) : <span class="muted small">Not enough games</span>}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </>
+    )}
+  </section>
+
+  <section id="augs" class="pane" hidden>
+    <div class="filters">
+      <div class="roles" id="rarity">
+        <button class="role active" data-r="">All</button>
+        {RARITIES.map((r) => <button class="role" data-r={r}>{r} ({augs.filter((a) => a.rarity === r).length})</button>)}
+      </div>
+      <div class="right">
+        <input id="augSearch" type="search" placeholder="Search augments…" autocomplete="off" />
+        <select id="augSort" aria-label="Sort augments">
+          <option value="name">A to Z</option>
+          {sum && <option value="win">Best win rate</option>}
+          {sum && <option value="picks">Most picked</option>}
+        </select>
+      </div>
+    </div>
+    <div class="roles cats" id="cats">
+      <button class="role active" data-c="">All augments</button>
+      <button class="role" data-c="ability">Ability upgrades ({augs.filter((a) => a.ability).length})</button>
+      <button class="role" data-c="quest">Quests ({augs.filter((a) => a.quest).length})</button>
+    </div>
+    <p class="muted small note">
+      Names and descriptions come straight from the game files for the current patch. Some numbers scale with level or stats
+      in game, so a few descriptions leave them out.
+    </p>
+    <ul class="aug-grid" id="augList">
+      {augs.map((a) => {
+        const s = sum?.augs[String(a.id)];
+        return (
+          <li class={`aug-card r-${a.rarity}`} data-r={a.rarity} data-cats={catsOf(a)} data-name={a.name.toLowerCase()}
+              data-text={`${a.name} ${a.desc}`.toLowerCase()} data-win={s && s.games >= 10 ? s.winRate : 0} data-picks={s?.games ?? 0}>
+            <img class="aug-icon" src={a.icon} alt="" width="48" height="48" loading="lazy" />
+            <div>
+              <p class="aug-name">
+                {a.name}
+                <span class={`rar rt-${a.rarity}`}>{a.rarity}</span>
+                {a.quest && <span class="rar rt-quest">Quest</span>}
+                {a.ability && <span class="rar rt-ability">Ability</span>}
+              </p>
+              <p class="aug-desc">{a.desc}</p>
+              {s && s.games >= 10 && (
+                <p class="muted small">
+                  Win rate <strong class={wr(s.winRate)}>{pct(s.winRate)}</strong> · {s.games.toLocaleString()} picks
+                </p>
+              )}
+              {s && s.champs.length > 0 && (
+                <p class="best muted small">
+                  Best on
+                  {s.champs.slice(0, 5).map((c) => champ[c.champ] && (
+                    <a href={`/champions/${c.champ}`} title={`${champ[c.champ].name}: ${pct(c.winRate)} in ${c.games} games`}>
+                      <img src={img.champion(version, champ[c.champ].image.full)} alt={champ[c.champ].name} width="22" height="22" loading="lazy" />
+                    </a>
+                  ))}
+                </p>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  </section>
+
+  <section id="headliners" class="pane" hidden>
+    <p class="muted small">
+      Every game starts with one Headliner (a band or guest star) that adds a twist for both teams. This list is read from
+      the current patch's game files, so it includes any new or rotating ones.
+    </p>
+    <ul class="guest-grid">
+      {HEADLINERS.map((h) => (
+        <li class="guest">
+          <span class="gimg ph">♪</span>
+          <div>
+            <p class="gname">{h.name}</p>
+            <p class="geff"><strong>{h.short}</strong></p>
+            {h.long && h.long !== h.short && <p class="geff">{h.long}</p>}
+          </div>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section id="maps" class="pane" hidden>
+    <p class="muted small">
+      Mayhem games are played on one of three ARAM maps, picked at random. The rules and augments are the same on all
+      three, but the terrain changes which champions and plans work best.
+    </p>
+    <div class="maps">
+      {MAPS.map((m) => (
+        <article class="map">
+          <h2>{m.name} <span class="muted small">{m.place}</span></h2>
+          <ul>{m.points.map((p) => <li>{p}</li>)}</ul>
+        </article>
+      ))}
+    </div>
+    <p class="muted small">
+      Riot's match data doesn't say which of the three maps a game was played on, so the tier list and augment win rates
+      combine all three. Sources: <a href="https://dignitas.gg/articles/explaining-the-difference-between-maps-in-aram-mayhem">Dignitas map guide</a>{', '}
+      <a href="https://blog.loltheory.gg/aram-mayhem/">LoLTheory Mayhem guide</a> (updated Dec 2026).
+    </p>
+  </section>
+
+  <section id="rules" class="pane" hidden>
+    <div class="maps">
+      <article class="map">
+        <h2>Augments</h2>
+        <ul>
+          <li>You pick an augment at level 3, 7, 11 and 15. Each pick offers three augments.</li>
+          <li>Every player gets the same rarity (Silver, Gold or Prismatic) on a given pick, rolled at random. The first two picks can't both be Silver.</li>
+          <li>Each offer can be rerolled once, so you see up to six choices per pick. An augment you've been offered won't show up again that game.</li>
+          <li>Picks only appear while you can shop: when you're dead or standing in your base. Missed picks wait for you.</li>
+          <li>Four augment slots fill over a game, and a fifth can hold special augments (from Headliners or quests).</li>
+          <li>Quest augments give you a goal; finishing it unlocks a Mayhem-only item such as The Golden Spatula or Wooglet's Witchcap.</li>
+        </ul>
+      </article>
+      <article class="map">
+        <h2>Different from normal ARAM</h2>
+        <ul>
+          <li>Runes are turned off. A few keystones come back as augments instead.</li>
+          <li>Exhaust is disabled, and some augments act as extra summoner spells.</li>
+          <li>Everyone has more base health, plus extra armor and magic resist for melee champions.</li>
+          <li>Attack speed is capped at 5.0, and crit chance over 100% turns into bonus AD or AP.</li>
+          <li><strong>Combo Breaker:</strong> getting chain-crowd-controlled builds tenacity, and 5 seconds of crowd control within 7 seconds cleanses you and gives 3 seconds of immunity.</li>
+          <li>Nexus turrets are tougher (3000 health) and the Nexus itself is weaker (3000 health), and health relics heal more.</li>
+          <li>Many champions have Mayhem-specific balance changes (damage dealt or taken), like in normal ARAM.</li>
+        </ul>
+      </article>
+      <article class="map">
+        <h2>Champ select and rewards</h2>
+        <ul>
+          <li>Champ select is the same as ARAM: random champions, a shared bench, and rerolls.</li>
+          <li>Playing Mayhem earns Fame for the Journey to Stardom event track (ends Jan 27, 2027), which unlocks band tracks, emotes, titles, icons and extra augments.</li>
+        </ul>
+      </article>
+    </div>
+    <p class="muted small">
+      Sources: <a href="https://wiki.leagueoflegends.com/en-us/ARAM:_Mayhem">League wiki: ARAM: Mayhem</a>{' and '}
+      <a href="https://blog.loltheory.gg/aram-mayhem/">LoLTheory Mayhem guide</a> (updated Dec 2026). Numbers get rebalanced often.
+    </p>
+  </section>
+</Base>
+
+<script>
+  const TABS: Record<string, string> = { augments: 'augs', headliners: 'headliners', maps: 'maps', rules: 'rules' };
+  const tabs = document.getElementById('tabs')!;
+  const show = (id: string) => {
+    tabs.querySelectorAll<HTMLElement>('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === id));
+    document.querySelectorAll<HTMLElement>('.pane').forEach((p) => (p.hidden = p.id !== id));
+  };
+  tabs.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (!b) return;
+    show(b.dataset.tab!);
+    const hash = Object.keys(TABS).find((k) => TABS[k] === b.dataset.tab);
+    history.replaceState(null, '', hash ? `#${hash}` : location.pathname);
+  });
+  const h = location.hash.slice(1);
+  if (TABS[h]) show(TABS[h]);
+
+  const list = document.getElementById('augList')!;
+  const cards = [...list.children] as HTMLElement[];
+  let rarity = '', cat = '', q = '';
+  const sortSel = document.getElementById('augSort') as HTMLSelectElement;
+  const apply = () => {
+    const key = sortSel.value;
+    cards.sort((a, b) =>
+      key === 'win' ? Number(b.dataset.win) - Number(a.dataset.win)
+      : key === 'picks' ? Number(b.dataset.picks) - Number(a.dataset.picks)
+      : (a.dataset.name ?? '').localeCompare(b.dataset.name ?? ''));
+    for (const c of cards) {
+      list.appendChild(c);
+      c.hidden = (rarity !== '' && c.dataset.r !== rarity)
+        || (q !== '' && !(c.dataset.text ?? '').includes(q))
+        || (cat !== '' && !(c.dataset.cats ?? '').split(' ').includes(cat));
+    }
+  };
+  const pick = (id: string, attr: string, set: (v: string) => void) =>
+    document.getElementById(id)?.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('button');
+      if (!b) return;
+      set(b.dataset[attr] ?? '');
+      document.querySelectorAll(`#${id} .role`).forEach((x) => x.classList.toggle('active', x === b));
+      apply();
+    });
+  pick('rarity', 'r', (v) => (rarity = v));
+  pick('cats', 'c', (v) => (cat = v));
+  document.getElementById('augSearch')?.addEventListener('input', (e) => { q = (e.target as HTMLInputElement).value.trim().toLowerCase(); apply(); });
+  sortSel.addEventListener('change', apply);
+</script>
+
+<style>
+  .top { display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; }
+  .tabs { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+  .tab, .role { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 999px; padding: 0.35rem 0.85rem; cursor: pointer; font: inherit; }
+  .tab.active, .role.active { border-color: var(--accent); color: var(--accent); }
+  .pane[hidden] { display: none; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 1rem; }
+  .small { font-size: 0.85rem; }
+  .table-wrap { overflow-x: auto; padding: 0.5rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+  th { text-align: left; color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.5rem; white-space: nowrap; }
+  td { padding: 0.35rem 0.5rem; border-top: 1px solid var(--border); white-space: nowrap; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .champ { display: inline-flex; align-items: center; gap: 0.55rem; color: var(--text); text-decoration: none; font-weight: 600; }
+  .champ img { border-radius: 6px; border: 1px solid var(--border); }
+  .good { color: #4fc38a; }
+  .bad { color: #e06a6a; }
+  .tier { display: inline-grid; place-items: center; width: 1.9rem; height: 1.6rem; border-radius: 5px; font-weight: 800; color: #0e1117; }
+  .t-S { background: #ff8a65; } .t-A { background: #f5c451; } .t-B { background: #8fd16a; }
+  .t-C { background: #5fb3e8; } .t-D { background: #a99be8; } .t-F { background: #8a93a3; }
+  .augs { display: flex; gap: 0.3rem; }
+  .aug { border-radius: 6px; border: 1.5px solid var(--border); background: #0008; }
+  .aug.r-Prismatic { border-color: #c77dff; } .aug.r-Gold { border-color: #e2b84a; } .aug.r-Silver { border-color: #b8c2cc; }
+  .filters { display: flex; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin: 0.75rem 0 0; }
+  .roles, .right { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+  .cats { margin-top: 0.75rem; }
+  .note { margin: 0.75rem 0; }
+  select, #augSearch { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.4rem 0.6rem; font: inherit; }
+  .aug-grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 0.75rem; }
+  .aug-card[hidden] { display: none; }
+  .aug-card { display: flex; gap: 0.75rem; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem; }
+  .aug-icon { border-radius: 8px; border: 2px solid var(--border); background: #0008; flex-shrink: 0; }
+  .aug-card.r-Prismatic .aug-icon { border-color: #c77dff; }
+  .aug-card.r-Gold .aug-icon { border-color: #e2b84a; }
+  .aug-card.r-Silver .aug-icon { border-color: #b8c2cc; }
+  .aug-card p { margin: 0 0 0.3rem; }
+  .aug-name { font-weight: 700; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .aug-desc { font-size: 0.88rem; line-height: 1.45; color: #cfd4dd; }
+  .rar { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; border-radius: 999px; padding: 0 0.45rem; border: 1px solid; }
+  .rt-Prismatic { color: #c77dff; } .rt-Gold { color: #e2b84a; } .rt-Silver { color: #b8c2cc; } .rt-Special { color: var(--muted); }
+  .rt-quest { color: #4fc3b0; } .rt-ability { color: #7fb2ff; }
+  .best { display: flex; align-items: center; gap: 0.3rem; flex-wrap: wrap; }
+  .best img { border-radius: 4px; border: 1px solid var(--border); }
+  .guest-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 0.75rem; }
+  .guest { display: flex; gap: 0.8rem; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 0.8rem; }
+  .gimg { border-radius: 8px; border: 2px solid var(--accent); flex-shrink: 0; }
+  .ph { width: 56px; height: 56px; display: grid; place-items: center; font-weight: 800; font-size: 1.4rem; color: var(--accent); background: #0008; }
+  .guest p { margin: 0 0 0.35rem; }
+  .gname { font-weight: 700; }
+  .geff { font-size: 0.9rem; line-height: 1.45; color: #cfd4dd; }
+  .maps { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 0.9rem; margin: 0.75rem 0 1rem; }
+  .map { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.2rem; }
+  .map h2 { margin: 0 0 0.6rem; font-size: 1.15rem; display: flex; gap: 0.6rem; align-items: baseline; }
+  .map ul { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.45rem; color: #cfd4dd; font-size: 0.92rem; line-height: 1.5; }
+  a { color: var(--accent); }
+  .champ, .best a { color: inherit; }
+</style>

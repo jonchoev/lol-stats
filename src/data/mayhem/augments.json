@@ -1,0 +1,2259 @@
+{
+ "updated": "2026-12-17",
+ "augments": [
+  {
+   "id": 1205,
+   "name": "ADAPt",
+   "rarity": "Silver",
+   "desc": "Convert Bonus Attack Damage to Ability Power. Gain 15% Ability Power.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1205.webp"
+  },
+  {
+   "id": 2138,
+   "name": "Adaptive Ward",
+   "rarity": "Silver",
+   "desc": "Striking an enemy champion with grants you Armor or Magic Resist based on their damage type for 6 seconds. This effect can stack.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2138.webp"
+  },
+  {
+   "id": 1141,
+   "name": "All For You",
+   "rarity": "Gold",
+   "desc": "Your Heals and Shields are stronger when used on an ally.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1141.webp"
+  },
+  {
+   "id": 1002,
+   "name": "Apex Inventor",
+   "rarity": "Gold",
+   "desc": "Gain 100 Item Haste (equivalent to 50% Item CDR). Item Haste reduces the cooldown of all Item Abilities.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1002.webp"
+  },
+  {
+   "id": 3118,
+   "name": "Arcane Axiom",
+   "rarity": "Gold",
+   "desc": "When a champion that you damaged within 3 seconds dies, refund a portion of your Ultimate Ability's total cooldown.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3118.webp"
+  },
+  {
+   "id": 2087,
+   "name": "Archmage",
+   "rarity": "Prismatic",
+   "desc": "Casting a spell refunds another random spell's cost by 30% of the original spell's Cooldown.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2087.webp"
+  },
+  {
+   "id": 3049,
+   "name": "Armored Impact",
+   "rarity": "Gold",
+   "desc": "After casting an Ability, your next Attack deals bonus physical damage to nearby enemies.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3049.webp"
+  },
+  {
+   "id": 1004,
+   "name": "Back To Basics",
+   "rarity": "Prismatic",
+   "desc": "Gain increased Ability Damage, Healing, Shielding, and Ability Haste, but you cannot use your Ultimate Ability.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1004.webp"
+  },
+  {
+   "id": 3086,
+   "name": "BEES!!!",
+   "rarity": "Gold",
+   "desc": "Periodically, your next Ability hit against an enemy champion launches a hive of Bees that explodes, Slowing and dealing magic damage over a short duration. Bees apply On-Hit effects.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3086.webp"
+  },
+  {
+   "id": 1180,
+   "name": "Big Brain",
+   "rarity": "Gold",
+   "desc": "Gain 3 Shield for every 1 Ability Power. Resets on death or 70 seconds after depletion.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1180.webp"
+  },
+  {
+   "id": 3018,
+   "name": "Big Shot",
+   "rarity": "Prismatic",
+   "desc": "Gain Critical Strike Damage, bonus Attack Damage, and 40 bonus Attack Damage. of your Attack Speed is converted into Critical Strike Damage.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3018.webp"
+  },
+  {
+   "id": 1329,
+   "name": "Biggest Snowball Ever",
+   "rarity": "Prismatic",
+   "desc": "Gain 100 Ability Haste on Snowball. Your snowball is BIG and will pass through minions. It Slows, Knocks Up champions, and deals additional damage. If you don't have one, gain a Snowball.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1329.webp"
+  },
+  {
+   "id": 1006,
+   "name": "Blade Waltz",
+   "rarity": "Prismatic",
+   "desc": "Gain Blade Waltz as a Summoner Spell.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1006.webp"
+  },
+  {
+   "id": 3051,
+   "name": "Blue Barrier",
+   "rarity": "Silver",
+   "desc": "Gain of the Mana you spend as a Shield for 1.5 seconds.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3051.webp"
+  },
+  {
+   "id": 1007,
+   "name": "Blunt Force",
+   "rarity": "Silver",
+   "desc": "Gain 20% Attack Damage.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1007.webp"
+  },
+  {
+   "id": 2144,
+   "name": "Bolstered",
+   "rarity": "Silver",
+   "desc": "Shields granted from are stronger and scaling with target's missing Health.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2144.webp"
+  },
+  {
+   "id": 2111,
+   "name": "BONK!",
+   "rarity": "Gold",
+   "desc": "Attacks and Abilities empowered by deal additional damage to the target and nearby enemies.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2111.webp"
+  },
+  {
+   "id": 3048,
+   "name": "Bouncing Bees",
+   "rarity": "Prismatic",
+   "desc": "After casting an ability, your next Attack bounces to the nearest enemy QUEST: Bounce Attacks onto enemy Champions REWARD: Gain +30 Attack Damage and an extra bounce per Quest Level",
+   "quest": true,
+   "ability": false,
+   "icon": "/mayhem/3048.webp"
+  },
+  {
+   "id": 3071,
+   "name": "Brass Blast",
+   "rarity": "Gold",
+   "desc": "Replace a Summoner Spell with Brass Blast. Brass Blast: Charge up a large trumpet, Knocking Back and dealing magic damage to enemies.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3071.webp"
+  },
+  {
+   "id": 1103,
+   "name": "Bread And Butter",
+   "rarity": "Gold",
+   "desc": "Your gains 100 Ability Haste.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/1103.webp"
+  },
+  {
+   "id": 1151,
+   "name": "Bread and Cheese",
+   "rarity": "Gold",
+   "desc": "Your gains 100 Ability Haste.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/1151.webp"
+  },
+  {
+   "id": 1150,
+   "name": "Bread And Jam",
+   "rarity": "Gold",
+   "desc": "Your gains 100 Ability Haste.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/1150.webp"
+  },
+  {
+   "id": 1011,
+   "name": "Can't Touch This",
+   "rarity": "Prismatic",
+   "desc": "Casting your Ultimate makes you Invulnerable for a short duration.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1011.webp"
+  },
+  {
+   "id": 1013,
+   "name": "Celestial Body",
+   "rarity": "Gold",
+   "desc": "Gain 1500 Health, but you deal 10% less damage.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1013.webp"
+  },
+  {
+   "id": 2078,
+   "name": "Chain Reaction",
+   "rarity": "Gold",
+   "desc": "If a target Knocked Back by hits another champion, they are Knocked Up and dealt damage. When colliding with terrain, the Knock Up duration is extended and they are dealt bonus damage.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2078.webp"
+  },
+  {
+   "id": 1015,
+   "name": "Circle of Death",
+   "rarity": "Prismatic",
+   "desc": "Healing and Health Regen also deals magic damage to the nearest enemy champion.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1015.webp"
+  },
+  {
+   "id": 1310,
+   "name": "Clown College",
+   "rarity": "Prismatic",
+   "desc": "Gain Deceive Summoner Spell. Gain Backstab Passive. When you die, deal a large amount of true damage and Fear nearby enemies.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1310.webp"
+  },
+  {
+   "id": 1018,
+   "name": "Courage of the Colossus",
+   "rarity": "Prismatic",
+   "desc": "Gain Shield after Immobilizing or Grounding an enemy champion.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1018.webp"
+  },
+  {
+   "id": 3088,
+   "name": "CRIMSON COBALT",
+   "rarity": "Gold",
+   "desc": "Enemy champions damaged by are marked. Attacking a marked enemy deals bonus magic damage and reduces the cooldown of.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/3088.webp"
+  },
+  {
+   "id": 1118,
+   "name": "Critical Healing",
+   "rarity": "Gold",
+   "desc": "Your healing and Shields can Critically Strike for 40% bonus amount. Gain 25% Crit Chance.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1118.webp"
+  },
+  {
+   "id": 1328,
+   "name": "Critical Rhythm",
+   "rarity": "Gold",
+   "desc": "Your basic Attack stacks Attack Speed on Critical Strikes. Gain 25% Crit chance.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1328.webp"
+  },
+  {
+   "id": 1323,
+   "name": "Cruelty",
+   "rarity": "Prismatic",
+   "desc": "On Immobilizing or Grounding a champion, summon a comet that lands after a delay, dealing magic damage to nearby enemies.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1323.webp"
+  },
+  {
+   "id": 1019,
+   "name": "Dashing",
+   "rarity": "Prismatic",
+   "desc": "Your dash, leap, blink, or teleport Abilities gain 175 Ability Haste.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1019.webp"
+  },
+  {
+   "id": 1020,
+   "name": "Dawnbringer's Resolve",
+   "rarity": "Gold",
+   "desc": "When dropping below 50% Health, heal for 35% max Health over 3 seconds. Resets on death or every 45 seconds.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1020.webp"
+  },
+  {
+   "id": 1022,
+   "name": "Deft",
+   "rarity": "Silver",
+   "desc": "Gain 60% Attack Speed.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1022.webp"
+  },
+  {
+   "id": 1025,
+   "name": "Dive Bomber",
+   "rarity": "Silver",
+   "desc": "Explodes when you die, dealing massive true damage.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1025.webp"
+  },
+  {
+   "id": 1301,
+   "name": "Divine Intervention",
+   "rarity": "Gold",
+   "desc": "Every 35 seconds, Autocast a protective star. Upon its landing, you and nearby allies become Invulnerable for a few seconds.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1301.webp"
+  },
+  {
+   "id": 1026,
+   "name": "Don't Blink",
+   "rarity": "Silver",
+   "desc": "Gain 1% bonus damage per 10 Move Speed you have more than the target.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1026.webp"
+  },
+  {
+   "id": 2131,
+   "name": "Don't Change the Channel",
+   "rarity": "Silver",
+   "desc": "Gain a Shield for every second you spend Channeling.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2131.webp"
+  },
+  {
+   "id": 1384,
+   "name": "Donation",
+   "rarity": "Gold",
+   "desc": "Get 1750 Gold. No questions asked.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1384.webp"
+  },
+  {
+   "id": 3173,
+   "name": "DOOM",
+   "rarity": "Gold",
+   "desc": "Empower!",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/3173.webp"
+  },
+  {
+   "id": 2010,
+   "name": "Double Tap",
+   "rarity": "Prismatic",
+   "desc": "Your Critical Strikes apply On-Hit effects an additional time. Gain Crit chance.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2010.webp"
+  },
+  {
+   "id": 3036,
+   "name": "Double Time",
+   "rarity": "Gold",
+   "desc": "Damaging an enemy champion with 2 separate Abilities in quick succession deals magic damage and grants max Mana.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3036.webp"
+  },
+  {
+   "id": 1134,
+   "name": "Draw Your Sword",
+   "rarity": "Prismatic",
+   "desc": "Become melee and gain Attack Damage, Health, Attack Speed, Lifesteal, and Movement Speed (scaling with the range you give up).",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1134.webp"
+  },
+  {
+   "id": 1225,
+   "name": "Dual Wield",
+   "rarity": "Prismatic",
+   "desc": "Attacks fire a bolt that applies effects at reduced strength. Gain 10% total Attack Speed.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1225.webp"
+  },
+  {
+   "id": 1027,
+   "name": "Earthwake",
+   "rarity": "Prismatic",
+   "desc": "Your dash, blink, or teleport Abilities leave behind a trail that detonates after 0.75 second.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1027.webp"
+  },
+  {
+   "id": 2062,
+   "name": "Echo Cast",
+   "rarity": "Prismatic",
+   "desc": "Casting your sends a clone toward your mouse position and recasts it.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2062.webp"
+  },
+  {
+   "id": 2004,
+   "name": "Empowered By The Faithful",
+   "rarity": "Prismatic",
+   "desc": "Healing or Shielding allies blesses them, causing their damage to fill you with devotion. When you have enough devotion, unleash a shockwave dealing magic damage and executes low health enemies.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2004.webp"
+  },
+  {
+   "id": 1331,
+   "name": "Empyrean Promise",
+   "rarity": "Prismatic",
+   "desc": "Gain 15% Heal and Shield power. Gain Empyrean Promise as a Summoner Spell. Vigilance Teleport to an ally and grant Shield for 3 seconds after landing.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1331.webp"
+  },
+  {
+   "id": 2098,
+   "name": "En Passant",
+   "rarity": "Prismatic",
+   "desc": "Periodically identify Vitals on enemy champions. Hitting them with Attacks or Abilities deals max Health true damage, restores Health, and grants Movement Speed. These effects can stack.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2098.webp"
+  },
+  {
+   "id": 3163,
+   "name": "Enchanting Butterflies",
+   "rarity": "Gold",
+   "desc": "Healing or Shielding allied champions gathers Butterflies. After collecting Butterflies, damaging an enemy champion fires all of them to deal Magic damage.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3163.webp"
+  },
+  {
+   "id": 2091,
+   "name": "Endless Decimation",
+   "rarity": "Gold",
+   "desc": "While in combat, Autocast a circular axe that deals physical damage. Enemies on the outer edge take additional damage and heal you.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2091.webp"
+  },
+  {
+   "id": 1028,
+   "name": "Erosion",
+   "rarity": "Silver",
+   "desc": "Damaging enemies adds a stacking Armor and Magic Resist shred for 4s.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1028.webp"
+  },
+  {
+   "id": 1206,
+   "name": "escAPADe",
+   "rarity": "Silver",
+   "desc": "Convert Ability Power to Bonus Attack Damage. Gain 15% Attack Damage.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1206.webp"
+  },
+  {
+   "id": 1333,
+   "name": "Escape Plan",
+   "rarity": "Silver",
+   "desc": "Gain a massive decaying Shield, decaying Movement Speed, and a decaying shrink effect upon reaching 35% Health.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1333.webp"
+  },
+  {
+   "id": 1029,
+   "name": "Ethereal Weapon",
+   "rarity": "Gold",
+   "desc": "Your Abilities apply effects. 1 second Cooldown per target.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1029.webp"
+  },
+  {
+   "id": 1030,
+   "name": "Eureka",
+   "rarity": "Prismatic",
+   "desc": "Gain Ability Haste equal to 30% Ability Power.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1030.webp"
+  },
+  {
+   "id": 1194,
+   "name": "Fey Magic",
+   "rarity": "Prismatic",
+   "desc": "Damaging with your Ultimate Polymorphs enemies for a few seconds.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1194.webp"
+  },
+  {
+   "id": 1344,
+   "name": "Final Form",
+   "rarity": "Prismatic",
+   "desc": "After casting your Ultimate, gain a max Health Shield, Omnivamp and Movement Speed for 10 seconds.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1344.webp"
+  },
+  {
+   "id": 1036,
+   "name": "Firebrand",
+   "rarity": "Gold",
+   "desc": "Your Attacks apply an infinitely stacking Burn, dealing damage over time.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1036.webp"
+  },
+  {
+   "id": 1308,
+   "name": "FireFox",
+   "rarity": "Silver",
+   "desc": "Autocast Gain Movement Speed and conjure three flames that orbit you, targetting the closest visible enemy in range and dealing magic damage.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1308.webp"
+  },
+  {
+   "id": 1037,
+   "name": "First-Aid Kit",
+   "rarity": "Silver",
+   "desc": "Gain 20% Heal and Shield Power.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1037.webp"
+  },
+  {
+   "id": 1348,
+   "name": "Flash 2",
+   "rarity": "Silver",
+   "desc": "Gain a second Flash Summoner Spell and 70 Summoner Haste.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1348.webp"
+  },
+  {
+   "id": 1187,
+   "name": "Flashbang",
+   "rarity": "Silver",
+   "desc": "Your Flash causes an explosion that damages and Slows (resets on death).",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1187.webp"
+  },
+  {
+   "id": 1116,
+   "name": "Flashy",
+   "rarity": "Gold",
+   "desc": "Your Flash has 3 charges. After 120 seconds, regain all charges.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1116.webp"
+  },
+  {
+   "id": 3085,
+   "name": "Flow of Spirit",
+   "rarity": "Silver",
+   "desc": "Casting grants you Attack Speed for a duration.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/3085.webp"
+  },
+  {
+   "id": 2127,
+   "name": "Forged By The Master",
+   "rarity": "Silver",
+   "desc": "Increase your Item and Augment damage by.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2127.webp"
+  },
+  {
+   "id": 3265,
+   "name": "Fortified",
+   "rarity": "Silver",
+   "desc": "Gain Armor, then increase your bonus Armor by.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3265.webp"
+  },
+  {
+   "id": 1038,
+   "name": "From Beginning To End",
+   "rarity": "Gold",
+   "desc": "Gain the First Strike and Dark Harvest Keystone Runes.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1038.webp"
+  },
+  {
+   "id": 2103,
+   "name": "From Downtown",
+   "rarity": "Gold",
+   "desc": "QUEST: Snipe enemy champions with abilities REWARD: Send a meteor at Sniped enemy champions, dealing Magic damage in an area around them",
+   "quest": true,
+   "ability": false,
+   "icon": "/mayhem/2103.webp"
+  },
+  {
+   "id": 3121,
+   "name": "Fruitify",
+   "rarity": "Silver",
+   "desc": "Takedowns create explosions of Fruit. Fruit restores Health and Mana.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3121.webp"
+  },
+  {
+   "id": 1322,
+   "name": "Get Excited!",
+   "rarity": "Gold",
+   "desc": "Increase Movement Speed and Attack Speed for 4 seconds on takedown.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1322.webp"
+  },
+  {
+   "id": 3004,
+   "name": "Get Jinxed",
+   "rarity": "Gold",
+   "desc": "Replace a Summoner Spell with Get Jinxed! Get Jinxed!: Ride a rocket that explodes after hitting an enemy champion, structure, or wall. Enemies within the blast radius take physical damage.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3004.webp"
+  },
+  {
+   "id": 1195,
+   "name": "Giant Slayer",
+   "rarity": "Prismatic",
+   "desc": "Become tiny, gain Movement Speed, and gain bonus damage to champions based on how much larger they are than you.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1195.webp"
+  },
+  {
+   "id": 3063,
+   "name": "Gift of the Drowned",
+   "rarity": "Silver",
+   "desc": "Bonus Health is converted into Lethality. Gain Lethality.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3063.webp"
+  },
+  {
+   "id": 1325,
+   "name": "Glass Cannon",
+   "rarity": "Prismatic",
+   "desc": "Reduce max Health by 30%. Deal an extra damage as true damage.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1325.webp"
+  },
+  {
+   "id": 1335,
+   "name": "Goldrend",
+   "rarity": "Prismatic",
+   "desc": "Damaging a champion with Attacks or Abilities deals additional magic damage, and grants you Gold and Movement Speed.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1335.webp"
+  },
+  {
+   "id": 1041,
+   "name": "Goliath",
+   "rarity": "Prismatic",
+   "desc": "Become large, gaining 35% Health and 15% Adaptive Force.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1041.webp"
+  },
+  {
+   "id": 1138,
+   "name": "Goredrink",
+   "rarity": "Silver",
+   "desc": "Gain 15% Omnivamp.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1138.webp"
+  },
+  {
+   "id": 3149,
+   "name": "Group Hug",
+   "rarity": "Prismatic",
+   "desc": "Healing or Shielding an allied champion with casts that spell again on 2 other nearby allied champions.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/3149.webp"
+  },
+  {
+   "id": 1401,
+   "name": "Growth Spurt",
+   "rarity": "Gold",
+   "desc": "Gain Growth Spurt as a Summoner Spell. Growth Spurt suddenly increases your size, Knocking Up nearby enemies and granting max Health.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1401.webp"
+  },
+  {
+   "id": 1389,
+   "name": "Hand of Baron",
+   "rarity": "Prismatic",
+   "desc": "Gain 25% Adaptive Force. Nearby allied minions are greatly empowered.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1389.webp"
+  },
+  {
+   "id": 3052,
+   "name": "Hands off the Talent",
+   "rarity": "Silver",
+   "desc": "Attacks fired close to your max Attack Range deal bonus physical damage On-Hit.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3052.webp"
+  },
+  {
+   "id": 3170,
+   "name": "HEAVY",
+   "rarity": "Gold",
+   "desc": "Empower!",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/3170.webp"
+  },
+  {
+   "id": 1181,
+   "name": "Heavy Hitter",
+   "rarity": "Silver",
+   "desc": "Your Attacks deal additional physical damage equal to 3.5% of your max Health.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1181.webp"
+  },
+  {
+   "id": 3132,
+   "name": "Heavy Is The Crown",
+   "rarity": "Gold",
+   "desc": "Gain Attack Damage, Ability Power, and Attack Speed but decreased Move Speed. Getting a takedown grants you a stack of Burden that increases this effect. Lose half your stacks on death",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3132.webp"
+  },
+  {
+   "id": 2107,
+   "name": "Hellbent",
+   "rarity": "Prismatic",
+   "desc": "Damaging enemy champions with Attacks or Abilities grants stacks. At max stacks, you revive empowered upon death.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2107.webp"
+  },
+  {
+   "id": 1416,
+   "name": "Hextech Soul",
+   "rarity": "Silver",
+   "desc": "Periodically your next damaging Ability or Attack triggers a lightning blast, chaining through enemies to deal damage and Slow.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1416.webp"
+  },
+  {
+   "id": 1392,
+   "name": "Holy Snowball",
+   "rarity": "Prismatic",
+   "desc": "Gain 100 Ability Haste on Snowball. You are briefly Invulnerable when you dash with Snowball. If you don't have one, gain a Snowball.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1392.webp"
+  },
+  {
+   "id": 1105,
+   "name": "Homeguard",
+   "rarity": "Silver",
+   "desc": "Gain 100% Movement Speed, disabled for 6 seconds after taking damage.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1105.webp"
+  },
+  {
+   "id": 1361,
+   "name": "Icathia's Fall",
+   "rarity": "Prismatic",
+   "desc": "Immediately: Gain a Bami's Cinder. QUEST: Possess Sunfire Aegis and Hollow Radiance. REWARD: These Items combine into Void Immolation.",
+   "quest": true,
+   "ability": false,
+   "icon": "/mayhem/1361.webp"
+  },
+  {
+   "id": 1044,
+   "name": "Ice Cold",
+   "rarity": "Silver",
+   "desc": "Your Slowing effects reduce Movement Speed by an extra 75.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1044.webp"
+  },
+  {
+   "id": 1149,
+   "name": "Impassable",
+   "rarity": "Gold",
+   "desc": "Gain the Aftershock and Glacial Augment Keystone Runes.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1149.webp"
+  },
+  {
+   "id": 1045,
+   "name": "Infernal Conduit",
+   "rarity": "Prismatic",
+   "desc": "Your Abilities apply stacking Burn that deals damage over time. Your Burn effects reduce your basic Ability Cooldowns.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1045.webp"
+  },
+  {
+   "id": 1046,
+   "name": "Infernal Soul",
+   "rarity": "Silver",
+   "desc": "You gain the Infernal Dragon Soul, dealing bonus damage when you hit enemies with Abilities or Attacks.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1046.webp"
+  },
+  {
+   "id": 1388,
+   "name": "Infinite Recursion",
+   "rarity": "Prismatic",
+   "desc": "Gain 60 Ability Haste, plus 3 Ability Haste per takedown.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1388.webp"
+  },
+  {
+   "id": 1047,
+   "name": "It's Critical",
+   "rarity": "Gold",
+   "desc": "Gain 50% Crit chance.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1047.webp"
+  },
+  {
+   "id": 2125,
+   "name": "It's Go Time",
+   "rarity": "Silver",
+   "desc": "Activating grants you Movement Speed for its duration.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2125.webp"
+  },
+  {
+   "id": 1211,
+   "name": "It's Killing Time",
+   "rarity": "Gold",
+   "desc": "After casting your Ultimate, mark all enemies and store up damage you deal to them. When it ends, detonate the damage.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1211.webp"
+  },
+  {
+   "id": 3123,
+   "name": "Jeweled Bracelet",
+   "rarity": "Gold",
+   "desc": "can Critically Strike. Gain Critical Strike Chance.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/3123.webp"
+  },
+  {
+   "id": 1048,
+   "name": "Jeweled Gauntlet",
+   "rarity": "Prismatic",
+   "desc": "Your Abilities can Critically Strike. Gain Crit Chance.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1048.webp"
+  },
+  {
+   "id": 2016,
+   "name": "Juiced",
+   "rarity": "Silver",
+   "desc": "On-Hit deal magic damage, this damage can Critically Strike.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2016.webp"
+  },
+  {
+   "id": 2026,
+   "name": "Kill Secured",
+   "rarity": "Silver",
+   "desc": "Gain increased Movement Speed towards enemies at low Health.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2026.webp"
+  },
+  {
+   "id": 1337,
+   "name": "King Me",
+   "rarity": "Prismatic",
+   "desc": "The first time you take the enemy transport with a Legendary Item you become Kinged, upgrading your item and gaining a random Prismatic Augment.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1337.webp"
+  },
+  {
+   "id": 1305,
+   "name": "Leg Day",
+   "rarity": "Silver",
+   "desc": "Gain 50 Movement Speed and 50% Slow Resist.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1305.webp"
+  },
+  {
+   "id": 3094,
+   "name": "Lich Brain",
+   "rarity": "Silver",
+   "desc": "Gain Ability Power.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3094.webp"
+  },
+  {
+   "id": 1051,
+   "name": "Light 'Em Up!",
+   "rarity": "Silver",
+   "desc": "Every 4th Attack shoots 4 missiles dealing magic damage.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1051.webp"
+  },
+  {
+   "id": 2096,
+   "name": "Lil' Extra Help",
+   "rarity": "Gold",
+   "desc": "Gain Attack Range and Attack Speed during your duration.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2096.webp"
+  },
+  {
+   "id": 3134,
+   "name": "Lonely Warrior",
+   "rarity": "Silver",
+   "desc": "Gain Attack Speed, Armor, and Magic Resist for each nearby enemy champion.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3134.webp"
+  },
+  {
+   "id": 1053,
+   "name": "Mad Scientist",
+   "rarity": "Prismatic",
+   "desc": "On each Revive, you grow large (gaining Adaptive Force and Health) or tiny (gaining Ability Haste and Movement Speed).",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1053.webp"
+  },
+  {
+   "id": 1133,
+   "name": "Magic Missile",
+   "rarity": "Gold",
+   "desc": "Dealing Ability damage fires 3 missiles, each dealing percent max Health true damage based on distance traveled.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1133.webp"
+  },
+  {
+   "id": 1129,
+   "name": "Marksmage",
+   "rarity": "Gold",
+   "desc": "Your Attacks deal additional physical damage equal to 75% Ability Power.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1129.webp"
+  },
+  {
+   "id": 1054,
+   "name": "Master of Duality",
+   "rarity": "Prismatic",
+   "desc": "Your Attacks grant you stacking Ability Power and your Abilities that damage enemies grant you Attack Damage.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1054.webp"
+  },
+  {
+   "id": 2133,
+   "name": "Mercy's Strike",
+   "rarity": "Gold",
+   "desc": "After healing or shielding your ally with, your next basic attack gains attack range, attack speed and deals bonus max Health magic damage.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2133.webp"
+  },
+  {
+   "id": 1314,
+   "name": "Mighty Shield",
+   "rarity": "Silver",
+   "desc": "Gain Adaptive Force for 3 seconds when you gain a Shield (5 seconds Cooldown).",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1314.webp"
+  },
+  {
+   "id": 1056,
+   "name": "Mind to Matter",
+   "rarity": "Silver",
+   "desc": "Increase max Health by half of your Mana.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1056.webp"
+  },
+  {
+   "id": 1104,
+   "name": "Minionmancer",
+   "rarity": "Gold",
+   "desc": "Your summons gain 40% increased size, health, and damage.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1104.webp"
+  },
+  {
+   "id": 3053,
+   "name": "Mosh Monster",
+   "rarity": "Prismatic",
+   "desc": "Casting grants bonus Health and Slows nearby enemies for the duration of Getting a takedown permanently increases this effect.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/3053.webp"
+  },
+  {
+   "id": 1057,
+   "name": "Mountain Soul",
+   "rarity": "Silver",
+   "desc": "You gain the Mountain Soul, gaining a Shield after being out of combat for a short time.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1057.webp"
+  },
+  {
+   "id": 2055,
+   "name": "Multishot",
+   "rarity": "Prismatic",
+   "desc": "QUEST: Hit enemy Champions with times. REWARD: Fire additional missiles per Quest Level.",
+   "quest": true,
+   "ability": true,
+   "icon": "/mayhem/2055.webp"
+  },
+  {
+   "id": 3264,
+   "name": "Mystic Guard",
+   "rarity": "Silver",
+   "desc": "Gain Magic Resist, then increase your bonus Magic Resist by.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3264.webp"
+  },
+  {
+   "id": 1058,
+   "name": "Mystic Punch",
+   "rarity": "Prismatic",
+   "desc": "reduce the cooldown of your abilities by 1.25 seconds.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1058.webp"
+  },
+  {
+   "id": 2043,
+   "name": "Nature is Healing",
+   "rarity": "Gold",
+   "desc": "Entering Brush regenerates a large amount of Health.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2043.webp"
+  },
+  {
+   "id": 1326,
+   "name": "Nightstalking",
+   "rarity": "Gold",
+   "desc": "Takedowns against enemy champions within 3 seconds of damaging them grants you Movement Speed and renders you invisible.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1326.webp"
+  },
+  {
+   "id": 3059,
+   "name": "No Mana, No Problem",
+   "rarity": "Silver",
+   "desc": "Mana from your items is converted into Ability Power. Increase your total Ability Power by 15%.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3059.webp"
+  },
+  {
+   "id": 1060,
+   "name": "Ocean Soul",
+   "rarity": "Silver",
+   "desc": "Gain the Ocean Soul, granting high Health and Mana regen after damaging enemies.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1060.webp"
+  },
+  {
+   "id": 1061,
+   "name": "Ok Boomerang",
+   "rarity": "Gold",
+   "desc": "Autocast throw a boomerang at a nearby enemy every 7 seconds.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1061.webp"
+  },
+  {
+   "id": 1332,
+   "name": "Ominous Pact",
+   "rarity": "Prismatic",
+   "desc": "Gain Ability Power, Movement Speed, and Omnivamp based on missing Health, taking damage each time you cast.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1332.webp"
+  },
+  {
+   "id": 1062,
+   "name": "Omni Soul",
+   "rarity": "Prismatic",
+   "desc": "Gain 3 random Dragon Souls.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1062.webp"
+  },
+  {
+   "id": 3060,
+   "name": "One Hit Wonder",
+   "rarity": "Gold",
+   "desc": "'s damage is increased by% per Ability Haste, but no longer benefits from Ability Haste.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/3060.webp"
+  },
+  {
+   "id": 1063,
+   "name": "Outlaw's Grit",
+   "rarity": "Gold",
+   "desc": "After using a Dash, Blink, or Teleport Ability you gain 12 Armor and Magic Resist up to 5 stacks.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1063.webp"
+  },
+  {
+   "id": 2119,
+   "name": "Overextender",
+   "rarity": "Gold",
+   "desc": "Recall to enter your Cannon Launcher. It has significantly increased range, travel speed, and damage.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2119.webp"
+  },
+  {
+   "id": 1311,
+   "name": "Overflow",
+   "rarity": "Gold",
+   "desc": "Your Mana costs are doubled. Your Ability Heals, Shields, and damage are increased based on your max Mana.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1311.webp"
+  },
+  {
+   "id": 2123,
+   "name": "Overloaded",
+   "rarity": "Prismatic",
+   "desc": "Using another Ability resets the cooldown of.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2123.webp"
+  },
+  {
+   "id": 12317,
+   "name": "Pandora's Box",
+   "rarity": "Prismatic",
+   "desc": "Transmute all of your augments into random Prismatic Augments.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/12317.webp"
+  },
+  {
+   "id": 1390,
+   "name": "Phenomenal Evil",
+   "rarity": "Gold",
+   "desc": "Permanently gain 1 Ability Power when you damage enemy champions with Abilities. If taken as your second Augment, starts with 40 Ability Power.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1390.webp"
+  },
+  {
+   "id": 2135,
+   "name": "Pin Cushion",
+   "rarity": "Prismatic",
+   "desc": "Attacks during gouge your target with Nails. Nails accumulate damage, execute, and grant Movement Speed upon expiration.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2135.webp"
+  },
+  {
+   "id": 1358,
+   "name": "Pinball",
+   "rarity": "Gold",
+   "desc": "Your Snowball gains Ability Haste and deals extra True Damage. When the Snowball bounces off walls, it increases in size and damage and has a reduced Cooldown.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1358.webp"
+  },
+  {
+   "id": 1347,
+   "name": "Poltergeist",
+   "rarity": "Silver",
+   "desc": "Gain Poltergeist as a Summoner Spell. Poltergeist casts both Barrier and Ghost.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1347.webp"
+  },
+  {
+   "id": 2139,
+   "name": "Porcupine",
+   "rarity": "Gold",
+   "desc": "Taking damage from champions builds up a burst of needles that fly out of you, dealing damage and slowing nearby enemies.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2139.webp"
+  },
+  {
+   "id": 3171,
+   "name": "POWER",
+   "rarity": "Gold",
+   "desc": "Empower!",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/3171.webp"
+  },
+  {
+   "id": 2102,
+   "name": "Pressure Cooker",
+   "rarity": "Gold",
+   "desc": "Every second, apply a stacking Burn to nearby enemy champions, scaling with your max Health. QUEST: Deal Burn damage to enemy Champions. REWARD: Size and damage increase per Quest Level.",
+   "quest": true,
+   "ability": false,
+   "icon": "/mayhem/2102.webp"
+  },
+  {
+   "id": 1421,
+   "name": "Prom Queen",
+   "rarity": "Prismatic",
+   "desc": "Every 35 seconds, Autocast a sparkly tiara descends upon you. When it lands, gain Rakan's Ultimate, charming enemies you touch.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1421.webp"
+  },
+  {
+   "id": 1324,
+   "name": "Protein Shake",
+   "rarity": "Prismatic",
+   "desc": "Gain% Heal and Shield Power based on bonus Armor and Magic Resist.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1324.webp"
+  },
+  {
+   "id": 2018,
+   "name": "Purist - Caster",
+   "rarity": "Silver",
+   "desc": "Gain percent cooldown reduction and convert all of your Attack Speed into Ability Haste.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2018.webp"
+  },
+  {
+   "id": 2100,
+   "name": "Pursuit of Haste",
+   "rarity": "Gold",
+   "desc": "QUEST: Hit enemy champions with times. REWARD: Gain Ability Haste on per Quest Level up to.",
+   "quest": true,
+   "ability": true,
+   "icon": "/mayhem/2100.webp"
+  },
+  {
+   "id": 2116,
+   "name": "Pursuit of Power",
+   "rarity": "Gold",
+   "desc": "QUEST: Hit enemy champions with times. REWARD: Permanently increase damage.",
+   "quest": true,
+   "ability": true,
+   "icon": "/mayhem/2116.webp"
+  },
+  {
+   "id": 2064,
+   "name": "Quickstep",
+   "rarity": "Gold",
+   "desc": "When you use, dash towards your cursor.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2064.webp"
+  },
+  {
+   "id": 2077,
+   "name": "Ravenous Bind",
+   "rarity": "Gold",
+   "desc": "Immobilizing or Grounding enemy champions with deals extra damage and heals you.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2077.webp"
+  },
+  {
+   "id": 3075,
+   "name": "Recoil",
+   "rarity": "Gold",
+   "desc": "Your deals increased damage and knocks you backward.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/3075.webp"
+  },
+  {
+   "id": 1068,
+   "name": "Recursion",
+   "rarity": "Gold",
+   "desc": "Gain 60 Ability Haste.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1068.webp"
+  },
+  {
+   "id": 1067,
+   "name": "Rejuvenation",
+   "rarity": "Gold",
+   "desc": "Using restores Health.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/1067.webp"
+  },
+  {
+   "id": 2126,
+   "name": "Reload",
+   "rarity": "Gold",
+   "desc": "Basic Attacks during reduce its cooldown.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2126.webp"
+  },
+  {
+   "id": 3159,
+   "name": "RISE",
+   "rarity": "Prismatic",
+   "desc": "If you use to kill an enemy champion, you may Recast it. Each subsequent Recast deals additional damage.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/3159.webp"
+  },
+  {
+   "id": 2099,
+   "name": "Rite of Ascension",
+   "rarity": "Prismatic",
+   "desc": "On takedown, enemy champions leave behind their Essence. Attacking the Essence grants movement speed and resets basic ability cooldowns.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2099.webp"
+  },
+  {
+   "id": 3039,
+   "name": "Salvation",
+   "rarity": "Gold",
+   "desc": "Taking damage that would reduce your Health below% releases a shockwave which damages and Knocks Back nearby enemies and restores health to all allied champions in a large area around you.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3039.webp"
+  },
+  {
+   "id": 3129,
+   "name": "Sap Magic",
+   "rarity": "Gold",
+   "desc": "Every seconds, your next Attack deals bonus physical damage and restores Health. Casting an Ability reduces this effect's cooldown.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3129.webp"
+  },
+  {
+   "id": 1170,
+   "name": "Scoped Weapons",
+   "rarity": "Silver",
+   "desc": "Gain Attack Range.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1170.webp"
+  },
+  {
+   "id": 1071,
+   "name": "Scopier Weapons",
+   "rarity": "Gold",
+   "desc": "Gain Attack Range.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1071.webp"
+  },
+  {
+   "id": 1115,
+   "name": "Scopiest Weapons",
+   "rarity": "Prismatic",
+   "desc": "Gain Attack Range.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1115.webp"
+  },
+  {
+   "id": 1072,
+   "name": "Searing Dawn",
+   "rarity": "Gold",
+   "desc": "Your Abilities mark enemies, causing them to take additional magic damage from your ally's next Attack or Ability.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1072.webp"
+  },
+  {
+   "id": 1073,
+   "name": "Shadow Runner",
+   "rarity": "Silver",
+   "desc": "After using a Dash, Blink, or Teleport Ability or exiting Stealth, gain Movement Speed.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1073.webp"
+  },
+  {
+   "id": 2032,
+   "name": "Shark Bait",
+   "rarity": "Gold",
+   "desc": "A few seconds after death, a shark chomps all nearby enemies. You can move after death to aim the shark attack.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2032.webp"
+  },
+  {
+   "id": 1373,
+   "name": "Shrink Engine",
+   "rarity": "Gold",
+   "desc": "Takedowns makes you smaller and grant Ability Haste and Movement Speed. Lose 65% stacks on death.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1373.webp"
+  },
+  {
+   "id": 1074,
+   "name": "Shrink Ray",
+   "rarity": "Gold",
+   "desc": "Your Attacks reduce the target's damage and size by 15%.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1074.webp"
+  },
+  {
+   "id": 2073,
+   "name": "Siphon",
+   "rarity": "Silver",
+   "desc": "Damaging enemy champions with heals you.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2073.webp"
+  },
+  {
+   "id": 1113,
+   "name": "Skilled Sniper",
+   "rarity": "Gold",
+   "desc": "Snipe an enemy with a non-Ultimate Ability refunds 80% Cooldown (65% for periodic Abilities).",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1113.webp"
+  },
+  {
+   "id": 1136,
+   "name": "Slap Around",
+   "rarity": "Silver",
+   "desc": "Gain 10 Adaptive Force when you Immobilize or Ground an enemy. Lose 50% on death.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1136.webp"
+  },
+  {
+   "id": 3262,
+   "name": "Slime Time",
+   "rarity": "Silver",
+   "desc": "Every few seconds, Autocast a burst of slime from your body, dealing magic damage to nearby enemies. If you hit a champion, secrete a blob that heals you when walked over.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3262.webp"
+  },
+  {
+   "id": 2109,
+   "name": "Snap Back",
+   "rarity": "Gold",
+   "desc": "Recast to explode and return to your original position.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2109.webp"
+  },
+  {
+   "id": 1343,
+   "name": "Sneakerhead",
+   "rarity": "Prismatic",
+   "desc": "Immediate: Gain a random pair of upgraded boots. Requirement: Complete its quest to swap for another. Reward: Jarvan I's Boot",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1343.webp"
+  },
+  {
+   "id": 2080,
+   "name": "Snowblast",
+   "rarity": "Gold",
+   "desc": "Recasting Snowball deals increased damage, Knocks Up the target, and Knocks Back nearby enemies.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2080.webp"
+  },
+  {
+   "id": 2088,
+   "name": "Snowday",
+   "rarity": "Silver",
+   "desc": "Gain 100 Ability Haste on your Snowball. It deals additional magic damage when hitting an enemy. If you don't have one, gain a Snowball.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2088.webp"
+  },
+  {
+   "id": 1420,
+   "name": "Sonata",
+   "rarity": "Gold",
+   "desc": "Every 10 seconds, automatically cast the Aria of Perseverence and Song of Celerity in an alternating melody. Aria of Perseverence heals nearby allies and grants a temporary shielding aura. Song of Celerity grants a temporary aura that provides bonus Movement Speed.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1420.webp"
+  },
+  {
+   "id": 1076,
+   "name": "Sonic Boom",
+   "rarity": "Silver",
+   "desc": "Buffing, Healing, or Shielding your ally deals damage and Slows enemies surrounding them.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1076.webp"
+  },
+  {
+   "id": 1375,
+   "name": "Soul Eater",
+   "rarity": "Gold",
+   "desc": "Immobilizing an enemy champion grants 30 max Health. If taken as your second Augment, starts with Health.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1375.webp"
+  },
+  {
+   "id": 1077,
+   "name": "Soul Siphon",
+   "rarity": "Gold",
+   "desc": "Heal for 12% of damage done by Critical Strikes. Gain 25% Crit chance.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1077.webp"
+  },
+  {
+   "id": 3025,
+   "name": "Sound Barrier",
+   "rarity": "Silver",
+   "desc": "Shielding an ally grants Move Speed and Ghost decaying over 1.5 seconds.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3025.webp"
+  },
+  {
+   "id": 2072,
+   "name": "Spell Split",
+   "rarity": "Prismatic",
+   "desc": "Your missile splits into two on hit, at max Range, or when Recast.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2072.webp"
+  },
+  {
+   "id": 1386,
+   "name": "Spin Me Right Round",
+   "rarity": "Silver",
+   "desc": "Replace a Summoner Spell with Heroic Swing. Heroic Swing fires a grappling hook, sticking into terrain, after which you can Recast to swing around it. While swinging, automatically Attack the nearest enemy. Colliding with an enemy champion or Recasting ends the swing.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1386.webp"
+  },
+  {
+   "id": 1214,
+   "name": "Spin To Win",
+   "rarity": "Silver",
+   "desc": "Your spin Abilities gain 30 Ability Haste and deal more damage, increase to for Ultimates",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1214.webp"
+  },
+  {
+   "id": 2104,
+   "name": "Spirit Bomb",
+   "rarity": "Prismatic",
+   "desc": "Healing and Shielding allied champions builds up a Spirit Bomb. At max stacks, toss the bomb onto lowest Health ally to heal and shield them and nearby allies.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2104.webp"
+  },
+  {
+   "id": 2115,
+   "name": "Squishy Slappy Grab",
+   "rarity": "Prismatic",
+   "desc": "Occasionally send out squishy, slappy hands towards all nearby enemy champions, tethering them. Your next attack will pull in all tethered enemies.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2115.webp"
+  },
+  {
+   "id": 1204,
+   "name": "Stackosaurus Rex",
+   "rarity": "Silver",
+   "desc": "When you gain permanent Stacks of an Ability, gain 100% more!",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1204.webp"
+  },
+  {
+   "id": 1402,
+   "name": "Stats on Stats on Stats!",
+   "rarity": "Prismatic",
+   "desc": "Gain 4 Stat Anvils, with a higher chance of Gold and Prismatic Anvils! On your next Augment selection, gain one additional reroll per slot.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1402.webp"
+  },
+  {
+   "id": 1403,
+   "name": "Stats on Stats!",
+   "rarity": "Gold",
+   "desc": "Gain 3 Stat Anvils, with a higher chance of Gold and Prismatic Anvils!",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1403.webp"
+  },
+  {
+   "id": 1404,
+   "name": "Stats!",
+   "rarity": "Silver",
+   "desc": "Gain 2 Stat Anvils!",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1404.webp"
+  },
+  {
+   "id": 2076,
+   "name": "Stay Resolute",
+   "rarity": "Silver",
+   "desc": "When damages enemy champions, gain Armor and Magic Resistance.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2076.webp"
+  },
+  {
+   "id": 3263,
+   "name": "Steadfaster Presence",
+   "rarity": "Gold",
+   "desc": "Gain bonus Armor, Magic Resist, and Tenacity. This bonus increases when you're below maximum Health.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3263.webp"
+  },
+  {
+   "id": 1152,
+   "name": "Steel Your Heart",
+   "rarity": "Gold",
+   "desc": "QUEST: Possess Heartsteel with 300+ stacks. REWARD: Multiply your Heartsteel stacks by 3.",
+   "quest": true,
+   "ability": false,
+   "icon": "/mayhem/1152.webp"
+  },
+  {
+   "id": 3131,
+   "name": "Still Here",
+   "rarity": "Gold",
+   "desc": "Gain Attack Speed and Lifesteal based on your missing Health.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3131.webp"
+  },
+  {
+   "id": 1413,
+   "name": "Stuck In Here With Me",
+   "rarity": "Prismatic",
+   "desc": "Using your Ultimate Taunts nearby enemies and grants you damage reduction. Gain 30 Ultimate Ability Haste.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1413.webp"
+  },
+  {
+   "id": 2134,
+   "name": "Surge Field",
+   "rarity": "Prismatic",
+   "desc": "Gain Surge Field Summoner Spell. On cast, spawn a Zone that grants you Movement Speed and Ability Haste. While you're inside, it fires missiles that deal of your damage.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2134.webp"
+  },
+  {
+   "id": 1315,
+   "name": "Swift and Safe",
+   "rarity": "Silver",
+   "desc": "Gain a Shield after a Dash or Blink.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1315.webp"
+  },
+  {
+   "id": 1079,
+   "name": "Symphony of War",
+   "rarity": "Prismatic",
+   "desc": "Gain the Lethal Tempo and Conqueror Keystone Runes.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1079.webp"
+  },
+  {
+   "id": 3116,
+   "name": "Take'em Down Down Down",
+   "rarity": "Gold",
+   "desc": "Attacks and Abilities deal bonus magic damage and apply stacks to enemy champions. At max stacks, consume them to deal missing Health magic damage and you restore Health based on the damage dealt.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3116.webp"
+  },
+  {
+   "id": 1353,
+   "name": "Tank Engine",
+   "rarity": "Gold",
+   "desc": "On takedown, gain a stack that increases your size and max Health. Lose stacks on death.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1353.webp"
+  },
+  {
+   "id": 1080,
+   "name": "Tank It Or Leave It",
+   "rarity": "Silver",
+   "desc": "You can Critically Defend using your Crit Chance (max 50% chance), giving you a chance to reduce damage. Gain 25% Crit Chance.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1080.webp"
+  },
+  {
+   "id": 1081,
+   "name": "Tap Dancer",
+   "rarity": "Prismatic",
+   "desc": "Your Attacks grant you Movement Speed. Gain Attack Speed based on your Movement Speed.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1081.webp"
+  },
+  {
+   "id": 2129,
+   "name": "Terrain'd",
+   "rarity": "Gold",
+   "desc": "Your deals damage in an area around it.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2129.webp"
+  },
+  {
+   "id": 2065,
+   "name": "Terror",
+   "rarity": "Gold",
+   "desc": "Whenever you cast, Fear enemies around you.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2065.webp"
+  },
+  {
+   "id": 3078,
+   "name": "The Boom and the Bass",
+   "rarity": "Gold",
+   "desc": "After casting an Ability, your next Attack is faster, deals bonus magic damage, and grants you decaying Move Speed.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3078.webp"
+  },
+  {
+   "id": 3016,
+   "name": "Third Times the Harm",
+   "rarity": "Prismatic",
+   "desc": "Every third consecutive Attack against an enemy champion deals true damage and permanently increases the damage dealt by this effect.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3016.webp"
+  },
+  {
+   "id": 3172,
+   "name": "THRASH",
+   "rarity": "Gold",
+   "desc": "Empower!",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/3172.webp"
+  },
+  {
+   "id": 1084,
+   "name": "Thread the Needle",
+   "rarity": "Gold",
+   "desc": "Gain 18% Armor Penetration and Magic Penetration.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1084.webp"
+  },
+  {
+   "id": 3058,
+   "name": "Tickle Monster",
+   "rarity": "Gold",
+   "desc": "Attack Damage is converted into Attack Speed. Attacks deal bonus magic damage On-Hit.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3058.webp"
+  },
+  {
+   "id": 1001,
+   "name": "Titan's Resolve",
+   "rarity": "Prismatic",
+   "desc": "Gain stacks when taking or dealing damage. For every 8 stacks, gain Adaptive Force, Armor, Magic Resist, Size, and Tenacity.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1001.webp"
+  },
+  {
+   "id": 2083,
+   "name": "Tooth Fairy",
+   "rarity": "Gold",
+   "desc": "Bursting enemies drops Teeth. Picking up Teeth grants you permanent Lethality and Magic Penetration.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2083.webp"
+  },
+  {
+   "id": 3079,
+   "name": "Totentanz",
+   "rarity": "Prismatic",
+   "desc": "Replace a Summoner Spell with.: Blink forward and become Unkillable. Get a takedown within 5 seconds or else YOU DIE.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3079.webp"
+  },
+  {
+   "id": 1243,
+   "name": "Transmute: Chaos",
+   "rarity": "Prismatic",
+   "desc": "Gain 2 random Augments.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1243.webp"
+  },
+  {
+   "id": 1237,
+   "name": "Transmute: Gold",
+   "rarity": "Silver",
+   "desc": "Gain a random Gold Augment.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1237.webp"
+  },
+  {
+   "id": 1238,
+   "name": "Transmute: Prismatic",
+   "rarity": "Gold",
+   "desc": "Gain a random Prismatic Augment.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1238.webp"
+  },
+  {
+   "id": 2005,
+   "name": "Triggered Inferno",
+   "rarity": "Prismatic",
+   "desc": "Gain Daredevil Impulse. When you reach S Style, automatically use Inferno Trigger.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2005.webp"
+  },
+  {
+   "id": 2054,
+   "name": "Tripleshot",
+   "rarity": "Prismatic",
+   "desc": "Your targets 2 additional enemies in front of you.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2054.webp"
+  },
+  {
+   "id": 2136,
+   "name": "Trusty Weapon",
+   "rarity": "Silver",
+   "desc": "Striking enemy champions with forges a bond of Friendship. gains temporarily increased damage based on your level of Friendship.",
+   "quest": false,
+   "ability": true,
+   "icon": "/mayhem/2136.webp"
+  },
+  {
+   "id": 1415,
+   "name": "Twin Fire",
+   "rarity": "Silver",
+   "desc": "On ability damage, fire 1 plus missiles that deal magic damage each. Gain 25% Critical Strike Chance.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1415.webp"
+  },
+  {
+   "id": 1087,
+   "name": "Typhoon",
+   "rarity": "Silver",
+   "desc": "Your Attacks shoot a missile at an additional target, dealing reduced damage and applying effects.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1087.webp"
+  },
+  {
+   "id": 1349,
+   "name": "Ultimate Awakening",
+   "rarity": "Prismatic",
+   "desc": "Gain 30 Ultimate Ability Haste. After using your Ultimate, refresh your basic abilities and gain 300 basic ability haste for 15s. (20s Cooldown)",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1349.webp"
+  },
+  {
+   "id": 3055,
+   "name": "Ultimate Recursion",
+   "rarity": "Silver",
+   "desc": "Gain Ultimate Ability Haste.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3055.webp"
+  },
+  {
+   "id": 1088,
+   "name": "Ultimate Revolution",
+   "rarity": "Prismatic",
+   "desc": "Refresh your Ultimate after casting it (75 seconds Cooldown or reset on death).",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1088.webp"
+  },
+  {
+   "id": 1112,
+   "name": "Ultimate Unstoppable",
+   "rarity": "Silver",
+   "desc": "After using your Ultimate, you become immune to crowd control for 3 seconds. (8 second Cooldown).",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1112.webp"
+  },
+  {
+   "id": 2141,
+   "name": "Ultra Hydra",
+   "rarity": "Prismatic",
+   "desc": "Gain a Tiamat when completing a Hydra Item. QUEST: Gain Ravenous Hydra, Profane Hydra and Titanic Hydra. REWARD: Gain Ultra Hydra.",
+   "quest": true,
+   "ability": false,
+   "icon": "/mayhem/2141.webp"
+  },
+  {
+   "id": 1320,
+   "name": "Upgrade Collector",
+   "rarity": "Silver",
+   "desc": "Executing enemies with The Collector's Passive increases its execute threshold and grants bonus Gold. Gain 250 Gold.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1320.webp"
+  },
+  {
+   "id": 2157,
+   "name": "Upgrade Death's Dance",
+   "rarity": "Silver",
+   "desc": "Gain. Death's Dance's Ignore Pain is increased to of damage received, and heals for more instantly when scoring a takedown.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2157.webp"
+  },
+  {
+   "id": 1319,
+   "name": "Upgrade Immolate",
+   "rarity": "Silver",
+   "desc": "Hollow Radiance and Sunfire Aegis grant 12 Gold per target affected with Immolate. Gain 250 Gold.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1319.webp"
+  },
+  {
+   "id": 1336,
+   "name": "Upgrade Infinity Edge",
+   "rarity": "Gold",
+   "desc": "Gain 500 Gold. Having Infinity Edge allows your Critical Strike Chance to grant random Critical Strike Damage each Attack.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1336.webp"
+  },
+  {
+   "id": 2140,
+   "name": "Upgrade Ravenous Hydra",
+   "rarity": "Gold",
+   "desc": "Your spell hits trigger Cleave against enemies. Increase Ravenous Hydra's Life Steal to Gain 500 Gold.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2140.webp"
+  },
+  {
+   "id": 1996,
+   "name": "Upgrade Sheen",
+   "rarity": "Gold",
+   "desc": "Your Spellblade effects deal additional damage and heal you for a percent of the target's health. Additionally, gain 250 Gold.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1996.webp"
+  },
+  {
+   "id": 3150,
+   "name": "Upgrade Stormsurge",
+   "rarity": "Gold",
+   "desc": "Stormsurge's Squall now always detonates in an area, dealing max Health magic damage. Enemy champions caught in the initial blast are marked by Squall. Gain Gold.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3150.webp"
+  },
+  {
+   "id": 2143,
+   "name": "Upgrade Sundered Sky",
+   "rarity": "Gold",
+   "desc": "Reduce Sundered Sky's per target cooldown to seconds and heal you for of missing health. Gain Gold.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2143.webp"
+  },
+  {
+   "id": 1379,
+   "name": "Upgrade Sword of Blossoming Dawn",
+   "rarity": "Prismatic",
+   "desc": "Gain 100% Attack Speed. Increase Sword of Blossoming Dawn's healing to 250% when you attack enemy champions.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1379.webp"
+  },
+  {
+   "id": 1318,
+   "name": "Upgrade Zhonya's",
+   "rarity": "Silver",
+   "desc": "Reduce Zhonya's Hourglass Cooldown to 45 seconds. You can now move and gain Movement Speed when in Zhonya's Hourglass, Seeker's Armguard, or Wooglet's Witchcap stasis. Gain 250 Gold.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1318.webp"
+  },
+  {
+   "id": 1154,
+   "name": "Urf's Champion",
+   "rarity": "Prismatic",
+   "desc": "QUEST: Score takedowns. REWARD: Golden Spatula",
+   "quest": true,
+   "ability": false,
+   "icon": "/mayhem/1154.webp"
+  },
+  {
+   "id": 1034,
+   "name": "Veil of Warding",
+   "rarity": "Silver",
+   "desc": "Gain a Spell Shield every 30 seconds that blocks the next enemy Ability.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1034.webp"
+  },
+  {
+   "id": 1092,
+   "name": "Vulnerability",
+   "rarity": "Gold",
+   "desc": "Your Item and damage over time effects can Critically Strike. Gain 25% Crit chance.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1092.webp"
+  },
+  {
+   "id": 2132,
+   "name": "Warlock Juicebox",
+   "rarity": "Gold",
+   "desc": "Gain Omnivamp.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2132.webp"
+  },
+  {
+   "id": 3081,
+   "name": "Weapon of Destiny",
+   "rarity": "Gold",
+   "desc": "Your first Legendary Item becomes the Weapon of Destiny, gaining increased stats for every earned champion takedown.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/3081.webp"
+  },
+  {
+   "id": 1005,
+   "name": "Wee Woo Wee Woo",
+   "rarity": "Gold",
+   "desc": "When moving towards allies with low Health, gain Movement Speed. Your Healing and Shielding are greater based on how low your target's Health is.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1005.webp"
+  },
+  {
+   "id": 1095,
+   "name": "Windspeaker's Blessing",
+   "rarity": "Prismatic",
+   "desc": "Your Healing and Shielding also increases the target's Armor and Magic Resist for 3 seconds.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1095.webp"
+  },
+  {
+   "id": 1097,
+   "name": "Witchful Thinking",
+   "rarity": "Silver",
+   "desc": "Gain Ability Power.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1097.webp"
+  },
+  {
+   "id": 1098,
+   "name": "With Haste",
+   "rarity": "Gold",
+   "desc": "Gain Move Speed equal to 70% of your Ability Haste.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/1098.webp"
+  },
+  {
+   "id": 1156,
+   "name": "Wooglet's Witchcap",
+   "rarity": "Prismatic",
+   "desc": "Immediately gain a Needlessly Large Rod. QUEST: Possess Rabadon's Deathcap and Zhonya's Hourglass. REWARD: Gain Wooglet's Witchcap.",
+   "quest": true,
+   "ability": false,
+   "icon": "/mayhem/1156.webp"
+  },
+  {
+   "id": 2009,
+   "name": "Zealot",
+   "rarity": "Silver",
+   "desc": "Gain Critical Strike Chance and Attack Speed.",
+   "quest": false,
+   "ability": false,
+   "icon": "/mayhem/2009.webp"
+  }
+ ],
+ "headliners": [
+  {
+   "name": "Bit Rush",
+   "short": "Takedowns can grant Revive Tokens!",
+   "long": "Collect Tokens by getting Takedowns. Cash in 4 Tokens to revive while dead."
+  },
+  {
+   "name": "Cafe Cuties",
+   "short": "Healing Relics are empowered!",
+   "long": "The Health Relic Aura restores an additional 20% missing Health and grants 25% bonus Move Speed that decays over 6 seconds."
+  },
+  {
+   "name": "Command Line",
+   "short": "Hacked Rerolls improve your Augments!",
+   "long": "Your first reroll each Augment Selection also increases the rarity of the rerolled Augment."
+  },
+  {
+   "name": "Debonair Zed",
+   "short": "Augments grant additional Gold!",
+   "long": "Augments grant additional Gold and Hats! How fancy!"
+  },
+  {
+   "name": "HEARTSTEEL",
+   "short": "Some Augments are enhanced by the Band!",
+   "long": "HEARTSTEEL members have a chance to put Stickers on your Augments, granting you a bonus if you pick the Augment with a Sticker. Each member provides a unique bonus."
+  },
+  {
+   "name": "K/DA",
+   "short": "Collect all 4 Cards to gain an Augment!",
+   "long": "K/DA will occasionally throw Photocards to their loyal fans! Collect them all to gain an additional Augment and prove your devotion!"
+  },
+  {
+   "name": "La Ilusión",
+   "short": "Allies drop a candle on death. Pick it up to shield yourself and nearby allies.",
+   "long": "Allies drop a candle on death. Pick it up to shield yourself and nearby allies."
+  },
+  {
+   "name": "Maestro Jhin",
+   "short": "Choose from 4 Augments!",
+   "long": "The Maestro has bequeathed you an additional Augment. Make a masterpiece!"
+  },
+  {
+   "name": "Pentakill",
+   "short": "Empower your Abilities!",
+   "long": "Empower one of your basic Abilities, granting it 20 Ability Haste, 10% increased damage, and 10% increased Healing and Shielding. At Level 18, Empower another Ability-- even your Ultimate!"
+  },
+  {
+   "name": "Space Groove",
+   "short": "Boogie down on the Dance Floor!",
+   "long": "Boogie down on the Dance Floor until the Disco Ball drops, granting everyone 1000 gold!"
+  },
+  {
+   "name": "Superfans",
+   "short": "Extra Augment at Level 21!",
+   "long": "All players have their level cap increased to 21 and gain additional experience. Gain an extra Augment at level 21!"
+  },
+  {
+   "name": "The Bee Band",
+   "short": "Grab the Honey, avoid the Bees!",
+   "long": "Honey and Bees periodically fly across the map. Collecting Small Honey grants you and your team 25 gold and heals you for 15% of your maximum health. Big Honey grants 100 gold and heals you for 30% of your maximum health. Being struck by a Small Bee damages you for 10% of your maximum health. Big Bees damage you for 20% of your maximum health"
+  },
+  {
+   "name": "True Damage",
+   "short": "Hype the crowd to be showered with Anvils!",
+   "long": "Multi-kills, shutdowns, and destroying towers excite Minions, causing them to drop Anvils for the team that generated the hype!"
+  }
+ ]
+}

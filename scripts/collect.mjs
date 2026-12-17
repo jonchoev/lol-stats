@@ -48,6 +48,11 @@ const ARENA_QUEUE = 1750;
 const ARENA_SHARE = Number(process.env.ARENA_SHARE ?? 0.35);
 const ARENA_STATE = (root) => path.join(root, `data/arena-${PLATFORM}.json`);
 const ARENA_OUT = (root) => path.join(root, `src/data/arena/${PLATFORM}.json`);
+// ARAM: Mayhem (queue 2400, 5v5 with augments): win rates per champion and augment.
+const MAYHEM_QUEUE = 2400;
+const MAYHEM_SHARE = Number(process.env.MAYHEM_SHARE ?? 0.35);
+const MAYHEM_STATE = (root) => path.join(root, `data/mayhem-${PLATFORM}.json`);
+const MAYHEM_OUT = (root) => path.join(root, `src/data/mayhem/${PLATFORM}.json`);
 // Optional: send every Riot ID we see to the site's search suggestions.
 // IMPORT_TOKEN must match the Cloudflare secret of the same name.
 const SITE_URL = process.env.SITE_URL ?? 'https://lol-stats.unniechoe.workers.dev';
@@ -434,6 +439,64 @@ function summariseArena(arena) {
   return { patch: arena.patch, matches: arena.matches, updated: new Date().toISOString(), champs, augs };
 }
 
+// ---------- ARAM: Mayhem ----------
+async function loadMayhem(patch) {
+  const empty = () => ({ patch, seen: [], matches: 0, champs: {}, augs: {} });
+  try {
+    const s = JSON.parse(await fs.readFile(MAYHEM_STATE(ROOT), 'utf8'));
+    if (s.patch === patch) return s;
+    console.log(`Mayhem: new patch ${s.patch} -> ${patch}; keeping the old one as the fallback.`);
+    return { ...empty(), previous: s.matches ? summariseMayhem(s) : s.older?.matches ? summariseMayhem(s.older) : s.previous ?? null };
+  } catch {}
+  return { ...empty(), previous: null };
+}
+
+// counts: [games, wins]
+const addWin = (obj, key, win) => {
+  const e = (obj[key] ??= [0, 0]);
+  e[0]++;
+  if (win) e[1]++;
+};
+
+function addMayhem(mayhem, match, byKey) {
+  if (match.info.gameDuration < 300) return;
+  mayhem.matches++;
+  for (const p of match.info.participants) {
+    const champ = byKey[p.championId];
+    if (!champ) continue;
+    const c = (mayhem.champs[champ] ??= { all: [0, 0], augs: {} });
+    addWin(c, 'all', p.win);
+    for (let i = 1; i <= 6; i++) {
+      const a = p[`playerAugment${i}`];
+      if (!a) continue;
+      addWin(mayhem.augs, a, p.win);
+      addWin(c.augs, a, p.win);
+    }
+  }
+}
+
+const winOf = ([g, w]) => ({ games: g, winRate: +(w / g).toFixed(4) });
+function summariseMayhem(mayhem) {
+  const champs = {};
+  const byAug = {};
+  for (const [name, c] of Object.entries(mayhem.champs)) {
+    champs[name] = {
+      ...winOf(c.all),
+      augs: Object.entries(c.augs)
+        .filter(([, e]) => e[0] >= 3)
+        .map(([id, e]) => ({ id: Number(id), ...winOf(e) }))
+        .sort((a, b) => b.winRate - a.winRate || b.games - a.games)
+        .slice(0, 6),
+    };
+    for (const [id, e] of Object.entries(c.augs)) if (e[0] >= 3) (byAug[id] ??= []).push({ champ: name, ...winOf(e) });
+  }
+  const augs = Object.fromEntries(Object.entries(mayhem.augs).map(([id, e]) => [id, {
+    ...winOf(e),
+    champs: (byAug[id] ?? []).sort((a, b) => b.winRate - a.winRate || b.games - a.games).slice(0, 5),
+  }]));
+  return { patch: mayhem.patch, matches: mayhem.matches, updated: new Date().toISOString(), champs, augs };
+}
+
 // ---------- player sampling ----------
 const shuffle = (a) => {
   for (let i = a.length - 1; i > 0; i--) {
@@ -509,6 +572,8 @@ async function main() {
   const seen = new Set(state.seen);
   const arena = await loadArena(patch);
   const arenaSeen = new Set(arena.seen);
+  const mayhem = await loadMayhem(patch);
+  const mayhemSeen = new Set(mayhem.seen);
   console.log(`Patch ${patch}. Already have ${state.matches} matches.`);
 
   // 1. players, sampled lazily across tiers
@@ -531,6 +596,14 @@ async function main() {
     current: summariseArena(arena),
     previous: arena.previous ?? (arena.older?.matches ? summariseArena(arena.older) : null),
   }));
+  mayhem.seen = [...mayhemSeen];
+  await fs.mkdir(path.dirname(MAYHEM_OUT(ROOT)), { recursive: true });
+  await fs.writeFile(MAYHEM_STATE(ROOT), JSON.stringify(mayhem));
+  await fs.writeFile(MAYHEM_OUT(ROOT), JSON.stringify({
+    region: PLATFORM,
+    current: summariseMayhem(mayhem),
+    previous: mayhem.previous ?? (mayhem.older?.matches ? summariseMayhem(mayhem.older) : null),
+  }));
   };
   // GitHub sends SIGTERM when a job is cancelled or times out: save before exiting
   process.on('SIGTERM', async () => {
@@ -550,7 +623,7 @@ async function main() {
       git('commit', '-m', `Update builds data (${state.matches} matches)`);
       git('pull', '--rebase', '-q');
       git('push', '-q');
-      console.log(`Checkpoint pushed: ${state.matches} matches, ${arena.matches} Arena games.`);
+      console.log(`Checkpoint pushed: ${state.matches} matches, ${arena.matches} Arena, ${mayhem.matches} Mayhem games.`);
     } catch (e) {
       console.log(`Checkpoint push failed: ${e.message.split('\n')[0]}`);
     }
@@ -573,6 +646,20 @@ async function main() {
         else if (v && arena.matches < 300 && !arena.previous) {
           arena.older ??= { patch: v, matches: 0, champs: {}, augs: {} };
           if (arena.older.patch === v) addArena(arena.older, m, ctx.byKey);
+        }
+      }
+    }
+    if (Math.random() < MAYHEM_SHARE) {
+      const mIds = await riot(REGION, `/lol/match/v5/matches/by-puuid/${puuid}/ids?queue=${MAYHEM_QUEUE}&startTime=${patchStart}&count=5`);
+      for (const id of mIds ?? []) {
+        if (mayhemSeen.has(id) || timeLeft() < 30_000) continue;
+        mayhemSeen.add(id);
+        const m = await riot(REGION, `/lol/match/v5/matches/${id}`);
+        const v = m?.info?.gameVersion?.split('.').slice(0, 2).join('.');
+        if (v === patch) addMayhem(mayhem, m, ctx.byKey);
+        else if (v && mayhem.matches < 300 && !mayhem.previous) {
+          mayhem.older ??= { patch: v, matches: 0, champs: {}, augs: {} };
+          if (mayhem.older.patch === v) addMayhem(mayhem.older, m, ctx.byKey);
         }
       }
     }

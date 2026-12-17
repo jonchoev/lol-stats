@@ -110,6 +110,20 @@ const info = Object.fromEntries(shop.map((i) => {
     f: (i.from ?? []).filter((x) => byId.has(x)), i: (i.into ?? []).filter((x) => byId.has(x)), m: byId.get(i.id)!.image.full,
   }];
 }));
+// Items that transform from another one (Archangel's Staff -> Seraph's Embrace, Tear -> ... , support quest items).
+// They can't be bought, so they stay out of the grid, but show under "Builds into" and open with their own tree.
+const transforms = Object.entries(all).filter(([id, i]) => /^\d{4}$/.test(id) && i.specialRecipe && i.maps['11'] && !info[id]);
+for (let added = true; added; ) {
+  added = false;
+  for (const [id, i] of transforms) {
+    const src = String(i.specialRecipe);
+    if (info[id] || !info[src]) continue;
+    const t = parseItemText(i.description);
+    info[id] = { a: info[src].a, n: i.name, g: i.gold.total, b: 0, s: t.stats, t: t.text, p: i.plaintext, f: [src], i: [], m: i.image.full };
+    if (!info[src].i.includes(id)) info[src].i.push(id);
+    added = true;
+  }
+}
 const first = shop.find((i) => i.cat === 'legendary')?.id ?? shop[0].id;
 
 // Recommended tab: each champion's most played role and its most common items in our ranked games
@@ -279,12 +293,17 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
   const show = (id) => {
     const d = info[id];
     if (!d) return;
-    $('tree').replaceChildren(branch(id, 0));
+    const tr = branch(id, 0);
+    $('tree').replaceChildren(tr);
+    // shrink wide trees so every item stays inside the panel
+    tr.style.zoom = '';
+    const room = $('tree').clientWidth - 8, need = tr.scrollWidth;
+    if (need > room) tr.style.zoom = String(Math.max(0.55, room / need));
     $('dImg').src = icon(id);
     $('dName').textContent = d.n;
     $('dAram').hidden = !d.a;
     $('dCost').textContent = d.g;
-    $('dBase').textContent = d.f.length ? `(${d.b} to combine)` : '';
+    $('dBase').textContent = d.f.length && d.b ? `(${d.b} to combine)` : d.f.length ? `(upgrades from ${info[d.f[0]].n})` : '';
     $('dStats').replaceChildren(...d.s.map((s) => {
       const li = document.createElement('li');
       const ic = statIcon(s);
@@ -384,10 +403,10 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
   .shop .slot.empty { width: 42px; height: 42px; border: 1px solid #23383e; background: #081217; }
   .shop .slot .cost { display: none; }
   .shop .branch { display: flex; flex-direction: column; align-items: center; position: relative; }
-  .shop .kids { display: flex; gap: 1.4rem; margin-top: 18px; padding-top: 14px; position: relative; justify-content: center; }
+  .shop .kids { display: flex; gap: 0.9rem; margin-top: 18px; padding-top: 14px; position: relative; justify-content: center; }
   .shop .kids::before { content: ''; position: absolute; top: -18px; left: 50%; height: 16px; border-left: 2px solid #4a5e62; }
   .shop .kids > .branch::before { content: ''; position: absolute; top: -14px; left: 50%; height: 14px; border-left: 2px solid #4a5e62; }
-  .shop .kids > .branch:not(:only-child)::after { content: ''; position: absolute; top: -14px; height: 2px; background: #4a5e62; left: -0.7rem; right: -0.7rem; }
+  .shop .kids > .branch:not(:only-child)::after { content: ''; position: absolute; top: -14px; height: 2px; background: #4a5e62; left: -0.45rem; right: -0.45rem; }
   .shop .kids > .branch:first-child::after { left: 50%; }
   .shop .kids > .branch:last-child::after { right: 50%; }
   .shop .dstats li img { flex-shrink: 0; }
@@ -398,7 +417,7 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
 <style>
   .shop {
     --teal: #3ce0d0; --teal-dim: #0f5560; --cream: #e8e2cf; --ink: #8fa3a3; --line: #1d3a40;
-    display: grid; grid-template-columns: 172px minmax(0, 1fr) 340px; gap: 0; color: var(--cream);
+    display: grid; grid-template-columns: 172px minmax(0, 1fr) 400px; gap: 0; color: var(--cream);
     background: linear-gradient(180deg, #0b2229 0%, #071419 60%, #061015 100%);
     border: 2px solid #5b4a2a; outline: 1px solid #1d3a40; outline-offset: -5px;
     box-shadow: 0 14px 44px rgba(0, 0, 0, 0.6);
@@ -471,7 +490,7 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
   .into-row > :global(*) { width: 100%; }
   .into-row :global(img) { width: 100%; height: auto; }
   .into-row[hidden], #intoLbl[hidden] { display: none; }
-  .tree { display: flex; justify-content: center; padding: 1rem 0 1.4rem; min-height: 200px; border-bottom: 1px solid #2c4a52; margin-bottom: 1rem; }
+  .tree { display: flex; justify-content: center; overflow: hidden; padding: 1rem 0 1.4rem; min-height: 200px; border-bottom: 1px solid #2c4a52; margin-bottom: 1rem; }
   .dhead { display: flex; gap: 0.75rem; align-items: center; margin-bottom: 0.8rem; }
   .dhead > img { border: 1px solid #3b5157; }
   .dname { margin: 0; font-family: Georgia, serif; font-weight: 700; font-size: 1.15rem; color: #f0e6d2; }

@@ -120,7 +120,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
 
             {/* ---------- Runes ---------- */}
             <div class="sec">
-              <h3 class="sec-h">Runes</h3>
+              <h3 class="sec-h">Runes<span class="sec-note"><b>*</b> Small sample (under 100 games): win rate may be inflated</span></h3>
               {r.runes.length ? (
                 <div class="card rune-card">
                   {r.runes.length > 1 && (
@@ -236,7 +236,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
 
             {/* ---------- Items ---------- */}
             <div class="sec">
-              <h3 class="sec-h">Items</h3>
+              <h3 class="sec-h">Items<span class="sec-note"><b>*</b> Small sample (under 100 games): win rate may be inflated</span></h3>
               <div class="cards two">
                 {[['Starting items', r.starting], ['Boots', r.boots]].map(([label, list]) => (
                   <div class="card">
@@ -342,7 +342,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
               );
               return (
                 <div class="sec">
-                  <h3 class="sec-h">Matchups</h3>
+                  <h3 class="sec-h">Matchups<span class="sec-note"><b>*</b> Small sample (under 100 games): win rate may be inflated</span></h3>
                   <div class="cards three">
                     <div class="card tint-bad">
                       <h4>Countered by</h4>
@@ -397,7 +397,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
   .rt-txt .muted { font-size: 0.75rem; }
   .rpanel { padding: 0.6rem 0; }
   .rpanel[hidden] { display: none; }
-  .lowss { color: #e0b050; font-weight: 700; margin-left: 0.1rem; cursor: help; }
+  .lowss { color: #e0b050; font-weight: 800; font-size: 1.15em; margin-left: 0.1rem; cursor: help; }
   .low-note { font-size: 0.78rem; color: var(--muted); font-style: italic; margin: 1rem 0 0; }
   .low-note::first-letter { color: #e0b050; font-weight: 700; }
   .rpanel:not(:has(.lowss)) .low-note { display: none; }
@@ -407,6 +407,13 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
   .sec-h { display: flex; align-items: center; gap: 0.55rem; font-size: 0.85rem; margin: 0 0 0.6rem; color: var(--accent); text-transform: uppercase; letter-spacing: 0.08em; }
   .sec-h::before { content: ''; width: 4px; height: 1.05em; border-radius: 2px; background: var(--accent); }
   .sec-h::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--border), transparent); }
+  /* shown at the right of a section header when something in that section is flagged */
+  .sec-note {
+    order: 2; text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 0.78rem; color: #f0d9a0;
+    background: rgba(224, 176, 80, 0.12); border: 1px solid rgba(224, 176, 80, 0.45); border-radius: 999px; padding: 0.15rem 0.65rem;
+  }
+  .sec-note b { color: #e0b050; }
+  .sec:not(:has(.lowss)) .sec-note { display: none; }
   .card { background: linear-gradient(180deg, #1b2030, #151a25); border: 1px solid var(--border); border-radius: 10px; padding: 0.75rem 0.9rem; margin-bottom: 0.75rem; }
   .card h4 { margin: 0 0 0.5rem; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
   .card .sub { margin: -0.35rem 0 0.5rem; }

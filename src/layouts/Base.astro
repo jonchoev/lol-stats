@@ -31,11 +31,16 @@ const cur = (h: string) => (h === '/' ? here === '/' || here.startsWith('/champi
         <a class="ribbon" href="/patch-notes" aria-current={cur('/patch-notes')}>Patch notes</a>
       </div>
       <nav>
-        <a href="/" aria-current={cur('/')}>Champions</a>
+        <div class="dd" data-on={cur('/') || cur('/items') ? 'page' : undefined}>
+          <button type="button" class="dd-btn" aria-expanded="false" aria-haspopup="true">Builds <span aria-hidden="true">▾</span></button>
+          <div class="dd-menu">
+            <a href="/" aria-current={cur('/')}>Champions</a>
+            <a href="/items" aria-current={cur('/items')}>Items</a>
+          </div>
+        </div>
         <a href="/tier-list" aria-current={cur('/tier-list')}>Tier list</a>
         <a href="/arena" aria-current={cur('/arena')}>Arena</a>
         <a href="/aram-mayhem" aria-current={cur('/aram-mayhem')}>ARAM: Mayhem</a>
-        <a href="/items" aria-current={cur('/items')}>Items</a>
         <a href="/player" aria-current={cur('/player')}>Player lookup</a>
       </nav>
     </header>
@@ -52,6 +57,15 @@ const cur = (h: string) => (h === '/' ? here === '/' || here.startsWith('/champi
     </footer>
     <div id="tip" role="tooltip" hidden></div>
     <ul id="suggest" role="listbox" hidden data-version={ddVersion}></ul>
+    <script>
+      // "Builds" dropdown: opens on hover/focus via CSS, and on tap for touch screens
+      for (const dd of document.querySelectorAll<HTMLElement>('.dd')) {
+        const b = dd.querySelector('button')!;
+        b.addEventListener('click', () => { const o = dd.classList.toggle('open'); b.setAttribute('aria-expanded', String(o)); });
+        document.addEventListener('click', (e) => { if (!dd.contains(e.target as Node)) { dd.classList.remove('open'); b.setAttribute('aria-expanded', 'false'); } });
+        dd.addEventListener('keydown', (e) => { if (e.key === 'Escape') { dd.classList.remove('open'); b.focus(); } });
+      }
+    </script>
     <script>
       // Riot ID suggestions for every search box: players this site has seen, plus your recent searches
       const box = document.getElementById('suggest') as HTMLUListElement;
@@ -251,6 +265,20 @@ const cur = (h: string) => (h === '/' ? here === '/' || here.startsWith('/champi
   nav a { text-decoration: none; color: var(--muted); white-space: nowrap; padding-bottom: 0.15rem; border-bottom: 2px solid transparent; }
   nav a:hover { color: var(--text); }
   nav a[aria-current='page'] { color: var(--text); border-bottom-color: var(--accent); }
+  .dd { position: relative; }
+  .dd-btn { font: inherit; color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 0 0.15rem; cursor: pointer; white-space: nowrap; }
+  .dd-btn span { font-size: 0.75em; }
+  .dd-btn:hover, .dd:focus-within .dd-btn, .dd.open .dd-btn { color: var(--text); }
+  .dd[data-on='page'] .dd-btn { color: var(--text); border-bottom-color: var(--accent); }
+  .dd-menu {
+    display: none; position: absolute; z-index: 50; top: 100%; left: 50%; transform: translateX(-50%); min-width: 150px;
+    padding: 0.35rem 0; margin-top: 0.35rem; background: #0b1219; border: 1px solid #785a28; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  }
+  .dd-menu::before { content: ''; position: absolute; left: 0; right: 0; top: -0.5rem; height: 0.5rem; }
+  .dd:hover .dd-menu, .dd:focus-within .dd-menu, .dd.open .dd-menu { display: block; }
+  nav .dd-menu a { display: block; padding: 0.45rem 0.9rem; border: 0; border-left: 2px solid transparent; }
+  nav .dd-menu a:hover { background: rgba(200, 170, 110, 0.08); }
+  nav .dd-menu a[aria-current='page'] { border-left-color: var(--accent); color: var(--text); }
   @media (max-width: 720px) {
     .topbar { grid-template-columns: 1fr auto; }
     .lookup { grid-column: 1 / -1; grid-row: 2; }

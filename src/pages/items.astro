@@ -1,16 +1,30 @@
 ---
 import Base from '../layouts/Base.astro';
-import { getItems, getChampions, latestVersion, img, parseItemText } from '../lib/ddragon';
+import { getAllItems, getChampions, latestVersion, img, parseItemText, type Item } from '../lib/ddragon';
 
-const [items, version, champions] = await Promise.all([getItems(), latestVersion(), getChampions()]);
+const [all, version, champions] = await Promise.all([getAllItems(), latestVersion(), getChampions()]);
+// Summoner's Rift items use plain 4-digit ids; longer ids are copies for other modes (Arena, Swarm, etc.).
+// ARAM-only items: on the ARAM map (12) but not the Rift, with a 4-digit or 12xxxx id (77xxxx ids are another mode).
+const buyable = (i: Item) => i.gold.purchasable && i.inStore !== false && !i.requiredChampion && i.gold.total > 0;
+const sr = Object.entries(all).filter(([id, i]) => /^\d{4}$/.test(id) && i.maps['11'] && buyable(i)).map(([id, i]) => ({ id, ...i, aram: false }));
+const srNames = new Set(sr.map((i) => i.name));
+const aramOnly = Object.entries(all)
+  .filter(([id, i]) => (/^\d{4}$/.test(id) || /^12\d{4}$/.test(id)) && i.maps['12'] && !i.maps['11'] && buyable(i) && !srNames.has(i.name))
+  .map(([id, i]) => ({ id, ...i, aram: true }));
+const items = [...sr, ...aramOnly]
+  .sort((a, b) => Number(a.id) - Number(b.id))
+  .filter((i, k, arr) => arr.findIndex((x) => x.name === i.name) === k);
 const byId = new Map(items.map((i) => [i.id, i]));
 const has = (i: (typeof items)[number], t: string) => i.tags.includes(t);
 
 // Shop sections, in the same order as the in-game shop
-type Cat = 'starter' | 'consumable' | 'boots' | 'basic' | 'epic' | 'legendary';
+type Cat = 'starter' | 'consumable' | 'boots' | 'boots3' | 'basic' | 'epic' | 'legendary';
+// Tier 3 boots upgrade a tier 2 pair (which itself builds from Boots); they only show in the "builds into" row
+const isTier2Boots = (id: string) => (all[id]?.from ?? []).includes('1001');
 const catOf = (i: (typeof items)[number]): Cat | null => {
   if (i.gold.total === 0 || /^Quest:/.test(i.name)) return null;
   if (has(i, 'Consumable') || has(i, 'Trinket')) return 'consumable';
+  if ((i.from ?? []).some(isTier2Boots)) return 'boots3';
   if (has(i, 'Boots')) return 'boots';
   const from = (i.from ?? []).filter((f) => byId.has(f));
   const into = (i.into ?? []).filter((f) => byId.has(f));
@@ -20,7 +34,8 @@ const catOf = (i: (typeof items)[number]): Cat | null => {
   if (into.length) return 'epic';
   return 'legendary';
 };
-const SECTIONS: [Cat, string][] = [['starter', 'Starter items'], ['consumable', 'Consumables & trinkets'], ['boots', 'Boots'], ['basic', 'Basic items'], ['epic', 'Epic items'], ['legendary', 'Legendary items']];
+const SECTIONS: [Cat, string][] = [['starter', 'Starter items'], ['basic', 'Basic items'], ['epic', 'Epic items'], ['legendary', 'Legendary items']];
+const SIDE: [Cat, string][] = [['consumable', 'Consumables'], ['boots', 'Boots']];
 const shop = items
   .map((i) => ({ ...i, cat: catOf(i) }))
   .filter((i) => i.cat)
@@ -91,7 +106,7 @@ const classesOf = (i: (typeof items)[number]) => {
 const info = Object.fromEntries(shop.map((i) => {
   const t = parseItemText(i.description);
   return [i.id, {
-    n: i.name, g: i.gold.total, b: (i.gold as { base?: number }).base ?? i.gold.total, s: t.stats, t: t.text, p: i.plaintext,
+    a: i.aram, n: i.name, g: i.gold.total, b: (i.gold as { base?: number }).base ?? i.gold.total, s: t.stats, t: t.text, p: i.plaintext,
     f: (i.from ?? []).filter((x) => byId.has(x)), i: (i.into ?? []).filter((x) => byId.has(x)), m: byId.get(i.id)!.image.full,
   }];
 }));
@@ -121,6 +136,24 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
 
 <Base title="Items" description="Every Summoner's Rift item, laid out like the in-game shop, with stats, costs, build paths and recommended items per champion.">
   <section class="shop">
+    <aside class="side" aria-label="Consumables and boots">
+      {SIDE.map(([cat, label]) => (
+        <div class="sec panel" data-sec={cat}>
+          <h2>{label}</h2>
+          <ul class="items">
+              {shop.filter((i) => i.cat === cat).map((i) => (
+                    <li data-id={i.id} data-name={i.name.toLowerCase()} data-tags={i.tags.join(',')} data-cls={classesOf(i).join(',')}>
+                      <button class:list={['it', { sel: i.id === first, aram: i.aram }]} title={i.aram ? `${i.name} (ARAM only)` : i.name} aria-label={`${i.name}, ${i.gold.total} gold${i.aram ? ', ARAM only' : ''}`}>
+                        <img src={img.item(version, i.image.full)} alt="" width="46" height="46" loading="lazy" />
+                        {i.aram && <span class="aram-tag">ARAM</span>}
+                        <span class="cost">{i.gold.total}</span>
+                      </button>
+                    </li>
+                  ))}
+          </ul>
+        </div>
+      ))}
+    </aside>
     <div class="shop-main">
       <nav class="stabs" role="tablist">
         <button class="stab" data-tab="rec" role="tab">Recommended</button>
@@ -161,8 +194,9 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
                 <ul class="items">
                   {shop.filter((i) => i.cat === cat).map((i) => (
                     <li data-id={i.id} data-name={i.name.toLowerCase()} data-tags={i.tags.join(',')} data-cls={classesOf(i).join(',')}>
-                      <button class:list={['it', { sel: i.id === first }]} title={i.name} aria-label={`${i.name}, ${i.gold.total} gold`}>
+                      <button class:list={['it', { sel: i.id === first, aram: i.aram }]} title={i.aram ? `${i.name} (ARAM only)` : i.name} aria-label={`${i.name}, ${i.gold.total} gold${i.aram ? ', ARAM only' : ''}`}>
                         <img src={img.item(version, i.image.full)} alt="" width="46" height="46" loading="lazy" />
+                        {i.aram && <span class="aram-tag">ARAM</span>}
                         <span class="cost">{i.gold.total}</span>
                       </button>
                     </li>
@@ -202,6 +236,7 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
           <p class="dcost"><img src="/stats/gold.webp" alt="" width="18" height="18" class="coin" /><span id="dCost"></span> <span class="dbase" id="dBase"></span></p>
         </div>
       </div>
+      <p class="aram-note" id="dAram" hidden>ARAM only: this item can't be bought on Summoner's Rift.</p>
       <ul class="dstats" id="dStats"></ul>
       <div class="dtext" id="dText"></div>
     </aside>
@@ -247,6 +282,7 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
     $('tree').replaceChildren(branch(id, 0));
     $('dImg').src = icon(id);
     $('dName').textContent = d.n;
+    $('dAram').hidden = !d.a;
     $('dCost').textContent = d.g;
     $('dBase').textContent = d.f.length ? `(${d.b} to combine)` : '';
     $('dStats').replaceChildren(...d.s.map((s) => {
@@ -309,7 +345,7 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
 
   // Search, class and stat filters
   let q = '', f = '', c = '';
-  const lis = [...document.querySelectorAll('#grid li')];
+  const lis = [...document.querySelectorAll('#grid li, .side li')];
   const apply = () => {
     const want = f ? f.split(',') : [];
     for (const li of lis) {
@@ -317,7 +353,7 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
       li.hidden = (q && !li.dataset.name.includes(q)) || (want.length && !want.some((t) => tags.includes(t)))
         || (c && !li.dataset.cls.split(',').includes(c));
     }
-    document.querySelectorAll('#grid .sec').forEach((s) => (s.hidden = !s.querySelector('li:not([hidden])')));
+    document.querySelectorAll('#grid .sec, .side .sec').forEach((s) => (s.hidden = !s.querySelector('li:not([hidden])')));
     $('none').hidden = lis.some((li) => !li.hidden);
   };
   $('search').addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); apply(); });
@@ -363,13 +399,28 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
 <style>
   .shop {
     --teal: #3ce0d0; --teal-dim: #0f5560; --cream: #e8e2cf; --ink: #8fa3a3; --line: #1d3a40;
-    display: grid; grid-template-columns: minmax(0, 1fr) 340px; color: var(--cream);
+    display: grid; grid-template-columns: 172px minmax(0, 1fr) 340px; gap: 0; color: var(--cream);
     background: linear-gradient(180deg, #0b2229 0%, #071419 60%, #061015 100%);
     border: 2px solid #5b4a2a; outline: 1px solid #1d3a40; outline-offset: -5px;
     box-shadow: 0 14px 44px rgba(0, 0, 0, 0.6);
     font-family: 'Beaufort for LOL', 'Spiegel', system-ui, sans-serif;
   }
   .shop-main { border-right: 1px solid var(--line); min-width: 0; }
+  .side { display: flex; flex-direction: column; gap: 0.7rem; padding: 0.7rem 0.6rem; border-right: 1px solid var(--line); background: rgba(4, 12, 16, 0.6); }
+  .panel { border: 1px solid #2c4a52; background: linear-gradient(180deg, #0c2a33, #08181e); padding: 0.4rem 0.45rem 0.6rem; }
+  .panel h2 { margin: 0.1rem 0 0.45rem !important; }
+  .side :global(.items) { grid-template-columns: repeat(3, 1fr) !important; gap: 0.35rem 0.2rem !important; }
+  .side :global(.it) { width: 100% !important; }
+  .side :global(.it img) { width: 40px; height: 40px; }
+  .side :global(.cost) { font-size: 0.85rem; }
+  .shop :global(.it) { position: relative; }
+  .shop :global(.aram-tag) {
+    position: absolute; top: 0; right: 2px; font-size: 0.55rem; font-weight: 800; letter-spacing: 0.04em; padding: 0 3px;
+    background: #6b3fd1; color: #fff; border: 1px solid #b79bff; line-height: 1.3; font-family: system-ui, sans-serif;
+  }
+  .shop :global(.it.aram img) { border-color: #8b6be0; }
+  .aram-note { margin: 0 0 0.6rem; padding: 0.4rem 0.6rem; border: 1px solid #6b3fd1; background: rgba(107, 63, 209, 0.15); color: #d9ccff; font-size: 0.85rem; }
+  .aram-note[hidden] { display: none; }
   .stabs { display: flex; justify-content: center; gap: 0; border-bottom: 1px solid var(--line); }
   .stab {
     flex: 1; max-width: 240px; padding: 1rem 0.5rem 0.85rem; background: none; border: 0; cursor: pointer; position: relative;
@@ -441,6 +492,10 @@ const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   @media (width <= 900px) {
     .shop { grid-template-columns: minmax(0, 1fr); }
+    .side { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line); order: 2; }
+    .side .panel { flex: 1; }
+    .shop-main { order: 1; }
+    .detail { order: 3; }
     .shop-main { border-right: 0; }
     .detail { border-top: 1px solid var(--line); }
     .grid { max-height: none; }

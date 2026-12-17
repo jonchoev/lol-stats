@@ -1,8 +1,8 @@
 ---
 import Base from '../layouts/Base.astro';
-import { getItems, latestVersion, img, parseItemText } from '../lib/ddragon';
+import { getItems, getChampions, latestVersion, img, parseItemText } from '../lib/ddragon';
 
-const [items, version] = await Promise.all([getItems(), latestVersion()]);
+const [items, version, champions] = await Promise.all([getItems(), latestVersion(), getChampions()]);
 const byId = new Map(items.map((i) => [i.id, i]));
 const has = (i: (typeof items)[number], t: string) => i.tags.includes(t);
 
@@ -35,6 +35,58 @@ const STATS: [string, string[]][] = [
   ['Move speed', ['NonbootsMovement', 'Boots']], ['Life steal & vamp', ['LifeSteal', 'SpellVamp']],
 ];
 
+// "Recommended for" classes, like the in-game shop's class tabs.
+// 1) Riot's own icon file names carry a class for many items (e.g. 3031_Marksman_T3_InfinityEdge.png).
+// 2) What each class actually buys in our collected ranked games.
+// 3) For anything left, a guess from the item's stats.
+const CLASSES = ['Assassin', 'Fighter', 'Mage', 'Marksman', 'Support', 'Tank'] as const;
+const ICON_CLASS: Record<string, string> = { Enchanter: 'Support', Battlemage: 'Mage', Assasin: 'Assassin', Assassin: 'Assassin', Fighter: 'Fighter', Mage: 'Mage', Marksman: 'Marksman', Tank: 'Tank', Support: 'Support' };
+const iconClass: Record<string, string> = {};
+try {
+  const r = await fetch('https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/items.json', { headers: { 'user-agent': 'lol-stats-site-build' } });
+  for (const it of (await r.json()) as { id: number; iconPath: string }[]) {
+    const m = /\/\d+_([A-Za-z]+)_[^/]*$/.exec(it.iconPath ?? '');
+    if (m && ICON_CLASS[m[1]]) iconClass[String(it.id)] = ICON_CLASS[m[1]];
+  }
+} catch (e) {
+  console.warn(`Item classes from CommunityDragon unavailable: ${e}`);
+}
+const classOfChamp = Object.fromEntries(champions.map((c) => [c.id, c.tags[0]]));
+const usage: Record<string, Record<string, number>> = {};
+const buildFiles = import.meta.glob<{ default: { champions: Record<string, Record<string, { key: string; games: number }[] | unknown>[]> } }>('../data/builds/na1.json', { eager: true });
+for (const [champId, roles] of Object.entries(buildFiles['../data/builds/na1.json']?.default.champions ?? {})) {
+  const cls = classOfChamp[champId];
+  if (!cls) continue;
+  for (const role of roles) {
+    for (const k of ['core', 'slot4', 'slot5', 'slot6', 'boots', 'starting'] as const) {
+      for (const e of (role[k] as { key: string; games: number }[]) ?? []) {
+        for (const id of String(e.key).split(',')) ((usage[id] ??= {})[cls] = (usage[id][cls] ?? 0) + e.games);
+      }
+    }
+  }
+}
+const guess = (i: (typeof items)[number]): string[] => {
+  const t = (x: string) => i.tags.includes(x);
+  if (t('SpellDamage')) return t('Health') || t('Armor') || t('SpellBlock') ? ['Mage', 'Fighter'] : ['Mage'];
+  if (t('CriticalStrike') || t('AttackSpeed')) return ['Marksman'];
+  if (t('ArmorPenetration') && t('Damage')) return ['Assassin'];
+  if (t('Damage')) return t('Health') ? ['Fighter'] : ['Fighter', 'Assassin'];
+  if (t('ManaRegen') || t('Vision') || t('GoldPer')) return ['Support'];
+  if (t('Armor') || t('SpellBlock') || t('Health')) return ['Tank'];
+  return [];
+};
+const classesOf = (i: (typeof items)[number]) => {
+  const out = new Set<string>();
+  if (iconClass[i.id]) out.add(iconClass[i.id]);
+  const u = usage[i.id];
+  if (u) {
+    const total = Object.values(u).reduce((a, b) => a + b, 0);
+    if (total >= 30) for (const [c, n] of Object.entries(u)) if (n >= 10 && n / total >= 0.3) out.add(c);
+  }
+  if (!out.size) guess(i).forEach((c) => out.add(c));
+  return [...out];
+};
+
 // What the details panel needs, keyed by id
 const info = Object.fromEntries(shop.map((i) => {
   const t = parseItemText(i.description);
@@ -58,9 +110,20 @@ const first = shop.find((i) => i.cat === 'legendary')?.id ?? shop[0].id;
     </header>
 
     <div class="shop-body">
-      <aside class="filters" aria-label="Filter by stat">
-        <button class="f active" data-f="">All items</button>
-        {STATS.map(([label, tags]) => <button class="f" data-f={tags.join(',')}>{label}</button>)}
+      <aside class="filters" aria-label="Filter items">
+        <div class="cls" role="group" aria-label="Recommended for">
+          <button class="c active" data-c="" title="All classes" aria-label="All classes">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="currentColor"/></svg>
+          </button>
+          {CLASSES.map((c) => (
+            <button class="c" data-c={c} title={c} aria-label={c}><img src={`/classes/${c.toLowerCase()}.webp`} alt="" width="22" height="22" /></button>
+          ))}
+        </div>
+        <p class="cls-name" id="clsName">All classes</p>
+        <div class="stats">
+          <button class="f active" data-f="">All items</button>
+          {STATS.map(([label, tags]) => <button class="f" data-f={tags.join(',')}>{label}</button>)}
+        </div>
       </aside>
 
       <div class="grid-wrap" id="grid">
@@ -69,7 +132,7 @@ const first = shop.find((i) => i.cat === 'legendary')?.id ?? shop[0].id;
             <h2>{label}</h2>
             <ul class="items">
               {shop.filter((i) => i.cat === cat).map((i) => (
-                <li data-id={i.id} data-name={i.name.toLowerCase()} data-tags={i.tags.join(',')}>
+                <li data-id={i.id} data-name={i.name.toLowerCase()} data-tags={i.tags.join(',')} data-cls={classesOf(i).join(',')}>
                   <button class:list={['it', { sel: i.id === first }]} title={i.name} aria-label={`${i.name}, ${i.gold.total} gold`}>
                     <img src={img.item(version, i.image.full)} alt="" width="48" height="48" loading="lazy" />
                     <span class="cost">{i.gold.total}</span>
@@ -158,18 +221,27 @@ const first = shop.find((i) => i.cat === 'legendary')?.id ?? shop[0].id;
   show(first);
 
   // Search and stat filters
-  let q = '', f = '';
+  let q = '', f = '', c = '';
   const lis = [...document.querySelectorAll('#grid li')];
   const apply = () => {
     const want = f ? f.split(',') : [];
     for (const li of lis) {
       const tags = li.dataset.tags.split(',');
-      li.hidden = (q && !li.dataset.name.includes(q)) || (want.length && !want.some((t) => tags.includes(t)));
+      li.hidden = (q && !li.dataset.name.includes(q)) || (want.length && !want.some((t) => tags.includes(t)))
+        || (c && !li.dataset.cls.split(',').includes(c));
     }
     document.querySelectorAll('.sec').forEach((s) => (s.hidden = !s.querySelector('li:not([hidden])')));
     $('none').hidden = lis.some((li) => !li.hidden);
   };
   $('search').addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); apply(); });
+  document.querySelector('.cls').addEventListener('click', (e) => {
+    const b = e.target.closest('.c');
+    if (!b) return;
+    c = b.dataset.c;
+    $('clsName').textContent = c ? `Recommended for ${c}s` : 'All classes';
+    document.querySelectorAll('.c').forEach((x) => x.classList.toggle('active', x === b));
+    apply();
+  });
   document.querySelector('.filters').addEventListener('click', (e) => {
     const b = e.target.closest('.f');
     if (!b) return;
@@ -210,6 +282,16 @@ const first = shop.find((i) => i.cat === 'legendary')?.id ?? shop[0].id;
   .patch { font-size: 0.72rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--ink); }
   .shop-body { display: grid; grid-template-columns: 170px 1fr 320px; min-height: 640px; }
   .filters { display: flex; flex-direction: column; padding: 0.6rem 0; border-right: 1px solid rgba(120, 90, 40, 0.5); background: rgba(1, 10, 19, 0.45); }
+  .stats { display: flex; flex-direction: column; }
+  .shop-body > * { min-width: 0; }
+  .cls { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.35rem; padding: 0.2rem 0.8rem 0.4rem; }
+  .c { display: grid; place-items: center; height: 34px; padding: 0; background: #010a13; border: 1px solid #3c3c41; color: var(--ink); cursor: pointer; }
+  .c img { opacity: 0.65; transition: opacity 0.12s, filter 0.12s; }
+  .c:hover { border-color: var(--gold-dim); color: var(--gold-light); }
+  .c:hover img { opacity: 1; }
+  .c.active { border-color: var(--gold); color: var(--gold); box-shadow: 0 0 8px rgba(200, 170, 110, 0.35); }
+  .c.active img { opacity: 1; filter: sepia(1) saturate(2) brightness(1.05); }
+  .cls-name { margin: 0.1rem 1rem 0.6rem; padding-bottom: 0.6rem; border-bottom: 1px solid rgba(120, 90, 40, 0.5); font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); }
   .f { text-align: left; padding: 0.45rem 1rem; background: none; border: 0; border-left: 2px solid transparent; color: var(--ink); font: inherit; font-size: 0.86rem; cursor: pointer; }
   .f:hover { color: var(--gold-light); }
   .f.active { color: var(--gold); border-left-color: var(--gold); background: linear-gradient(90deg, rgba(200, 170, 110, 0.14), transparent); }
@@ -246,7 +328,12 @@ const first = shop.find((i) => i.cat === 'legendary')?.id ?? shop[0].id;
   .into-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   @media (width <= 900px) {
     .shop-body { grid-template-columns: 1fr; }
-    .filters { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid rgba(120, 90, 40, 0.5); padding: 0; }
+    .filters { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid rgba(120, 90, 40, 0.5); padding: 0; }
+    .filters { display: block; }
+    .cls { grid-template-columns: repeat(7, 40px); padding: 0.6rem 0.8rem 0.2rem; }
+    .cls-name { flex-basis: 100%; margin: 0.3rem 1rem 0; border-bottom: 0; padding-bottom: 0.2rem; }
+    .stats { flex-direction: row; overflow-x: auto; flex-basis: 100%; }
+    .f { flex: none; white-space: nowrap; }
     .f { white-space: nowrap; border-left: 0; border-bottom: 2px solid transparent; }
     .f.active { border-bottom-color: var(--gold); background: none; }
     .detail { position: static; max-height: none; border-left: 0; border-top: 1px solid var(--gold-dim); }

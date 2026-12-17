@@ -43,8 +43,7 @@ const card = { sum, totalPicks, champ, version };
       <button class="tab active" data-tab="champs">Champion tier list</button>
       <button class="tab" data-tab="augs">Augments ({augments.length})</button>
       <button class="tab" data-tab="items">Prismatic items ({prismatics.length})</button>
-      <button class="tab" data-tab="perks">Champion perks</button>
-      <button class="tab" data-tab="select">Champ select</button>
+      <button class="tab" data-tab="select">Champ select &amp; perks</button>
       <button class="tab" data-tab="guests">Guests of Honor ({GUESTS.length})</button>
     </div>
   </div>
@@ -182,6 +181,7 @@ const card = { sum, totalPicks, champ, version };
   </section>
 
   <section id="select" class="pane" hidden>
+    <h2 class="umb">Champ select</h2>
     <ul class="guest-grid explain">
       <li class="guest">
         <span class="gimg ph">?</span>
@@ -207,9 +207,8 @@ const card = { sum, totalPicks, champ, version };
       </li>
     </ul>
     <p class="muted small">Sources: <a href="https://senseos.gg/guides/league-of-legends/how-arena-works/">SenseOS Arena guide</a> (updated Dec 2026) and <a href="https://www.altchar.com/game-news/league-of-legends-patch-25.05-arena-update-everything-you-need-to-know-ap28Z9c7ifXO">AltChar's patch 25.05 Arena overview</a>.</p>
-  </section>
 
-  <section id="perks" class="pane" hidden>
+    <h2 class="umb" id="perks">Champion perks</h2>
     <p class="muted small">
       Champions whose kits work differently in Arena. Riot doesn't publish this as data, so it's kept by hand from the
       League wiki's Arena page; exact numbers may have been rebalanced since.
@@ -300,6 +299,8 @@ const card = { sum, totalPicks, champ, version };
   .guest p { margin: 0 0 0.35rem; }
   .gname { font-weight: 700; }
   .geff { font-size: 0.9rem; line-height: 1.45; color: #cfd4dd; }
+  .umb { font-size: 1.3rem; margin: 0.25rem 0 0.9rem; padding-bottom: 0.4rem; border-bottom: 1px solid var(--border); }
+  .umb#perks { margin-top: 2.25rem; }
   .explain .guest { align-items: flex-start; }
   .perk-list { margin: 0 0 0.5rem; padding-left: 1.1rem; font-size: 0.9rem; color: #cfd4dd; line-height: 1.5; }
   .guest.wide { grid-column: 1 / -1; flex-wrap: wrap; }
@@ -319,8 +320,10 @@ const card = { sum, totalPicks, champ, version };
     document.querySelectorAll<HTMLElement>('.pane').forEach((p) => (p.hidden = p.id !== b.dataset.tab));
     history.replaceState(null, '', b.dataset.tab === 'champs' ? location.pathname : `#${b.dataset.tab === 'augs' ? 'augments' : b.dataset.tab}`);
   });
-  if (location.hash === '#select') (document.querySelector('[data-tab="select"]') as HTMLElement)?.click();
-  if (location.hash === '#perks') (document.querySelector('[data-tab="perks"]') as HTMLElement)?.click();
+  if (location.hash === '#select' || location.hash === '#perks') {
+    (document.querySelector('[data-tab="select"]') as HTMLElement)?.click();
+    if (location.hash === '#perks') document.getElementById('perks')?.scrollIntoView();
+  }
   if (location.hash === '#items') (document.querySelector('[data-tab="items"]') as HTMLElement)?.click();
   document.getElementById('itemSearch')?.addEventListener('input', (e) => {
     const q = (e.target as HTMLInputElement).value.trim().toLowerCase();

@@ -1242,7 +1242,7 @@ const lookup = {
             <span></span><span class="muted small">Games</span><span class="muted small">Win %</span>
             ${d.roles.map((x: any) => `
               <span class="who"><img class="role-icon" src="/roles/${esc(x.role.toLowerCase())}.webp" alt="" width="24" height="24">${esc(ROLE_NAMES[x.role] ?? x.role)}</span>
-              <span>${x.games}</span><span>${pct(x.wins / x.games)}</span>`).join('')}
+              <span class="${x.games ? '' : 'muted'}">${x.games}</span><span class="${x.games ? '' : 'muted'}">${x.games ? pct(x.wins / x.games) : '–'}</span>`).join('')}
           </div>` : '<p class="muted small">Roles are still loading for this season\'s games.</p>'}
         </section>
         <section class="tile"><h3>Top champions</h3>

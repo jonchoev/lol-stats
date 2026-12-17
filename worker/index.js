@@ -221,14 +221,15 @@ async function rankDetails(env, puuid, queue) {
   const { points, current } = await rankHistory(env, puuid, queue);
   const target = current ? current.wins + current.losses : 0;
   const games = target ? await queueGames(env, puuid, queueId, target) : [];
-  const roles = {};
+  // all five roles, even ones with no games, so the pop-up always shows the full picture
+  const roles = Object.fromEntries(['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'].map((r) => [r, { role: r, games: 0, wins: 0 }]));
   const champs = {};
   let net = 0;
   const netWins = [];
   for (const g of games) {
     if (g.role && g.role !== 'NONE') {
-      const r = (roles[g.role] ??= { role: g.role, games: 0, wins: 0 });
-      r.games++; r.wins += g.win;
+      const r = roles[g.role];
+      if (r) { r.games++; r.wins += g.win; }
     }
     const c = (champs[g.champion_id] ??= { championId: g.champion_id, games: 0, wins: 0, kills: 0, deaths: 0, assists: 0 });
     c.games++; c.wins += g.win; c.kills += g.kills; c.deaths += g.deaths; c.assists += g.assists;
@@ -244,8 +245,8 @@ async function rankDetails(env, puuid, queue) {
     games: games.length,
     target,
     netWins,
-    roles: Object.values(roles).sort(byGames).slice(0, 2),
-    champs: Object.values(champs).sort(byGames).slice(0, 3),
+    roles: games.length ? Object.values(roles).sort(byGames) : [],
+    champs: Object.values(champs).sort(byGames).slice(0, 5),
   };
 }
 

@@ -22,7 +22,7 @@ const cur = (h: string) => (h === '/' ? here === '/' || here.startsWith('/champi
   </head>
   <body>
     <header>
-      <div class="bar">
+      <div class="topbar">
         <a class="brand" href="/">LoL Stats</a>
         <form class="lookup" action="/player" method="get" role="search">
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2"/></svg>
@@ -229,7 +229,7 @@ const cur = (h: string) => (h === '/' ? here === '/' || here.startsWith('/champi
   body { margin: 0; line-height: 1.5; }
   a { color: inherit; }
   header { background: var(--panel); border-bottom: 1px solid var(--border); }
-  .bar {
+  .topbar {
     display: grid; grid-template-columns: 1fr minmax(0, 520px) 1fr; align-items: center; gap: 1.25rem;
     padding: 0.7rem 1.5rem;
   }
@@ -252,7 +252,7 @@ const cur = (h: string) => (h === '/' ? here === '/' || here.startsWith('/champi
   nav a:hover { color: var(--text); }
   nav a[aria-current='page'] { color: var(--text); border-bottom-color: var(--accent); }
   @media (max-width: 720px) {
-    .bar { grid-template-columns: 1fr auto; }
+    .topbar { grid-template-columns: 1fr auto; }
     .lookup { grid-column: 1 / -1; grid-row: 2; }
     nav { gap: 0.3rem 1rem; font-size: 0.92rem; }
   }

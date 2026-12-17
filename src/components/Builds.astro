@@ -465,8 +465,11 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
   .round { border-radius: 50% !important; background: #0008; }
   .skills { display: flex; gap: 0.4rem; align-items: center; }
   .alt-row { display: flex; align-items: center; gap: 0.7rem; margin: 0.35rem 0; flex-wrap: wrap; }
+  .alt-row .wr { display: inline-block; min-width: 5.6rem; text-align: center; }
   .alt-row.alt { opacity: 0.85; }
-  .alt-row.alt::before { content: 'Alt'; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); border: 1px solid var(--border); padding: 0 0.3rem; border-radius: 3px; }
+  /* every row gets the same tag column, so the icons line up; only the alternative row shows "Alt" */
+  .alt-row::before { content: 'Alt'; width: 2.1rem; flex: none; text-align: center; box-sizing: border-box; font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); border: 1px solid var(--border); padding: 0.05rem 0; border-radius: 3px; visibility: hidden; }
+  .alt-row.alt::before { visibility: visible; }
   .sp-icons { display: flex; gap: 0.25rem; }
   .sp-icons img { border-radius: 5px; border: 1px solid #3a4356; }
   .key-alt { background: #3a4356; color: var(--text); box-shadow: none; }

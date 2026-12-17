@@ -34,6 +34,7 @@ const statRows: [string, string, string?][] = [
 ---
 
 <Base title={champ.name} description={`${champ.name}, ${champ.title}: abilities, stats and tips.`}>
+  <a class="back" id="backLink" href="/"><span aria-hidden="true">‹</span> Champions</a>
   <section class="hero" id="hero" tabindex="0" aria-label={`${champ.name} skins: hover or tap to browse`}
            data-skins={JSON.stringify(skins)} data-champ={champ.id}>
     <div class="splash" id="splash" style={`background-image: url(${img.splash(champ.id)})`}></div>
@@ -159,7 +160,24 @@ const statRows: [string, string, string?][] = [
   }
 </Base>
 
+<script>
+  // came from the champion list: go back so its filters and scroll position are kept
+  document.getElementById('backLink')?.addEventListener('click', (e) => {
+    try {
+      const ref = new URL(document.referrer);
+      if (ref.origin === location.origin && ref.pathname === '/' && history.length > 1) { e.preventDefault(); history.back(); }
+    } catch { /* no referrer */ }
+  });
+</script>
+
 <style>
+  .back {
+    display: inline-flex; align-items: center; gap: 0.4rem; margin: 0 0 0.75rem; padding: 0.35rem 0.85rem 0.35rem 0.65rem;
+    color: #c8aa6e; text-decoration: none; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em;
+    border: 1px solid #785a28; background: rgba(1, 10, 19, 0.7);
+  }
+  .back span { font-size: 1.2rem; line-height: 1; }
+  .back:hover { color: #f0e6d2; border-color: #c8aa6e; }
   .pro-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
   .pro-head a { color: var(--accent); font-size: 0.9rem; }
   .pro-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }

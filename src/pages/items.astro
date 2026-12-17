@@ -27,19 +27,19 @@ const shop = items
   .sort((a, b) => a.gold.total - b.gold.total || a.name.localeCompare(b.name));
 
 // Stat filters, like the shop's left column
-const STATS: [string, string[]][] = [
-  ['Attack damage', ['Damage']], ['Critical strike', ['CriticalStrike']], ['Attack speed', ['AttackSpeed']],
-  ['On-hit', ['OnHit']], ['Armor penetration', ['ArmorPenetration']], ['Ability power', ['SpellDamage']],
-  ['Mana', ['Mana', 'ManaRegen']], ['Magic penetration', ['MagicPenetration']], ['Health', ['Health', 'HealthRegen']],
-  ['Armor', ['Armor']], ['Magic resist', ['SpellBlock', 'MagicResist']], ['Ability haste', ['AbilityHaste', 'CooldownReduction']],
-  ['Move speed', ['NonbootsMovement', 'Boots']], ['Life steal & vamp', ['LifeSteal', 'SpellVamp']],
+const STATS: [string, string[], string][] = [
+  ['Attack damage', ['Damage'], 'scalead'], ['Critical strike', ['CriticalStrike'], 'scalecrit'], ['Attack speed', ['AttackSpeed'], 'scaleas'],
+  ['On-hit', ['OnHit'], 'onhit'], ['Armor penetration', ['ArmorPenetration'], 'scaleapen'], ['Ability power', ['SpellDamage'], 'scaleap'],
+  ['Mana & regen', ['Mana', 'ManaRegen'], 'scalemana'], ['Magic penetration', ['MagicPenetration'], 'scalempen'], ['Health', ['Health', 'HealthRegen'], 'scalehealth'],
+  ['Armor', ['Armor'], 'scalearmor'], ['Magic resist', ['SpellBlock', 'MagicResist'], 'scalemr'], ['Ability haste', ['AbilityHaste', 'CooldownReduction'], 'scaleah'],
+  ['Move speed', ['NonbootsMovement', 'Boots'], 'scalems'], ['Life steal & omnivamp', ['LifeSteal', 'SpellVamp'], 'scalels'],
 ];
 
 // "Recommended for" classes, like the in-game shop's class tabs.
 // 1) Riot's own icon file names carry a class for many items (e.g. 3031_Marksman_T3_InfinityEdge.png).
 // 2) What each class actually buys in our collected ranked games.
 // 3) For anything left, a guess from the item's stats.
-const CLASSES = ['Assassin', 'Fighter', 'Mage', 'Marksman', 'Support', 'Tank'] as const;
+const CLASSES = ['Fighter', 'Marksman', 'Assassin', 'Mage', 'Tank', 'Support'] as const;
 const ICON_CLASS: Record<string, string> = { Enchanter: 'Support', Battlemage: 'Mage', Assasin: 'Assassin', Assassin: 'Assassin', Fighter: 'Fighter', Mage: 'Mage', Marksman: 'Marksman', Tank: 'Tank', Support: 'Support' };
 const iconClass: Record<string, string> = {};
 try {
@@ -96,92 +96,142 @@ const info = Object.fromEntries(shop.map((i) => {
   }];
 }));
 const first = shop.find((i) => i.cat === 'legendary')?.id ?? shop[0].id;
+
+// Recommended tab: each champion's most played role and its most common items in our ranked games
+type E = { key: string; games: number; winRate: number };
+const top = (list: unknown, n: number) => ((list as E[]) ?? []).filter((e) => e.games >= 2).slice(0, n);
+const rec: Record<string, { n: string; img: string; role: string; games: number; start: string[]; boots: string[]; core: string[]; more: string[] }> = {};
+for (const [champId, roles] of Object.entries(buildFiles['../data/builds/na1.json']?.default.champions ?? {})) {
+  const c = champions.find((x) => x.id === champId);
+  const r = [...roles].sort((x, y) => Number(y.games) - Number(x.games))[0] as Record<string, unknown>;
+  if (!c || !r || Number(r.games) < 10) continue;
+  const ok = (id: string) => !!info[id];
+  const core = top(r.core, 1)[0]?.key.split(',').filter(ok) ?? [];
+  const more = [...new Set([...top(r.slot4, 3), ...top(r.slot5, 3), ...top(r.slot6, 3)].map((e) => e.key))].filter((id) => ok(id) && !core.includes(id)).slice(0, 6);
+  rec[champId] = {
+    n: c.name, img: c.image.full, role: String(r.role), games: Number(r.games),
+    start: [...new Set(top(r.starting, 1)[0]?.key.split(',') ?? [])].filter(ok),
+    boots: top(r.boots, 3).map((e) => e.key).filter(ok),
+    core, more,
+  };
+}
+const recList = Object.entries(rec).sort((a, b) => a[1].n.localeCompare(b[1].n));
+const ROLE_NAME: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mid', BOTTOM: 'Bot', UTILITY: 'Support' };
 ---
 
-<Base title="Items" description="Every Summoner's Rift item, laid out like the in-game shop, with stats, costs and build paths.">
+<Base title="Items" description="Every Summoner's Rift item, laid out like the in-game shop, with stats, costs, build paths and recommended items per champion.">
   <section class="shop">
-    <header class="shop-head">
-      <h1>Shop</h1>
-      <label class="search">
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2"/></svg>
-        <input id="search" type="search" placeholder="Search items" autocomplete="off" aria-label="Search items" />
-      </label>
-      <span class="patch">Patch {Number(version.split('.')[0]) + 10}.{version.split('.')[1]}</span>
-    </header>
+    <div class="shop-main">
+      <nav class="stabs" role="tablist">
+        <button class="stab" data-tab="rec" role="tab">Recommended</button>
+        <button class="stab active" data-tab="all" role="tab">All items</button>
+      </nav>
 
-    <div class="shop-body">
-      <aside class="filters" aria-label="Filter items">
+      <div class="pane" id="pane-all">
+        <label class="search">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2.4" fill="none"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.4"/></svg>
+          <input id="search" type="search" placeholder="Click here to search" autocomplete="off" aria-label="Search items" />
+        </label>
         <div class="cls" role="group" aria-label="Recommended for">
-          <button class="c active" data-c="" title="All classes" aria-label="All classes">
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="currentColor"/></svg>
+          <button class="c active" data-c="" title="All items" aria-label="All items">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="currentColor"><rect x="3" y="3" width="5" height="5"/><rect x="9.5" y="3" width="5" height="5"/><rect x="16" y="3" width="5" height="5"/><rect x="3" y="9.5" width="5" height="5"/><rect x="9.5" y="9.5" width="5" height="5"/><rect x="16" y="9.5" width="5" height="5"/><rect x="3" y="16" width="5" height="5"/><rect x="9.5" y="16" width="5" height="5"/><rect x="16" y="16" width="5" height="5"/></g></svg>
           </button>
           {CLASSES.map((c) => (
-            <button class="c" data-c={c} title={c} aria-label={c}><img src={`/classes/${c.toLowerCase()}.webp`} alt="" width="22" height="22" /></button>
+            <button class="c" data-c={c} title={`Recommended for ${c}s`} aria-label={c}><img src={`/classes/${c.toLowerCase()}.webp`} alt="" width="26" height="26" /></button>
           ))}
+          <span class="cls-name" id="clsName">All items</span>
         </div>
-        <p class="cls-name" id="clsName">All classes</p>
-        <div class="stats">
-          <button class="f active" data-f="">All items</button>
-          {STATS.map(([label, tags]) => <button class="f" data-f={tags.join(',')}>{label}</button>)}
-        </div>
-      </aside>
 
-      <div class="grid-wrap" id="grid">
-        {SECTIONS.map(([cat, label]) => (
-          <div class="sec" data-sec={cat}>
-            <h2>{label}</h2>
-            <ul class="items">
-              {shop.filter((i) => i.cat === cat).map((i) => (
-                <li data-id={i.id} data-name={i.name.toLowerCase()} data-tags={i.tags.join(',')} data-cls={classesOf(i).join(',')}>
-                  <button class:list={['it', { sel: i.id === first }]} title={i.name} aria-label={`${i.name}, ${i.gold.total} gold`}>
-                    <img src={img.item(version, i.image.full)} alt="" width="48" height="48" loading="lazy" />
-                    <span class="cost">{i.gold.total}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+        <div class="grid-area">
+          <aside class="stats" aria-label="Filter by stat">
+            <button class="f active" data-f="" title="Clear stat filter" aria-label="Clear stat filter">
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 9h7M7 12h5M7 15h4M15 13l4 4M19 13l-4 4" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>
+            </button>
+            {STATS.map(([label, tags, icon], k) => (
+              <>
+                {(k === 5 || k === 8) && <hr />}
+                <button class="f" data-f={tags.join(',')} title={label} aria-label={label}><img src={`/stats/${icon}.webp`} alt="" width="20" height="20" /></button>
+              </>
+            ))}
+          </aside>
+          <div class="grid" id="grid">
+            {SECTIONS.map(([cat, label]) => (
+              <div class="sec" data-sec={cat}>
+                <h2>{label}</h2>
+                <ul class="items">
+                  {shop.filter((i) => i.cat === cat).map((i) => (
+                    <li data-id={i.id} data-name={i.name.toLowerCase()} data-tags={i.tags.join(',')} data-cls={classesOf(i).join(',')}>
+                      <button class:list={['it', { sel: i.id === first }]} title={i.name} aria-label={`${i.name}, ${i.gold.total} gold`}>
+                        <img src={img.item(version, i.image.full)} alt="" width="46" height="46" loading="lazy" />
+                        <span class="cost">{i.gold.total}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            <p class="none" id="none" hidden>No items match.</p>
           </div>
-        ))}
-        <p class="none" id="none" hidden>No items match.</p>
+        </div>
       </div>
 
-      <aside class="detail" id="detail" aria-live="polite">
-        <div class="tree" id="tree"></div>
-        <div class="dhead">
-          <img id="dImg" src="" alt="" width="52" height="52" />
-          <div>
-            <p class="dname" id="dName"></p>
-            <p class="dcost"><span class="coin"></span><span id="dCost"></span> <span class="dbase" id="dBase"></span></p>
-          </div>
+      <div class="pane" id="pane-rec" hidden>
+        <div class="rec-pick">
+          <img id="recImg" src="" alt="" width="44" height="44" />
+          <label>
+            <span class="sr">Champion</span>
+            <select id="recChamp" aria-label="Champion">
+              {recList.map(([id, r]) => <option value={id}>{r.n}</option>)}
+            </select>
+          </label>
+          <span class="rec-meta" id="recMeta"></span>
         </div>
-        <p class="dplain" id="dPlain"></p>
-        <ul class="dstats" id="dStats"></ul>
-        <div class="dtext" id="dText"></div>
-        <div class="into" id="intoWrap">
-          <p class="lbl">Builds into</p>
-          <div class="into-row" id="into"></div>
-        </div>
-      </aside>
+        <div id="recBody"></div>
+        <p class="rec-note">Most common items for this champion's main role in NA Emerald+ ranked games this patch.</p>
+      </div>
     </div>
+
+    <aside class="detail" id="detail" aria-live="polite">
+      <p class="lbl">Builds into</p>
+      <div class="into-row" id="into"></div>
+      <div class="tree" id="tree"></div>
+      <div class="dhead">
+        <img id="dImg" src="" alt="" width="48" height="48" />
+        <div>
+          <p class="dname" id="dName"></p>
+          <p class="dcost"><img src="/stats/gold.webp" alt="" width="18" height="18" class="coin" /><span id="dCost"></span> <span class="dbase" id="dBase"></span></p>
+        </div>
+      </div>
+      <ul class="dstats" id="dStats"></ul>
+      <div class="dtext" id="dText"></div>
+    </aside>
   </section>
 </Base>
 
-<script define:vars={{ info, version, first }}>
+<script define:vars={{ info, version, first, rec, ROLE_NAME }}>
   const icon = (id) => `https://ddragon.leagueoflegends.com/cdn/${version}/img/item/${info[id].m}`;
   const $ = (id) => document.getElementById(id);
-  const node = (id, size) => {
+  const STAT_ICON = [
+    [/lethality|armor pen/i, 'scaleapen'], [/magic pen/i, 'scalempen'], [/attack damage/i, 'scalead'], [/ability power/i, 'scaleap'],
+    [/armor/i, 'scalearmor'], [/magic resist/i, 'scalemr'], [/attack speed/i, 'scaleas'], [/critical/i, 'scalecrit'],
+    [/ability haste/i, 'scaleah'], [/move speed/i, 'scalems'], [/life steal|omnivamp/i, 'scalels'], [/heal and shield/i, 'scalehealshield'],
+    [/mana regen/i, 'scalemanaregen'], [/mana/i, 'scalemana'], [/health/i, 'scalehealth'],
+  ];
+  const statIcon = (s) => STAT_ICON.find(([re]) => re.test(s))?.[1];
+  const node = (id, size, cls = 'tnode') => {
     const b = document.createElement('button');
-    b.className = 'tnode';
+    b.className = cls;
     b.dataset.id = id;
     b.title = info[id].n;
     b.innerHTML = `<img src="${icon(id)}" alt="" width="${size}" height="${size}"><span class="cost">${info[id].g}</span>`;
     return b;
   };
-  // Build tree: the item on top, its components below, and their components below that
   const branch = (id, depth) => {
     const wrap = document.createElement('div');
     wrap.className = 'branch';
-    wrap.appendChild(node(id, depth === 0 ? 44 : 36));
+    const n = node(id, depth === 0 ? 56 : 42);
+    if (depth === 0) n.classList.add('root');
+    wrap.appendChild(n);
     const kids = depth < 2 ? info[id].f : [];
     if (kids.length) {
       const row = document.createElement('div');
@@ -199,20 +249,28 @@ const first = shop.find((i) => i.cat === 'legendary')?.id ?? shop[0].id;
     $('dName').textContent = d.n;
     $('dCost').textContent = d.g;
     $('dBase').textContent = d.f.length ? `(${d.b} to combine)` : '';
-    $('dPlain').textContent = d.p || '';
-    $('dStats').replaceChildren(...d.s.map((s) => Object.assign(document.createElement('li'), { textContent: s })));
+    $('dStats').replaceChildren(...d.s.map((s) => {
+      const li = document.createElement('li');
+      const ic = statIcon(s);
+      li.innerHTML = ic ? `<img src="/stats/${ic}.webp" alt="" width="18" height="18">` : '<span class="dot"></span>';
+      li.append(s);
+      return li;
+    }));
     $('dText').replaceChildren(...d.t.map((t) => {
       const p = document.createElement('p');
       const m = /^([^:]{2,40}):\s*(.*)$/.exec(t);
-      if (m) { const b = document.createElement('strong'); b.textContent = m[1]; p.append(b, ` ${m[2]}`); } else p.textContent = t;
+      if (m) { const b = document.createElement('strong'); b.textContent = m[1]; p.append(b, document.createElement('br'), m[2]); } else p.textContent = t;
       return p;
     }));
-    $('into').replaceChildren(...d.i.filter((x) => info[x]).map((x) => node(x, 36)));
-    $('intoWrap').hidden = !d.i.length;
-    document.querySelectorAll('.it').forEach((b) => b.classList.toggle('sel', b.closest('li').dataset.id === id));
+    // seven slots, like the game, filled with what this item builds into
+    const into = d.i.filter((x) => info[x]);
+    const slots = into.map((x) => node(x, 40, 'slot'));
+    while (slots.length < 7 || slots.length % 7) { const e = document.createElement('span'); e.className = 'slot empty'; slots.push(e); }
+    $('into').replaceChildren(...slots);
+    document.querySelectorAll('.it').forEach((b) => b.classList.toggle('sel', (b.dataset.id ?? b.closest('li')?.dataset.id) === id));
   };
   document.addEventListener('click', (e) => {
-    const b = e.target.closest('.it, .tnode');
+    const b = e.target.closest('.it, .tnode, .slot[data-id]');
     if (!b) return;
     const id = b.dataset.id ?? b.closest('li')?.dataset.id;
     show(id);
@@ -220,7 +278,36 @@ const first = shop.find((i) => i.cat === 'legendary')?.id ?? shop[0].id;
   });
   show(first);
 
-  // Search and stat filters
+  // Tabs
+  document.querySelectorAll('.stab').forEach((t) => t.addEventListener('click', () => {
+    document.querySelectorAll('.stab').forEach((x) => x.classList.toggle('active', x === t));
+    $('pane-all').hidden = t.dataset.tab !== 'all';
+    $('pane-rec').hidden = t.dataset.tab !== 'rec';
+    history.replaceState(null, '', t.dataset.tab === 'rec' ? `#${$('recChamp').value}` : location.pathname);
+  }));
+
+  // Recommended tab
+  const row = (label, ids) => {
+    if (!ids.length) return '';
+    return `<div class="sec"><h2>${label}</h2><ul class="items">${ids.map((id) => `<li><button class="it" data-id="${id}" title="${info[id].n}"><img src="${icon(id)}" alt="" width="46" height="46"><span class="cost">${info[id].g}</span></button></li>`).join('')}</ul></div>`;
+  };
+  const showRec = (champ) => {
+    const r = rec[champ];
+    if (!r) return;
+    $('recChamp').value = champ;
+    $('recImg').src = `https://ddragon.leagueoflegends.com/cdn/${version}/img/champion/${r.img}`;
+    $('recMeta').textContent = `${ROLE_NAME[r.role] ?? r.role} · ${r.games.toLocaleString()} games`;
+    $('recBody').innerHTML = row('Starting items', r.start) + row('Boots', r.boots) + row('Core build', r.core) + row('Situational (4th to 6th item)', r.more);
+    const firstCore = r.core[0] ?? r.start[0];
+    if (firstCore) show(firstCore);
+  };
+  $('recChamp').addEventListener('change', (e) => { showRec(e.target.value); history.replaceState(null, '', `#${e.target.value}`); });
+  const hash = decodeURIComponent(location.hash.slice(1));
+  if (rec[hash]) { document.querySelector('.stab[data-tab="rec"]').click(); showRec(hash); }
+  else showRec($('recChamp').value);
+  if (!rec[hash]) show(first);
+
+  // Search, class and stat filters
   let q = '', f = '', c = '';
   const lis = [...document.querySelectorAll('#grid li')];
   const apply = () => {
@@ -230,7 +317,7 @@ const first = shop.find((i) => i.cat === 'legendary')?.id ?? shop[0].id;
       li.hidden = (q && !li.dataset.name.includes(q)) || (want.length && !want.some((t) => tags.includes(t)))
         || (c && !li.dataset.cls.split(',').includes(c));
     }
-    document.querySelectorAll('.sec').forEach((s) => (s.hidden = !s.querySelector('li:not([hidden])')));
+    document.querySelectorAll('#grid .sec').forEach((s) => (s.hidden = !s.querySelector('li:not([hidden])')));
     $('none').hidden = lis.some((li) => !li.hidden);
   };
   $('search').addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); apply(); });
@@ -238,11 +325,11 @@ const first = shop.find((i) => i.cat === 'legendary')?.id ?? shop[0].id;
     const b = e.target.closest('.c');
     if (!b) return;
     c = b.dataset.c;
-    $('clsName').textContent = c ? `Recommended for ${c}s` : 'All classes';
+    $('clsName').textContent = c ? `Recommended for ${c}s` : 'All items';
     document.querySelectorAll('.c').forEach((x) => x.classList.toggle('active', x === b));
     apply();
   });
-  document.querySelector('.filters').addEventListener('click', (e) => {
+  document.querySelector('.stats').addEventListener('click', (e) => {
     const b = e.target.closest('.f');
     if (!b) return;
     f = b.dataset.f;
@@ -252,92 +339,115 @@ const first = shop.find((i) => i.cat === 'legendary')?.id ?? shop[0].id;
 </script>
 
 <style is:global>
-  .shop .cost { font-size: 0.72rem; font-weight: 700; color: #f0e6d2; display: flex; align-items: center; justify-content: center; gap: 3px; line-height: 1; }
-  .shop .cost::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe7a3, #c89b3c 60%, #7a5a1e); }
-  .shop .tnode { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; background: none; border: 0; cursor: pointer; }
-  .shop .tnode img { border: 1px solid #785a28; background: #010a13; }
-  .shop .tnode:hover img { border-color: #f0e6d2; }
+  .shop .cost { font-size: 0.95rem; font-weight: 600; color: #e8e2cf; line-height: 1; font-variant-numeric: tabular-nums; }
+  .shop .tnode, .shop .slot { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; background: none; border: 0; cursor: pointer; }
+  .shop .tnode img, .shop .slot img { border: 1px solid #2c4a52; background: #061015; }
+  .shop .tnode:hover img, .shop .slot:hover img { border-color: #8fdcd2; }
+  .shop .tnode.root { padding: 6px 8px 6px; border: 2px solid #3ce0d0; background: #0b3a44; box-shadow: 0 0 14px rgba(60, 224, 208, 0.45); }
+  .shop .tnode.root img { border-color: #3ce0d0; }
+  .shop .tnode .cost { font-size: 0.9rem; }
+  .shop .slot.empty { width: 42px; height: 42px; border: 1px solid #23383e; background: #081217; }
+  .shop .slot .cost { display: none; }
   .shop .branch { display: flex; flex-direction: column; align-items: center; position: relative; }
-  .shop .kids { display: flex; gap: 0.6rem; margin-top: 14px; padding-top: 12px; position: relative; justify-content: center; }
-  .shop .kids::before { content: ''; position: absolute; top: -14px; left: 50%; height: 12px; border-left: 1px solid #785a28; }
-  .shop .kids > .branch::before { content: ''; position: absolute; top: -12px; left: 50%; height: 12px; border-left: 1px solid #785a28; }
-  .shop .kids > .branch:not(:only-child)::after { content: ''; position: absolute; top: -12px; height: 1px; background: #785a28; left: -0.3rem; right: -0.3rem; }
+  .shop .kids { display: flex; gap: 1.4rem; margin-top: 18px; padding-top: 14px; position: relative; justify-content: center; }
+  .shop .kids::before { content: ''; position: absolute; top: -18px; left: 50%; height: 16px; border-left: 2px solid #4a5e62; }
+  .shop .kids > .branch::before { content: ''; position: absolute; top: -14px; left: 50%; height: 14px; border-left: 2px solid #4a5e62; }
+  .shop .kids > .branch:not(:only-child)::after { content: ''; position: absolute; top: -14px; height: 2px; background: #4a5e62; left: -0.7rem; right: -0.7rem; }
   .shop .kids > .branch:first-child::after { left: 50%; }
   .shop .kids > .branch:last-child::after { right: 50%; }
+  .shop .dstats li img { flex-shrink: 0; }
+  .shop .dtext p { margin: 0 0 0.7rem; font-size: 0.92rem; line-height: 1.5; color: #b9c6c4; }
+  .shop .dtext strong { color: #e8e2cf; font-weight: 600; }
 </style>
 
 <style>
   .shop {
-    --gold: #c8aa6e; --gold-dim: #785a28; --gold-light: #f0e6d2; --ink: #a09b8c;
-    background: linear-gradient(180deg, #0a1428, #010a13 70%);
-    border: 1px solid var(--gold-dim);
-    box-shadow: inset 0 0 0 3px #010a13, inset 0 0 0 4px rgba(200, 170, 110, 0.2), 0 10px 40px rgba(0, 0, 0, 0.5);
-    color: var(--gold-light);
+    --teal: #3ce0d0; --teal-dim: #0f5560; --cream: #e8e2cf; --ink: #8fa3a3; --line: #1d3a40;
+    display: grid; grid-template-columns: minmax(0, 1fr) 340px; color: var(--cream);
+    background: linear-gradient(180deg, #0b2229 0%, #071419 60%, #061015 100%);
+    border: 2px solid #5b4a2a; outline: 1px solid #1d3a40; outline-offset: -5px;
+    box-shadow: 0 14px 44px rgba(0, 0, 0, 0.6);
+    font-family: 'Beaufort for LOL', 'Spiegel', system-ui, sans-serif;
   }
-  .shop-head { display: flex; align-items: center; gap: 1rem; padding: 0.9rem 1.2rem; border-bottom: 1px solid var(--gold-dim); background: rgba(1, 10, 19, 0.6); }
-  h1 { margin: 0; font-family: 'Beaufort for LOL', Cinzel, Georgia, serif; font-size: 1.3rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold-light); }
-  .search { flex: 0 1 360px; margin: 0 auto; display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.7rem; background: #010a13; border: 1px solid var(--gold-dim); color: var(--ink); }
-  .search:focus-within { border-color: var(--gold); color: var(--gold); }
-  .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--gold-light); font-size: 0.92rem; }
-  .patch { font-size: 0.72rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--ink); }
-  .shop-body { display: grid; grid-template-columns: 170px 1fr 320px; min-height: 640px; }
-  .filters { display: flex; flex-direction: column; padding: 0.6rem 0; border-right: 1px solid rgba(120, 90, 40, 0.5); background: rgba(1, 10, 19, 0.45); }
-  .stats { display: flex; flex-direction: column; }
-  .shop-body > * { min-width: 0; }
-  .cls { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.35rem; padding: 0.2rem 0.8rem 0.4rem; }
-  .c { display: grid; place-items: center; height: 34px; padding: 0; background: #010a13; border: 1px solid #3c3c41; color: var(--ink); cursor: pointer; }
-  .c img { opacity: 0.65; transition: opacity 0.12s, filter 0.12s; }
-  .c:hover { border-color: var(--gold-dim); color: var(--gold-light); }
-  .c:hover img { opacity: 1; }
-  .c.active { border-color: var(--gold); color: var(--gold); box-shadow: 0 0 8px rgba(200, 170, 110, 0.35); }
-  .c.active img { opacity: 1; filter: sepia(1) saturate(2) brightness(1.05); }
-  .cls-name { margin: 0.1rem 1rem 0.6rem; padding-bottom: 0.6rem; border-bottom: 1px solid rgba(120, 90, 40, 0.5); font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); }
-  .f { text-align: left; padding: 0.45rem 1rem; background: none; border: 0; border-left: 2px solid transparent; color: var(--ink); font: inherit; font-size: 0.86rem; cursor: pointer; }
-  .f:hover { color: var(--gold-light); }
-  .f.active { color: var(--gold); border-left-color: var(--gold); background: linear-gradient(90deg, rgba(200, 170, 110, 0.14), transparent); }
-  .grid-wrap { padding: 0.6rem 1.1rem 1.2rem; overflow: hidden; }
+  .shop-main { border-right: 1px solid var(--line); min-width: 0; }
+  .stabs { display: flex; justify-content: center; gap: 0; border-bottom: 1px solid var(--line); }
+  .stab {
+    flex: 1; max-width: 240px; padding: 1rem 0.5rem 0.85rem; background: none; border: 0; cursor: pointer; position: relative;
+    font: inherit; font-weight: 700; font-size: 1.05rem; letter-spacing: 0.06em; text-transform: uppercase; color: #c9bf9f;
+    font-family: Georgia, 'Times New Roman', serif;
+  }
+  .stab:hover { color: #f0e6d2; }
+  .stab.active { color: #fff; }
+  .stab.active::after {
+    content: ''; position: absolute; left: 20%; right: 20%; bottom: -1px; height: 3px;
+    background: linear-gradient(90deg, transparent, var(--teal), transparent); box-shadow: 0 0 10px var(--teal);
+  }
+  .pane[hidden] { display: none; }
+  .search { display: flex; align-items: center; gap: 0.6rem; margin: 0.9rem 0.9rem 0.6rem; padding: 0.55rem 0.8rem; background: #0a1a1f; border: 1px solid #3b5157; color: #c9d3d2; }
+  .search:focus-within { border-color: var(--teal); }
+  .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--cream); font-size: 1rem; }
+  .search input::placeholder { color: #6f8586; }
+  .cls { display: flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.9rem 0.6rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .c { display: grid; place-items: center; width: 48px; height: 40px; padding: 0; background: none; border: 0; border-bottom: 2px solid transparent; color: #c9c1a5; cursor: pointer; }
+  .c img { filter: grayscale(1) brightness(1.9) sepia(0.25); opacity: 0.85; }
+  .c:hover img, .c:hover { opacity: 1; color: #fff; }
+  .c.active { border-bottom-color: var(--teal); color: #fff; }
+  .c.active img { opacity: 1; filter: grayscale(1) brightness(2.3); }
+  .cls-name { margin-left: auto; font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); }
+  .grid-area { display: grid; grid-template-columns: 54px minmax(0, 1fr); }
+  .stats { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.6rem 0; border-right: 1px solid var(--line); }
+  .stats hr { width: 26px; border: 0; border-top: 1px solid #2c4a52; margin: 0.35rem 0; }
+  .f { display: grid; place-items: center; width: 36px; height: 32px; padding: 0; background: none; border: 1px solid transparent; border-radius: 50%; color: #c9c1a5; cursor: pointer; }
+  .f img { opacity: 0.7; filter: grayscale(1) brightness(1.6); }
+  .f:hover img { opacity: 1; }
+  .f.active { border-color: var(--teal); box-shadow: 0 0 8px rgba(60, 224, 208, 0.4); }
+  .f.active img { opacity: 1; filter: none; }
+  .grid { padding: 0.3rem 0.9rem 1.2rem; max-height: 820px; overflow-y: auto; scrollbar-color: #3b5157 transparent; }
   .sec[hidden], .items li[hidden] { display: none; }
-  h2 {
-    margin: 0.9rem 0 0.6rem; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold);
-    display: flex; align-items: center; gap: 0.7rem;
+  .grid :global(h2), #recBody :global(h2) {
+    margin: 0.9rem 0 0.5rem; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink);
+    display: flex; align-items: center; gap: 0.6rem; font-family: system-ui, sans-serif;
   }
-  h2::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--gold-dim), transparent); }
-  .items { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, 58px); gap: 0.55rem 0.5rem; }
-  .it { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; background: none; border: 0; cursor: pointer; }
-  .it img { border: 1px solid #3c3c41; background: #010a13; transition: border-color 0.12s, box-shadow 0.12s; }
-  .it:hover img { border-color: var(--gold); }
-  .it.sel img { border-color: var(--gold-light); box-shadow: 0 0 0 1px var(--gold), 0 0 12px rgba(200, 170, 110, 0.55); }
+  .grid :global(h2)::after, #recBody :global(h2)::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, #2c4a52, transparent); }
+  .shop :global(.items) { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, 66px); gap: 0.5rem 0.4rem; }
+  .shop :global(.it) { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 66px; padding: 3px 0 4px; background: none; border: 1px solid transparent; cursor: pointer; }
+  .shop :global(.it img) { border: 1px solid #2a3a3e; background: #061015; transition: border-color 0.12s; }
+  .shop :global(.it:hover img) { border-color: #a8b8b4; }
+  .shop :global(.it.sel) { border-color: var(--teal); background: rgba(15, 85, 96, 0.35); box-shadow: inset 0 0 0 1px rgba(60, 224, 208, 0.3); }
   .none { color: var(--ink); text-align: center; margin-top: 2rem; }
-  .detail { border-left: 1px solid rgba(120, 90, 40, 0.5); background: rgba(1, 10, 19, 0.55); padding: 1rem 1.1rem; position: sticky; top: 0; align-self: start; max-height: 100vh; overflow: auto; }
-  .tree { display: flex; justify-content: center; padding: 0.4rem 0 1rem; margin-bottom: 0.9rem; border-bottom: 1px solid rgba(120, 90, 40, 0.5); min-height: 70px; }
-  .dhead { display: flex; gap: 0.75rem; align-items: center; }
-  .dhead img { border: 1px solid var(--gold); }
-  .dname { margin: 0; font-weight: 700; font-size: 1.05rem; color: var(--gold-light); }
-  .dcost { margin: 0.15rem 0 0; display: flex; align-items: center; gap: 0.35rem; color: #f0b232; font-weight: 700; }
-  .coin { width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe7a3, #c89b3c 60%, #7a5a1e); }
-  .dbase { color: var(--ink); font-weight: 400; font-size: 0.82rem; }
-  .dplain { color: var(--ink); font-style: italic; font-size: 0.85rem; margin: 0.6rem 0; }
-  .dplain:empty { display: none; }
-  .dstats { list-style: none; padding: 0; margin: 0.7rem 0; display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.9rem; color: var(--gold-light); }
+  .detail { padding: 1rem 1.1rem 1.4rem; background: rgba(6, 16, 21, 0.5); }
+  .lbl { margin: 0 0 0.6rem; font-family: Georgia, serif; font-weight: 700; font-size: 1.05rem; letter-spacing: 0.04em; text-transform: uppercase; color: #f0e6d2; }
+  .into-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.35rem; margin-bottom: 1.4rem; }
+  .into-row > :global(*) { width: 100%; }
+  .into-row :global(img) { width: 100%; height: auto; }
+  .into-row :global(.slot.empty) { width: 100%; height: auto; aspect-ratio: 1; }
+  .tree { display: flex; justify-content: center; padding: 1rem 0 1.4rem; min-height: 200px; border-bottom: 1px solid #2c4a52; margin-bottom: 1rem; }
+  .dhead { display: flex; gap: 0.75rem; align-items: center; margin-bottom: 0.8rem; }
+  .dhead > img { border: 1px solid #3b5157; }
+  .dname { margin: 0; font-family: Georgia, serif; font-weight: 700; font-size: 1.15rem; color: #f0e6d2; }
+  .dcost { margin: 0.2rem 0 0; display: flex; align-items: center; gap: 0.35rem; color: #f0e6d2; font-size: 1.05rem; }
+  .coin { border: 0 !important; }
+  .dbase { color: var(--ink); font-size: 0.82rem; }
+  .dstats { list-style: none; padding: 0.7rem 0; margin: 0 0 0.6rem; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.98rem; color: #e8e2cf; border-top: 1px solid #1d3a40; border-bottom: 1px solid #1d3a40; }
   .dstats:empty { display: none; }
-  .dtext :global(p) { margin: 0 0 0.6rem; font-size: 0.86rem; line-height: 1.5; color: #cdbe91; }
-  .dtext :global(strong) { color: var(--gold-light); }
-  .into { margin-top: 0.9rem; padding-top: 0.8rem; border-top: 1px solid rgba(120, 90, 40, 0.5); }
-  .into[hidden] { display: none; }
-  .lbl { margin: 0 0 0.5rem; font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); }
-  .into-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .dstats :global(li) { display: flex; align-items: center; gap: 0.5rem; }
+  .dstats :global(.dot) { width: 18px; height: 18px; display: inline-block; }
+  .rec-pick { display: flex; align-items: center; gap: 0.8rem; padding: 0.9rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .rec-pick > img { border: 1px solid var(--teal-dim); }
+  .rec-pick select { background: #0a1a1f; color: var(--cream); border: 1px solid #3b5157; padding: 0.45rem 0.6rem; font: inherit; font-size: 1rem; }
+  .rec-meta { color: var(--ink); font-size: 0.9rem; }
+  #recBody { padding: 0 0.9rem; }
+  .rec-note { color: var(--ink); font-size: 0.8rem; padding: 0.4rem 0.9rem 1rem; margin: 0; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   @media (width <= 900px) {
-    .shop-body { grid-template-columns: 1fr; }
-    .filters { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid rgba(120, 90, 40, 0.5); padding: 0; }
-    .filters { display: block; }
-    .cls { grid-template-columns: repeat(7, 40px); padding: 0.6rem 0.8rem 0.2rem; }
-    .cls-name { flex-basis: 100%; margin: 0.3rem 1rem 0; border-bottom: 0; padding-bottom: 0.2rem; }
-    .stats { flex-direction: row; overflow-x: auto; flex-basis: 100%; }
-    .f { flex: none; white-space: nowrap; }
-    .f { white-space: nowrap; border-left: 0; border-bottom: 2px solid transparent; }
-    .f.active { border-bottom-color: var(--gold); background: none; }
-    .detail { position: static; max-height: none; border-left: 0; border-top: 1px solid var(--gold-dim); }
-    .shop-head { flex-wrap: wrap; }
-    .search { order: 3; flex-basis: 100%; }
+    .shop { grid-template-columns: minmax(0, 1fr); }
+    .shop-main { border-right: 0; }
+    .detail { border-top: 1px solid var(--line); }
+    .grid { max-height: none; }
+    .cls-name { flex-basis: 100%; margin: 0.2rem 0 0; }
+    .c { width: 38px; }
+    .cls { gap: 0.1rem; padding: 0.2rem 0.5rem 0.5rem; }
+    .shop :global(.items) { grid-template-columns: repeat(auto-fill, 60px); }
+    .shop :global(.it) { width: 60px; }
   }
 </style>

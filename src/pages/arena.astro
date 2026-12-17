@@ -8,7 +8,7 @@ import { getArenaAugments, getPrismaticItems, arenaTiers, CHAMPION_AUGMENTS, SYN
 const files = import.meta.glob<{ default: ArenaFile }>('../data/arena/*.json', { eager: true });
 const file = files['../data/arena/na1.json']?.default;
 // show the current patch once it has a fair number of games, else last patch's numbers
-const sum = file && (file.current.matches >= 100 || !file.previous?.matches) ? file.current : file?.previous ?? null;
+const sum = file && (file.current.matches >= 100 || file.current.matches >= (file.previous?.matches ?? 0)) ? file.current : file?.previous ?? null;
 const [champions, version, allAugments] = await Promise.all([getChampions(), latestVersion(), getArenaAugments()]);
 const augments = allAugments.filter((a) => !GUESTS.some((g) => g.augments?.includes(a.id)));
 const champ = Object.fromEntries(champions.map((c) => [c.id, c]));

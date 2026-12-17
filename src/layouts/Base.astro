@@ -247,6 +247,8 @@ const cur = (h: string) => (h === '/' ? here === '/' || here.startsWith('/champi
     background: linear-gradient(180deg, rgba(8, 11, 16, 0.62), rgba(8, 11, 16, 0.82) 65%, rgba(8, 11, 16, 0.93)), url('/bg/site.webp') center top / cover no-repeat;
   }
   body.has-bg header { background: rgba(23, 27, 36, 0.82); backdrop-filter: blur(6px); }
+  /* keep the header (and its Builds menu) above page content */
+  header { position: relative; z-index: 100; }
   a { color: inherit; }
   header { background: var(--panel); border-bottom: 1px solid var(--border); }
   .topbar {

@@ -230,30 +230,8 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                               </ul>
                             </div>
                           )}
-                          {r.spells?.length ? (
-                            <div class="rs-col">
-                              <p class="mini-h">Summoner spells</p>
-                              {r.spells.slice(0, 2).map((sp, si) => (
-                                <div class={`alt-row ${si ? 'alt' : ''}`}>
-                                  <span class="sp-icons">
-                                    {sp.key.split(',').map((id) => spellById.get(id) && (
-                                      <img src={img.spell(version, spellById.get(id)!.image.full)} alt={spellById.get(id)!.name} title={spellById.get(id)!.name} width="26" height="26" loading="lazy" />
-                                    ))}
-                                  </span>
-                                  <span class={`wr ${wrClass(sp.winRate)}`}>{pct(sp.winRate)} WR{sp.games < LOW && <span class="lowss" title="Fewer than 100 games: win rate may be inflated by the small sample size">*</span>}</span>
-                                  <span class="muted small">{pct(sp.games / r.games)} pick · {sp.games.toLocaleString()}</span>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <div class="rs-col">
-                              <p class="mini-h">Summoner spells</p>
-                              <p class="muted small">Collecting: shows up after the next data update.</p>
-                            </div>
-                          )}
-                          </div>
                           {r.skills[0] && (
-                            <>
+                            <div class="rs-col">
                               <p class="mini-h">Skill max order</p>
                               {r.skills.slice(0, 2).map((sk, si) => (
                                 <div class={`alt-row ${si ? 'alt' : ''}`}>
@@ -266,6 +244,28 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                                   <span class="muted small">{pct(sk.games / r.games)} pick · {sk.games.toLocaleString()}</span>
                                 </div>
                               ))}
+                            </div>
+                          )}
+                          </div>
+                          {r.spells?.length ? (
+                            <>
+                              <p class="mini-h">Summoner spells</p>
+                              {r.spells.slice(0, 2).map((sp, si) => (
+                                <div class={`alt-row ${si ? 'alt' : ''}`}>
+                                  <span class="sp-icons">
+                                    {sp.key.split(',').map((id) => spellById.get(id) && (
+                                      <img src={img.spell(version, spellById.get(id)!.image.full)} alt={spellById.get(id)!.name} title={spellById.get(id)!.name} width="26" height="26" loading="lazy" />
+                                    ))}
+                                  </span>
+                                  <span class={`wr ${wrClass(sp.winRate)}`}>{pct(sp.winRate)} WR{sp.games < LOW && <span class="lowss" title="Fewer than 100 games: win rate may be inflated by the small sample size">*</span>}</span>
+                                  <span class="muted small">{pct(sp.games / r.games)} pick · {sp.games.toLocaleString()}</span>
+                                </div>
+                              ))}
+                            </>
+                          ) : (
+                            <>
+                              <p class="mini-h">Summoner spells</p>
+                              <p class="muted small">Collecting: shows up after the next data update.</p>
                             </>
                           )}
                         </div>

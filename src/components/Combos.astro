@@ -32,9 +32,6 @@ const abilities = [
   { k: 'P', name: champ.passive.name, icon: img.passive(version, champ.passive.image.full) },
   ...champ.spells.map((sp, i) => ({ k: KEYS[i], name: sp.name, icon: img.spell(version, sp.image.full) })),
 ].filter((a) => video(a.k));
-// a combo's clips in order (repeats removed), for "Watch combo"
-const clips = (seq: string) => [...new Set(steps(seq).flat().map((t) => t.key).filter((k) => video(k)))]
-  .map((k) => ({ k, src: video(k), name: k === 'P' ? champ.passive.name : champ.spells[KEYS.indexOf(k)].name }));
 ---
 
 {combos.length > 0 && (
@@ -55,9 +52,6 @@ const clips = (seq: string) => [...new Set(steps(seq).flat().map((t) => t.key).f
         <li class="combo">
           <div class="chead">
             <strong>{name}</strong>
-            {clips(seq).length > 0 && (
-              <button type="button" class="watch" data-clips={JSON.stringify(clips(seq))}>▶ Watch</button>
-            )}
           </div>
           <div class="seq" aria-label={seq}>
             {steps(seq).map((group, gi) => (
@@ -85,7 +79,7 @@ const clips = (seq: string) => [...new Set(steps(seq).flat().map((t) => t.key).f
       <div class="dlg-head"><strong id="clipTitle"></strong><button type="button" class="x" id="clipClose" aria-label="Close">✕</button></div>
       <video id="clipVid" muted playsinline autoplay preload="auto"></video>
       <div class="steps" id="clipSteps"></div>
-      <p class="muted small">Riot's ability preview clips, played in order. Click a step to jump to it.</p>
+      <p class="muted small">Riot's ability preview clip.</p>
     </dialog>
     <p class="muted small note">"+" means press together (or during the previous cast). Combos are community knowledge and can change when a champion is updated.</p>
   </section>
@@ -111,7 +105,7 @@ const clips = (seq: string) => [...new Set(steps(seq).flat().map((t) => t.key).f
     vid.addEventListener('ended', () => (list.length > 1 ? play(at + 1) : (vid.currentTime = 0, vid.play())));
     document.querySelectorAll<HTMLButtonElement>('[data-clips]').forEach((b) => b.addEventListener('click', () => {
       list = JSON.parse(b.dataset.clips!);
-      title.textContent = b.closest('.combo')?.querySelector('strong')?.textContent ?? list[0].name;
+      title.textContent = list[0].name;
       stepsEl.innerHTML = list.map((c, j) => `<button type="button" data-i="${j}"><b>${c.k}</b> ${c.name}</button>`).join('<span>›</span>');
       stepsEl.hidden = list.length < 2;
       dlg.showModal();
@@ -132,8 +126,6 @@ const clips = (seq: string) => [...new Set(steps(seq).flat().map((t) => t.key).f
   .pv .play { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 0.8rem; background: #0006; border-radius: 6px; opacity: 0; transition: opacity 0.15s; line-height: 1; }
   .pv:hover .play, .pv:focus-visible .play { opacity: 1; }
   .chead { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
-  .watch { font: inherit; font-size: 0.75rem; padding: 0.2rem 0.6rem; border-radius: 999px; cursor: pointer; color: var(--accent); background: rgba(200, 170, 110, 0.08); border: 1px solid #785a28; }
-  .watch:hover { background: rgba(200, 170, 110, 0.18); color: #f0e6d2; }
   #clipDlg { width: min(720px, 94vw); padding: 0.8rem 1rem 1rem; background: #0b0e14; color: var(--text); border: 1px solid #c8aa6e; border-radius: 10px; }
   #clipDlg::backdrop { background: rgba(0, 0, 0, 0.7); }
   .dlg-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.6rem; }

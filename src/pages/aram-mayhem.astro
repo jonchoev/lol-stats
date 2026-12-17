@@ -39,6 +39,7 @@ const MAPS = [
   },
   {
     name: "Koeshin's Crossing",
+    bg: '/maps/koeshin.webp',
     place: 'Ionia',
     points: [
       'The newest ARAM map, added with Mayhem.',
@@ -201,7 +202,7 @@ const MAPS = [
     </p>
     <div class="maps">
       {MAPS.map((m) => (
-        <article class="map">
+        <article class={`map ${(m as { bg?: string }).bg ? 'has-bg' : ''}`} style={(m as { bg?: string }).bg ? `--map-bg:url(${(m as { bg?: string }).bg})` : undefined}>
           <h2>{m.name} <span class="muted small">{m.place}</span></h2>
           <ul>{m.points.map((p) => <li>{p}</li>)}</ul>
         </article>
@@ -354,6 +355,14 @@ const MAPS = [
   .geff { font-size: 0.9rem; line-height: 1.45; color: #cfd4dd; }
   .maps { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 0.9rem; margin: 0.75rem 0 1rem; }
   .map { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.2rem; }
+  /* map art behind the text, darkened toward the text side so it stays readable */
+  .map.has-bg {
+    background:
+      linear-gradient(90deg, rgba(14, 17, 23, 0.9) 0%, rgba(14, 17, 23, 0.68) 55%, rgba(14, 17, 23, 0.25) 100%),
+      var(--map-bg) center / cover no-repeat, var(--panel);
+    border-color: #785a28;
+  }
+  .map.has-bg li { color: #e6e8ee; text-shadow: 0 1px 2px #000; }
   .map h2 { margin: 0 0 0.6rem; font-size: 1.15rem; display: flex; gap: 0.6rem; align-items: baseline; }
   .map ul { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.45rem; color: #cfd4dd; font-size: 0.92rem; line-height: 1.5; }
   a { color: var(--accent); }

@@ -1,0 +1,173 @@
+---
+// Champion grid styled like the client's champ select (same look as the home page list), without lanes.
+// Used by Arena and ARAM: Mayhem. Each tile links to that mode's champion guide.
+export interface CsChamp { id: string; name: string; img: string; href: string; games?: number; score?: number; badge?: string }
+interface Props { title: string; champs: CsChamp[]; sorts?: [string, string][]; note?: string }
+const { title, champs, sorts = [['name', 'Sort By Name'], ['games', 'Sort By Popularity']], note } = Astro.props;
+---
+
+<section class="cs" data-cs>
+  <div class="cs-head">
+    <h2 class="h1">{title}</h2>
+    {note && <p class="note">{note}</p>}
+  </div>
+  <div class="cs-panel">
+    <span class="arc l" aria-hidden="true"></span>
+    <span class="arc r" aria-hidden="true"></span>
+    <div class="cs-bar">
+      <div class="cs-tools">
+        <label class="cs-sort">
+          <span class="sr">Sort by</span>
+          <select data-sort>
+            {sorts.map(([v, l]) => <option value={v}>{l}</option>)}
+          </select>
+        </label>
+        <label class="cs-search">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2.4" fill="none"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.4"/></svg>
+          <input data-search type="search" placeholder="Search" autocomplete="off" aria-label="Search champions" />
+        </label>
+      </div>
+    </div>
+    <ul class="grid" data-grid>
+      {champs.map((c) => (
+        <li data-name={c.name.toLowerCase().replace(/[^a-z0-9]/g, '')} data-games={c.games ?? 0} data-score={c.score ?? 0}>
+          <a href={c.href}>
+            <span class="frame">
+              <img src={c.img} alt="" width="64" height="64" loading="lazy" decoding="async" />
+              {c.badge && <span class={`badge t-${c.badge}`}>{c.badge}</span>}
+            </span>
+            <span class="cname">{c.name}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+    <p class="none" data-none hidden>No champions match.</p>
+  </div>
+</section>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>('[data-cs]')) {
+    const search = root.querySelector<HTMLInputElement>('[data-search]')!;
+    const sort = root.querySelector<HTMLSelectElement>('[data-sort]')!;
+    const grid = root.querySelector<HTMLElement>('[data-grid]')!;
+    const items = [...grid.querySelectorAll<HTMLLIElement>('li')];
+    const apply = () => {
+      const q = search.value.toLowerCase().replace(/[^a-z0-9]/g, '');
+      items.forEach((li) => (li.hidden = !!q && !li.dataset.name!.includes(q)));
+      root.querySelector<HTMLElement>('[data-none]')!.hidden = items.some((li) => !li.hidden);
+    };
+    const order = () => {
+      const k = sort.value;
+      grid.append(...[...items].sort((a, b) => k === 'name' ? a.dataset.name!.localeCompare(b.dataset.name!)
+        : Number(b.dataset[k]) - Number(a.dataset[k]) || a.dataset.name!.localeCompare(b.dataset.name!)));
+    };
+    search.addEventListener('input', apply);
+    search.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { const a = items.find((li) => !li.hidden)?.querySelector('a'); if (a) location.href = a.href; }
+    });
+    sort.addEventListener('change', order);
+  }
+</script>
+
+<style>
+  .cs {
+    --gold: #c8aa6e; --gold-dim: #785a28; --gold-light: #f0e6d2; --ink: #a09b8c;
+    position: relative; isolation: isolate; overflow: hidden; padding: 1.4rem 1.5rem 1.75rem;
+    /* soft edges: the panel fades out instead of ending on a hard border */
+    background: none; border: 0;
+  }
+  .cs::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: rgba(1, 10, 19, 0.6);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent), linear-gradient(180deg, transparent, #000 9%, #000 91%, transparent);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent), linear-gradient(180deg, transparent, #000 9%, #000 91%, transparent);
+    mask-composite: intersect;
+  }
+  .cs-head { text-align: center; margin-bottom: 0.9rem; }
+  .h1 {
+    margin: 0; font-family: 'Beaufort for LOL', Georgia, 'Times New Roman', serif; font-weight: 800;
+    font-size: clamp(1.4rem, 3.4vw, 2.2rem); letter-spacing: 0.04em; text-transform: uppercase; color: #f0f0f0;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  }
+  .num {
+    margin: 0.1rem 0 0; font-family: 'Beaufort for LOL', Georgia, serif; font-weight: 700; font-size: clamp(1.6rem, 4vw, 2.6rem);
+    line-height: 1.05; color: #f0f0f0; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  }
+
+  /* the scrolling champion panel with gold arcs on each side */
+  .cs-panel { position: relative; max-width: none; margin: 0 auto; padding: 0 2.6rem; }
+  .arc {
+    position: absolute; top: -40px; bottom: -40px; width: 140px; pointer-events: none;
+    border: 2px solid rgba(200, 170, 110, 0.55); border-radius: 50%;
+    box-shadow: 0 0 10px rgba(200, 170, 110, 0.15);
+  }
+  .arc.l { left: -6px; clip-path: inset(0 75% 0 0); }
+  .arc.r { right: -6px; clip-path: inset(0 0 0 75%); }
+  .arc::before {
+    content: ''; position: absolute; top: 50%; width: 8px; height: 8px; margin-top: -4px;
+    background: var(--gold); transform: rotate(45deg);
+  }
+  .arc.l::before { left: -5px; }
+  .arc.r::before { right: -5px; }
+
+  .cs-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.7rem; }
+  .cs-tools { display: flex; gap: 0.5rem; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .cs-sort select {
+    appearance: none; height: 26px; padding: 0 1.6rem 0 0.6rem; font-size: 0.78rem; color: #cdbe91; cursor: pointer;
+    background: #1e2328 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='12'%3E%3Cpath d='M1 5l4-4 4 4M1 7l4 4 4-4' stroke='%23c8aa6e' fill='none' stroke-width='1.4'/%3E%3C/svg%3E") right 0.5rem center no-repeat;
+    border: 1px solid var(--gold-dim); border-radius: 0;
+  }
+  .cs-sort select:focus-visible { outline: 1px solid var(--gold); }
+  .cs-search {
+    display: flex; align-items: center; gap: 0.4rem; width: 210px; height: 26px; padding: 0 0.5rem;
+    background: rgba(1, 10, 19, 0.85); border: 1px solid #3c3c41; color: #5b5a56;
+  }
+  .cs-search:focus-within { border-color: var(--gold-dim); color: var(--gold); }
+  .cs-search input { flex: 1; min-width: 0; border: 0; outline: 0; padding: 0; background: transparent; color: var(--gold-light); font-size: 0.8rem; }
+  .cs-search input::placeholder { color: #5b5a56; }
+
+  .grid {
+    list-style: none; margin: 0; padding: 0.9rem 0.6rem 1rem;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 0.85rem 0.3rem;
+    height: min(66vh, 640px); overflow-y: auto; overscroll-behavior: contain;
+    background: linear-gradient(90deg, rgba(1, 10, 19, 0.1), rgba(1, 10, 19, 0.5) 8%, rgba(1, 10, 19, 0.5) 92%, rgba(1, 10, 19, 0.1)); border-block: 1px solid; border-inline: 0; border-image: linear-gradient(90deg, transparent, rgba(200, 170, 110, 0.45) 20%, rgba(200, 170, 110, 0.45) 80%, transparent) 1;
+    scrollbar-width: thin; scrollbar-color: #785a28 rgba(1, 10, 19, 0.6);
+  }
+  .grid::-webkit-scrollbar { width: 6px; }
+  .grid::-webkit-scrollbar-track { background: rgba(1, 10, 19, 0.6); }
+  .grid::-webkit-scrollbar-thumb { background: #785a28; }
+  .grid li[hidden] { display: none; }
+  .grid a { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; text-decoration: none; }
+  .frame {
+    display: block; width: 64px; height: 64px; padding: 2px; overflow: hidden;
+    border: 1px solid #1e2328; border-radius: 2px; transition: border-color 0.12s, box-shadow 0.12s;
+  }
+  .frame img { display: block; width: 100%; height: 100%; transform: scale(1.1); clip-path: inset(4.5%); }
+  .cname { font-size: 0.74rem; text-align: center; color: #cdcac0; line-height: 1.15; }
+  .grid a:hover .frame, .grid a:focus-visible .frame {
+    border: 2px solid var(--gold); border-radius: 8px; padding: 1px;
+    box-shadow: 0 0 10px rgba(200, 170, 110, 0.45), inset 0 0 0 1px rgba(1, 10, 19, 0.8);
+  }
+  .grid a:hover .frame img, .grid a:focus-visible .frame img { filter: brightness(1.1); border-radius: 5px; }
+  .grid a:hover .cname { color: var(--gold-light); }
+  .none { text-align: center; color: var(--ink); margin: 1rem 0 0; }
+  @media (width <= 600px) {
+    .cs { padding: 1rem 0.5rem 1.25rem; }
+    .cs-panel { padding: 0 0.4rem; }
+    .arc { display: none; }
+    .cs-bar { justify-content: center; }
+    .cs-tools { flex: 1 1 100%; }
+    .cs-tools { min-width: 0; }
+    .cs-search { flex: 1; width: auto; min-width: 0; }
+    .cs-sort select { max-width: 42vw; }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); height: 62vh; }
+    .frame { width: 56px; height: 56px; }
+  }
+
+  .cs-bar { justify-content: flex-end; }
+  .note { margin: 0.35rem 0 0; color: var(--ink); font-size: 0.85rem; }
+  .frame { position: relative; }
+  .badge { position: absolute; right: 1px; bottom: 1px; min-width: 18px; padding: 0 3px; font-size: 0.65rem; font-weight: 800; line-height: 15px; text-align: center; background: #010a13e6; border: 1px solid #785a28; color: #f0e6d2; }
+  .badge.t-S { color: #ff8f5a; } .badge.t-A { color: #e0b050; } .badge.t-B { color: #6fdc8c; } .badge.t-C { color: #7fb4ff; } .badge.t-D, .badge.t-F { color: #a09b8c; }
+</style>

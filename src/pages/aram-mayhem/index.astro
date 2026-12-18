@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import ChampSelect from '../../components/ChampSelect.astro';
 import { getChampions, latestVersion, img } from '../../lib/ddragon';
 import { MAYHEM_AUGMENTS, HEADLINERS, type MayhemFile } from '../../lib/mayhem';
 
@@ -8,6 +9,11 @@ const file = files['../../data/mayhem/na1.json']?.default;
 const sum = file && (file.current.matches >= 100 || file.current.matches >= (file.previous?.matches ?? 0)) ? file.current : file?.previous ?? null;
 const [champions, version] = await Promise.all([getChampions(), latestVersion()]);
 const champ = Object.fromEntries(champions.map((c) => [c.id, c]));
+const csChamps = champions.map((c) => {
+  const st = (sum as any)?.champs?.[c.id];
+  const g = st?.games ?? 0; const w = st?.wins ?? (st?.winRate != null ? st.winRate * g : 0);
+  return { id: c.id, name: c.name, img: img.champion(version, c.image.full), href: `/aram-mayhem/${c.id}`, games: g, score: g ? (w + 5) / (g + 10) : 0 };
+});
 const augs = MAYHEM_AUGMENTS;
 const augById = new Map(augs.map((a) => [a.id, a]));
 const pct = (n: number, d = 1) => `${(n * 100).toFixed(d)}%`;
@@ -63,21 +69,7 @@ const MAPS = [
   </div>
 
   <section id="champs" class="pane">
-    <div class="cg-bar">
-      <input id="cgSearch" type="search" placeholder="Search champions…" autocomplete="off" aria-label="Search champions" />
-      <span class="muted small">Pick a champion for its Mayhem build: items, augments by rarity with a tier list, and summoner spells.</span>
-    </div>
-    <ul class="cgrid" id="cgrid">
-      {champions.map((c) => (
-        <li data-name={c.name.toLowerCase().replace(/[^a-z0-9]/g, '')}>
-          <a href={`/aram-mayhem/${c.id}`}>
-            <img src={img.champion(version, c.image.full)} alt="" width="64" height="64" loading="lazy" decoding="async" />
-            <span>{c.name}</span>
-          </a>
-        </li>
-      ))}
-    </ul>
-    <p class="muted" id="cgNone" hidden>No champions match.</p>
+    <ChampSelect title="Champions" champs={csChamps} sorts={[['name', 'Sort By Name'], ['score', 'Sort By Win Rate'], ['games', 'Sort By Popularity']]} note="Pick a champion for its Mayhem build: items, augments by rarity with a tier list, and summoner spells." />
   </section>
 
   <section id="augs" class="pane" hidden>
@@ -268,20 +260,7 @@ const MAPS = [
   sortSel.addEventListener('change', apply);
 </script>
 
-<script>
-  const cs = document.getElementById('cgSearch') as HTMLInputElement | null;
-  if (cs) {
-    const lis = [...document.querySelectorAll<HTMLLIElement>('#cgrid li')];
-    cs.addEventListener('input', () => {
-      const q = cs.value.toLowerCase().replace(/[^a-z0-9]/g, '');
-      lis.forEach((li) => (li.hidden = !!q && !li.dataset.name!.includes(q)));
-      document.getElementById('cgNone')!.hidden = lis.some((li) => !li.hidden);
-    });
-    cs.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { const a = lis.find((li) => !li.hidden)?.querySelector('a'); if (a) location.href = a.href; }
-    });
-  }
-</script>
+
 
 <style>
   .cg-bar { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin: 0.4rem 0 1rem; }

@@ -2,6 +2,7 @@
 import Base from '../layouts/Base.astro';
 import { getChampions, latestVersion, img } from '../lib/ddragon';
 import AugCard from '../components/AugCard.astro';
+import ChampSelect from '../components/ChampSelect.astro';
 import { GUESTS } from '../data/guests';
 import { ARENA_PERKS } from '../data/arenaChamps';
 import { getArenaAugments, getPrismaticItems, arenaTiers, CHAMPION_AUGMENTS, SYNERGIES, isQuest, type ArenaFile } from '../lib/arena';
@@ -33,13 +34,20 @@ const catsOf = (id: number, name: string) =>
   [cursedIds.has(id) && 'cursed', champOnly.has(id) && 'champ', synergyIds.has(id) && 'synergy', isQuest(name) && 'quest', guestIds.has(id) && 'guest'].filter(Boolean).join(' ');
 
 const card = { sum, totalPicks, champ, version };
+const rowBy = Object.fromEntries(rows.map((r) => [r.champ, r]));
+const allGames = sum?.champs ?? {};
+const csChamps = champions.map((c) => ({
+  id: c.id, name: c.name, img: img.champion(version, c.image.full), href: `/arena/${c.id}`,
+  games: allGames[c.id]?.games ?? 0, score: rowBy[c.id] ? 7 - rowBy[c.id].score : 0, badge: rowBy[c.id]?.tier,
+}));
 ---
 
 <Base title="Arena" description="Arena champion tier list and every Arena augment, with average placements.">
   <div class="top">
     <h1>Arena</h1>
     <div class="tabs" id="tabs">
-      <button class="tab active" data-tab="champs">Champion tier list</button>
+      <button class="tab active" data-tab="clist">Champions</button>
+      <button class="tab" data-tab="champs">Champion tier list</button>
       <button class="tab" data-tab="augs">Augments</button>
       <button class="tab" data-tab="items">Prismatic items</button>
       <button class="tab" data-tab="select">Champ select &amp; perks</button>
@@ -47,7 +55,11 @@ const card = { sum, totalPicks, champ, version };
     </div>
   </div>
 
-  <section id="champs" class="pane">
+  <section id="clist" class="pane">
+    <ChampSelect title="Champions" champs={csChamps} sorts={[['name', 'Sort By Name'], ['score', 'Sort By Tier'], ['games', 'Sort By Popularity']]} note="Pick a champion for its Arena guide: placement, best augments and special perks." />
+  </section>
+
+  <section id="champs" class="pane" hidden>
     {!sum || rows.length === 0 ? (
       <p class="panel muted">
         No Arena games collected yet. The tier list fills in as Arena games are sampled alongside ranked games
@@ -81,7 +93,7 @@ const card = { sum, totalPicks, champ, version };
                   <td class="num muted">{i + 1}</td>
                   <td><span class={`tier t-${r.tier}`}>{r.tier}</span></td>
                   <td>
-                    <a class="champ" href={`/champions/${r.champ}`}>
+                    <a class="champ" href={`/arena/${r.champ}`}>
                       {champ[r.champ] && <img src={img.champion(version, champ[r.champ].image.full)} alt="" width="32" height="32" loading="lazy" />}
                       {champ[r.champ]?.name ?? r.champ}
                     </a>
@@ -317,7 +329,7 @@ const card = { sum, totalPicks, champ, version };
     if (!b) return;
     document.querySelectorAll('#tabs .tab').forEach((t) => t.classList.toggle('active', t === b));
     document.querySelectorAll<HTMLElement>('.pane').forEach((p) => (p.hidden = p.id !== b.dataset.tab));
-    history.replaceState(null, '', b.dataset.tab === 'champs' ? location.pathname : `#${b.dataset.tab === 'augs' ? 'augments' : b.dataset.tab}`);
+    history.replaceState(null, '', b.dataset.tab === 'clist' ? location.pathname : `#${b.dataset.tab === 'augs' ? 'augments' : b.dataset.tab === 'champs' ? 'tiers' : b.dataset.tab}`);
   });
   if (location.hash === '#select' || location.hash === '#perks') {
     (document.querySelector('[data-tab="select"]') as HTMLElement)?.click();
@@ -329,6 +341,7 @@ const card = { sum, totalPicks, champ, version };
     document.querySelectorAll<HTMLElement>('#itemList .pitem').forEach((li) => (li.hidden = !!q && !(li.dataset.text ?? '').includes(q)));
   });
   if (location.hash === '#augments') (document.querySelector('[data-tab="augs"]') as HTMLElement)?.click();
+  if (location.hash === '#tiers') (document.querySelector('[data-tab="champs"]') as HTMLElement)?.click();
   if (location.hash === '#guests') (document.querySelector('[data-tab="guests"]') as HTMLElement)?.click();
 
   const list = document.getElementById('augList');

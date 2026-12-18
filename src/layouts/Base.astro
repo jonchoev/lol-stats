@@ -46,9 +46,12 @@ const cur = (h: string) => (h === '/' ? here === '/' || here.startsWith('/champi
     </header>
     <main>
       {buildTab && (
-        <nav class="build-tabs" aria-label="Builds pages">
-          {BUILD_TABS.map(([h, label]) => <a href={h === '/vs' ? '/vs/' : h} aria-current={h === buildTab ? 'page' : undefined}>{label}</a>)}
-        </nav>
+        <div class="page-top">
+          <h1>Builds</h1>
+          <nav class="build-tabs" aria-label="Builds pages">
+            {BUILD_TABS.map(([h, label]) => <a href={h === '/vs' ? '/vs/' : h} aria-current={h === buildTab ? 'page' : undefined}>{label}</a>)}
+          </nav>
+        </div>
       )}
       <slot />
     </main>
@@ -305,10 +308,12 @@ const cur = (h: string) => (h === '/' ? here === '/' || here.startsWith('/champi
   }
   main { max-width: 1240px; margin: 0 auto; padding: 1.5rem; }
   /* Builds switch: one pill per Builds page, the current one lit */
-  main nav.build-tabs { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 0.4rem; padding: 0; margin: -0.5rem 0 1rem; }
+  /* same title-plus-pills row as Arena, Tier List and ARAM: Mayhem */
+  .page-top { display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; }
+  main nav.build-tabs { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 0.4rem; padding: 0; }
   main nav.build-tabs a {
     background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 999px;
-    padding: 0.3rem 0.85rem; font-size: 0.92rem; text-decoration: none;
+    padding: 0.35rem 0.85rem; line-height: 1.5; text-decoration: none;
   }
   main nav.build-tabs a:hover { border-color: #785a28; }
   main nav.build-tabs a[aria-current='page'] { border-color: var(--accent); color: var(--accent); }

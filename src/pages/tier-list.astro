@@ -20,7 +20,17 @@ const updated = data ? new Date(data.updated).toLocaleString('en-US', { month: '
 <Base title="Tier list" description="Champion tier list for the current patch: win rate, pick rate, ban rate and counters.">
   <div class="top">
     <h1>Tier list</h1>
-    {data && <span class="muted">Patch {data.patch} · {data.region.toUpperCase()} Emerald+ ranked solo queue</span>}
+    {data && rows.length > 0 && (
+    <div class="roles" id="roles">
+      <button class="role active" data-role="">All Roles</button>
+      {ROLE_ORDER.map((r) => (
+        <button class="role" data-role={r}>
+          <img src={`/roles/${r.toLowerCase()}.webp`} alt="" width="16" height="16" />
+          {ROLE_NAMES[r]}
+        </button>
+      ))}
+    </div>
+    )}
   </div>
 
   {!data || rows.length === 0 ? (
@@ -28,15 +38,7 @@ const updated = data ? new Date(data.updated).toLocaleString('en-US', { month: '
   ) : (
     <>
       <div class="filters">
-        <div class="roles" id="roles">
-          <button class="role active" data-role="">All roles</button>
-          {ROLE_ORDER.map((r) => (
-            <button class="role" data-role={r}>
-              <img src={`/roles/${r.toLowerCase()}.webp`} alt="" width="18" height="18" />
-              {ROLE_NAMES[r]}
-            </button>
-          ))}
-        </div>
+        {data && <span class="muted">Patch {data.patch} · {data.region.toUpperCase()} Emerald+ ranked solo queue</span>}
         <input id="search" type="search" placeholder="Search champions…" autocomplete="off" />
       </div>
 
@@ -114,12 +116,12 @@ const updated = data ? new Date(data.updated).toLocaleString('en-US', { month: '
 <style>
   .lowss { color: #e0b050; font-weight: 700; margin-left: 0.1rem; cursor: help; }
   .low-note { font-style: italic; }
-  .top { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+  .top { display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; }
   .filters { display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0.5rem 0 1rem; }
   .roles { display: flex; gap: 0.4rem; flex-wrap: wrap; }
   .role {
     display: inline-flex; align-items: center; gap: 0.35rem; background: var(--panel); color: var(--text);
-    border: 1px solid var(--border); border-radius: 999px; padding: 0.35rem 0.8rem; cursor: pointer; font: inherit;
+    border: 1px solid var(--border); border-radius: 999px; padding: 0.35rem 0.85rem; cursor: pointer; font: inherit;
   }
   .role.active { border-color: var(--accent); color: var(--accent); }
   #search { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.45rem 0.7rem; font: inherit; }

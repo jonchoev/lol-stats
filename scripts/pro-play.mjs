@@ -85,7 +85,8 @@ export async function lookups() {
   }
   const rune = new Map(), tree = new Map();
   for (const t of runes) for (const s of t.slots) for (const r of s.runes) { rune.set(norm(r.name), r.id); tree.set(r.id, t.id); }
-  const spell = new Map(Object.values(spells.data).map((s) => [norm(s.name), s.key]));
+  // skip the legacy "_Jade" copies (old art, same names)
+  const spell = new Map(Object.entries(spells.data).filter(([id]) => !/_Jade$/.test(id)).map(([, s]) => [norm(s.name), s.key]));
   return { v, norm, champ, item, rune, tree, spell };
 }
 

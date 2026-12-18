@@ -150,7 +150,13 @@ export async function getSummonerSpells(): Promise<{ key: string; name: string; 
   const data = await getJson<{ data: Record<string, { key: string; name: string; image: { full: string } }> }>(
     `${BASE}/cdn/${v}/data/${LANG}/summoner.json`,
   );
-  return Object.values(data.data);
+  // Data Dragon also lists "_Jade" copies of the spells (a legacy mode) with the old classic art.
+  // Keep the real spells, and point each Jade id at the matching real spell so old ids still get today's icon.
+  const all = Object.entries(data.data);
+  const real = all.filter(([id]) => !/_Jade$/.test(id)).map(([, s]) => s);
+  const byName = new Map(real.map((s) => [s.name, s]));
+  const alias = all.filter(([id]) => /_Jade$/.test(id)).flatMap(([, s]) => { const r = byName.get(s.name); return r ? [{ ...r, key: s.key }] : []; });
+  return [...real, ...alias];
 }
 
 export const profileIcon = (v: string, id: number) => `${BASE}/cdn/${v}/img/profileicon/${id}.png`;

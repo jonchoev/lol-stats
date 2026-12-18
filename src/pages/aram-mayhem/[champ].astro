@@ -4,6 +4,7 @@
 import Base from '../../layouts/Base.astro';
 import { getChampions, getChampion, getAllItems, getSummonerSpells, latestVersion, img } from '../../lib/ddragon';
 import { MAYHEM_AUGMENTS, type MayhemFile } from '../../lib/mayhem';
+import AugTiers from '../../components/AugTiers.astro';
 
 export async function getStaticPaths() {
   return (await getChampions()).map((c) => ({ params: { champ: c.id } }));
@@ -43,6 +44,21 @@ const byRarity = ['Prismatic', 'Gold', 'Silver'].map((rarity) => {
   return { rarity, tiers, count: list.length };
 });
 const games = data?.games ?? 0;
+// every augment of each rarity for the searchable tier lists; ones without games go last
+const statBy = new Map((data?.allAugs ?? []).map(([aid, g, w]) => [aid, { g, w }]));
+const tierOf = (d: number) => TIERS.find(([, min]) => d >= min)![0];
+const sections = ['Prismatic', 'Gold', 'Silver'].map((rarity) => ({
+  rarity,
+  rows: MAYHEM_AUGMENTS.filter((a) => a.rarity === rarity).map((a) => {
+    const st = statBy.get(a.id);
+    const adj = st ? (st.w + PRIOR * base) / (st.g + PRIOR) : 0;
+    return {
+      id: a.id, name: a.name, desc: a.desc, icon: a.icon, games: st?.g ?? 0,
+      tier: st ? tierOf(adj - base) : null, score: st ? adj - base : -9,
+      stat: st ? pct(st.w / st.g) : '', statClass: st ? wrClass(st.w / st.g) : '', low: !!st && st.g < LOW,
+    };
+  }),
+}));
 const itemImg = (iid: string) => img.item(version, items[iid]?.image.full ?? `${iid}.png`);
 ---
 
@@ -112,35 +128,16 @@ const itemImg = (iid: string) => img.item(version, items[iid]?.image.full ?? `${
         ) : <p class="muted small">Collecting: shows up after the next data update.</p>}
       </section>
 
-      <section class="panel">
-        <h2>Augment tier list</h2>
-        <p class="muted small sub">
-          Graded by win rate compared with {champ.name}'s average ({pct(base)}), pulled toward that average when an augment has
-          few games. Hover an augment for its description and numbers.
-        </p>
-        {byRarity.map((r) => (
-          <div class={`rar r-${r.rarity}`}>
-            <h3>{r.rarity}</h3>
-            {r.tiers.length ? r.tiers.map((t) => (
-              <div class="trow">
-                <span class={`tier t-${t.t}`}>{t.t}</span>
-                <div class="augs">
-                  {t.list.map((x) => (
-                    <span class="aug" title={`${x.a!.name}: ${pct(x.wr)} win rate in ${x.g} games${x.g < LOW ? ' (small sample)' : ''}\n${x.a!.desc}`}>
-                      <img src={x.a!.icon} alt="" width="40" height="40" loading="lazy" />
-                      <span class="an">{x.a!.name}</span>
-                      <span class={`aw ${wrClass(x.wr)}`}>{pct(x.wr, 0)}{x.g < LOW && '*'}</span>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )) : <p class="muted small">Not enough games with {r.rarity} augments yet.</p>}
-          </div>
-        ))}
-        <p class="low-note">* Fewer than 100 games: the win rate may be inflated (or deflated) by the small sample size.</p>
-      </section>
     </>
   )}
+  <section class="panel">
+    <h2>Augments by tier</h2>
+    <p class="muted small sub">
+      Every augment, ranked by {champ.name}'s win rate with it compared with {champ.name}'s average{data ? ` (${pct(base)})` : ''}, pulled toward
+      that average when an augment has few games. ARAM has no placements, so this uses win rate. Ones nobody has taken on {champ.name} yet are listed last.
+    </p>
+    <AugTiers sections={sections} statLabel="win rate" />
+  </section>
 </Base>
 
 <style>

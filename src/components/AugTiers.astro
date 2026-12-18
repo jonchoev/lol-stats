@@ -1,0 +1,70 @@
+---
+// Every augment of each rarity, ranked by tier, with a search box per rarity.
+// Used by the Arena and ARAM: Mayhem champion guides.
+export interface AugRow { id: number; name: string; desc: string; icon: string; tier: string | null; score: number; stat: string; statClass?: string; games: number; low?: boolean }
+interface Props { sections: { rarity: string; rows: AugRow[] }[]; statLabel: string }
+const { sections, statLabel } = Astro.props;
+const ORDER = ['S', 'A', 'B', 'C', 'D'];
+const sorted = (rows: AugRow[]) => [...rows].sort((a, b) =>
+  (a.tier ? ORDER.indexOf(a.tier) : 9) - (b.tier ? ORDER.indexOf(b.tier) : 9) || b.score - a.score || a.name.localeCompare(b.name));
+---
+
+<div class="at">
+  {sections.map((s) => (
+    <section class={`at-sec r-${s.rarity}`} data-at>
+      <div class="at-head">
+        <h3>{s.rarity} <span class="muted">· {s.rows.length}</span></h3>
+        <input type="search" placeholder={`Search ${s.rarity} augments…`} aria-label={`Search ${s.rarity} augments`} data-at-q autocomplete="off" />
+      </div>
+      <ol class="at-list">
+        {sorted(s.rows).map((r) => (
+          <li data-q={`${r.name} ${r.desc}`.toLowerCase()}>
+            <span class={`tier t-${r.tier ?? 'none'}`}>{r.tier ?? '–'}</span>
+            <img src={r.icon} alt="" width="36" height="36" loading="lazy" />
+            <span class="at-t"><strong>{r.name}</strong><span class="at-d">{r.desc}</span></span>
+            <span class="at-s">
+              {r.games ? <strong class={r.statClass}>{r.stat}{r.low && <span class="lowss" data-tip="Few games: may be off because of the small sample size">*</span>}</strong> : <strong class="muted">–</strong>}
+              <span class="muted small">{r.games ? `${statLabel} · ${r.games} games` : 'No games yet'}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p class="muted small at-none" hidden>No {s.rarity} augments match.</p>
+    </section>
+  ))}
+</div>
+
+<script>
+  for (const sec of document.querySelectorAll<HTMLElement>('[data-at]')) {
+    const q = sec.querySelector<HTMLInputElement>('[data-at-q]')!;
+    const lis = [...sec.querySelectorAll<HTMLLIElement>('li')];
+    q.addEventListener('input', () => {
+      const v = q.value.trim().toLowerCase();
+      lis.forEach((li) => (li.hidden = !!v && !li.dataset.q!.includes(v)));
+      sec.querySelector<HTMLElement>('.at-none')!.hidden = lis.some((li) => !li.hidden);
+    });
+  }
+</script>
+
+<style>
+  .at { display: flex; flex-direction: column; gap: 1.1rem; }
+  .at-sec { border: 1px solid var(--border); border-left-width: 3px; border-radius: 8px; padding: 0.7rem 0.8rem; background: #151a25; }
+  .r-Prismatic { border-left-color: #d59cf5; } .r-Gold { border-left-color: #e8c15a; } .r-Silver { border-left-color: #c7d0dc; }
+  .at-head { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
+  .at-head h3 { margin: 0; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.08em; }
+  .r-Prismatic h3 { color: #d59cf5; } .r-Gold h3 { color: #e8c15a; } .r-Silver h3 { color: #c7d0dc; }
+  .at-head h3 .muted { text-transform: none; letter-spacing: 0; font-weight: 500; }
+  .at-head input { font: inherit; font-size: 0.85rem; color: var(--text); background: #0f131c; border: 1px solid var(--border); border-radius: 6px; padding: 0.35rem 0.6rem; width: min(260px, 100%); }
+  .at-list { list-style: none; margin: 0; padding: 0 0.3rem 0 0; max-height: 460px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.3rem; scrollbar-width: thin; }
+  .at-list li { display: grid; grid-template-columns: 1.9rem 36px 1fr auto; gap: 0.7rem; align-items: center; padding: 0.35rem 0.45rem; border-radius: 6px; background: #1b2030; }
+  .at-list li[hidden] { display: none; }
+  .at-list img { border-radius: 6px; }
+  .at-t { display: flex; flex-direction: column; min-width: 0; }
+  .at-d { font-size: 0.78rem; color: #a9b1be; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .at-s { display: flex; flex-direction: column; align-items: flex-end; text-align: right; white-space: nowrap; }
+  .tier { display: grid; place-items: center; width: 1.9rem; height: 1.9rem; font-weight: 800; border: 1px solid #785a28; background: #010a13; }
+  .t-S { color: #ff8f5a; } .t-A { color: #e0b050; } .t-B { color: #6fdc8c; } .t-C { color: #7fb4ff; } .t-D { color: #a09b8c; } .t-none { color: #555c6b; border-color: #2a3040; }
+  .good { color: #4ade80; } .ok { color: #d9e36b; } .meh { color: #f0a24a; } .bad { color: #f06b6b; }
+  .lowss { color: #e0b050; font-weight: 800; margin-left: 0.1rem; cursor: help; }
+  .muted { color: var(--muted); } .small { font-size: 0.75rem; }
+</style>

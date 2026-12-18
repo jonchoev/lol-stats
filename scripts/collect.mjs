@@ -526,6 +526,8 @@ function summariseArena(arena) {
         .map(([id, e]) => ({ id: Number(id), ...statOf(e) }))
         .sort((a, b) => a.avgPlace - b.avgPlace)
         .slice(0, 6),
+      // every augment taken on this champion: [id, games, average place], for the guide's full tier lists
+      allAugs: Object.entries(c.augs).map(([id, e]) => [Number(id), e[0], +(e[1] / e[0]).toFixed(3)]),
     };
   }
   // per augment: the champions it does best on (3+ games), for the augment cards

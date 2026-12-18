@@ -4,6 +4,8 @@ import Base from '../../layouts/Base.astro';
 import { getChampions, getChampion, latestVersion, img } from '../../lib/ddragon';
 import { getArenaAugments, arenaTiers, type ArenaFile } from '../../lib/arena';
 import { ARENA_PERKS } from '../../data/arenaChamps';
+import { GUESTS } from '../../data/guests';
+import AugTiers from '../../components/AugTiers.astro';
 
 export async function getStaticPaths() {
   return (await getChampions()).map((c) => ({ params: { champ: c.id } }));
@@ -20,7 +22,26 @@ const rows = sum ? arenaTiers(sum, minGames) : [];
 const rank = rows.findIndex((r) => r.champ === id);
 const row = rank >= 0 ? rows[rank] : null;
 const stat = sum?.champs[id!];
-const augs = (stat?.augs ?? []).filter((a) => augById.has(a.id) && a.games >= 2).sort((a, b) => a.avgPlace - b.avgPlace || b.games - a.games).slice(0, 12);
+// every augment of each rarity, tiered by adjusted average place compared with this champion's average
+const guestIds = new Set(GUESTS.flatMap((g) => g.augments ?? []));
+const champAvg = stat?.avgPlace ?? 3.5;
+const statBy = new Map<number, { games: number; avgPlace: number }>(stat?.allAugs
+  ? stat.allAugs.map(([aid, g, p]) => [aid, { games: g, avgPlace: p }])
+  : (stat?.augs ?? []).map((a) => [a.id, a]));
+const PRIOR = 5;
+const tierOf = (d: number) => (d >= 0.6 ? 'S' : d >= 0.25 ? 'A' : d >= -0.1 ? 'B' : d >= -0.45 ? 'C' : 'D');
+const sections = ['Prismatic', 'Gold', 'Silver'].map((rarity) => ({
+  rarity,
+  rows: augments.filter((a) => a.rarity === rarity && !guestIds.has(a.id)).map((a) => {
+    const st = statBy.get(a.id);
+    const adj = st ? (st.avgPlace * st.games + champAvg * PRIOR) / (st.games + PRIOR) : 0;
+    return {
+      id: a.id, name: a.name, desc: a.desc, icon: a.icon, games: st?.games ?? 0,
+      tier: st ? tierOf(champAvg - adj) : null, score: st ? champAvg - adj : -9,
+      stat: st ? st.avgPlace.toFixed(2) : '', statClass: st ? (st.avgPlace <= 3 ? 'good' : st.avgPlace >= 4 ? 'bad' : '') : '', low: !!st && st.games < 20,
+    };
+  }),
+}));
 const perks = ARENA_PERKS.flatMap((g) => g.perks.filter((p) => p.champ === id).map((p) => ({ ...p, group: g.title })));
 const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
 const LOW = 100;
@@ -59,25 +80,9 @@ const LOW = 100;
   )}
 
   <section class="panel">
-    <h2>Best augments</h2>
-    <p class="muted small sub">Augments taken on {champ.name}, best average placement first.</p>
-    {augs.length ? (
-      <ul class="augs">
-        {augs.map((a) => { const info = augById.get(a.id)!; return (
-          <li class={`r-${info.rarity}`}>
-            <img src={info.icon} alt="" width="40" height="40" loading="lazy" />
-            <span class="t">
-              <strong>{info.name} <span class="muted small">· {info.rarity}</span></strong>
-              <span class="small desc">{info.desc}</span>
-            </span>
-            <span class="pl">
-              <strong class={a.avgPlace <= 3 ? 'good' : a.avgPlace >= 4 ? 'bad' : ''}>{a.avgPlace.toFixed(2)}{a.games < 20 && <span class="lowss" data-tip="Few games: may be off because of the small sample size">*</span>}</strong>
-              <span class="muted small">avg place · {a.games}</span>
-            </span>
-          </li>
-        ); })}
-      </ul>
-    ) : <p class="muted">Not enough games yet. Augments show once {champ.name} has a few Arena games with each one.</p>}
+    <h2>Augments by tier</h2>
+    <p class="muted small sub">Every augment, ranked by {champ.name}'s average placement with it (1 is best) compared with {champ.name}'s overall average{stat ? ` of ${champAvg.toFixed(2)}` : ''}. Augments with few games are pulled toward that average. Ones nobody has taken on {champ.name} yet are listed last.</p>
+    <AugTiers sections={sections} statLabel="avg place" />
   </section>
 </Base>
 
@@ -101,13 +106,4 @@ const LOW = 100;
   .t-S { color: #ff8f5a; } .t-A { color: #e0b050; } .t-B { color: #6fdc8c; } .t-C { color: #7fb4ff; } .t-D, .t-F { color: #a09b8c; }
   .good { color: #4ade80; } .bad { color: #f06b6b; }
   .lowss { color: #e0b050; font-weight: 800; margin-left: 0.1rem; cursor: help; }
-  .augs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-  .augs li { display: grid; grid-template-columns: 40px 1fr auto; gap: 0.8rem; align-items: center; padding: 0.5rem 0.7rem; background: #1b2030; border: 1px solid var(--border); border-radius: 8px; }
-  .augs img { border-radius: 6px; }
-  .augs .t { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
-  .augs .desc { color: #b9c0cc; line-height: 1.4; }
-  .augs .pl { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
-  .r-Prismatic { border-left: 3px solid #d59cf5 !important; }
-  .r-Gold { border-left: 3px solid #e8c15a !important; }
-  .r-Silver { border-left: 3px solid #c7d0dc !important; }
 </style>

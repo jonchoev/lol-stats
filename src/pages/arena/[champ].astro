@@ -1,8 +1,9 @@
 ---
 // Arena guide for one champion: tier and placements, best augments, and any special Arena perk.
 import Base from '../../layouts/Base.astro';
-import { getChampions, getChampion, latestVersion, img } from '../../lib/ddragon';
-import { getArenaAugments, arenaTiers, type ArenaFile } from '../../lib/arena';
+import { getChampions, getChampion, latestVersion, img, getItemNames } from '../../lib/ddragon';
+import StatRunning from '../../components/StatRunning.astro';
+import { getArenaAugments, arenaTiers, getPrismaticItems, type ArenaFile } from '../../lib/arena';
 import { ARENA_PERKS } from '../../data/arenaChamps';
 import { GUESTS } from '../../data/guests';
 import AugTiers from '../../components/AugTiers.astro';
@@ -17,6 +18,7 @@ const file = files['../../data/arena/na1.json']?.default;
 const sum = file && (file.current.matches >= 100 || file.current.matches >= (file.previous?.matches ?? 0)) ? file.current : file?.previous ?? null;
 const [champ, version, augments] = await Promise.all([getChampion(id!), latestVersion(), getArenaAugments()]);
 const augById = new Map(augments.map((a) => [a.id, a]));
+const [prismatics, itemNames] = await Promise.all([getPrismaticItems(version), getItemNames()]);
 const minGames = sum ? Math.max(5, Math.round(sum.matches * 0.01)) : 5;
 const rows = sum ? arenaTiers(sum, minGames) : [];
 const rank = rows.findIndex((r) => r.champ === id);
@@ -44,6 +46,30 @@ const sections = ['Prismatic', 'Gold', 'Silver'].map((rarity) => ({
 }));
 const perks = ARENA_PERKS.flatMap((g) => g.perks.filter((p) => p.champ === id).map((p) => ({ ...p, group: g.title })));
 const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
+const placeClass = (p: number) => (p <= 3 ? 'good' : p >= 4 ? 'bad' : '');
+// Prismatic items: every one, tiered like augments
+const prisBy = new Map((stat?.pris ?? []).map(([iid, g, p]) => [iid, { games: g, avgPlace: p }]));
+const prisSection = [{
+  rarity: 'Prismatic', title: 'Prismatic items',
+  rows: prismatics.map((it) => {
+    const st = prisBy.get(it.id);
+    const adj = st ? (st.avgPlace * st.games + champAvg * PRIOR) / (st.games + PRIOR) : 0;
+    return {
+      id: Number(it.id), name: it.name, desc: [...it.stats, ...it.text].join(' · '), icon: img.item(version, it.image), games: st?.games ?? 0,
+      tier: st ? tierOf(champAvg - adj) : null, score: st ? champAvg - adj : -9,
+      stat: st ? st.avgPlace.toFixed(2) : '', statClass: st ? placeClass(st.avgPlace) : '', low: !!st && st.games < 20,
+    };
+  }),
+}];
+// recommended build: regular items with the best adjusted placement (3+ games), boots listed apart
+const BOOTS = /boots|greaves|treads|steelcaps|swiftness|lucidity|crushers|shoes/i;
+const regular = (stat?.items ?? []).filter(([, g]) => g >= 3)
+  .map(([iid, g, p]) => ({ id: iid, g, p, name: itemNames[iid] ?? `Item ${iid}`, adj: (p * g + champAvg * PRIOR) / (g + PRIOR) }))
+  .sort((a, b) => a.adj - b.adj || b.g - a.g);
+const buildItems = regular.filter((x) => !BOOTS.test(x.name)).slice(0, 6);
+const buildBoots = regular.filter((x) => BOOTS.test(x.name)).slice(0, 2);
+const run = stat?.stat?.run; const no = stat?.stat?.no;
+const runGames = (run?.[0] ?? 0) + (no?.[0] ?? 0);
 const LOW = 100;
 ---
 
@@ -80,6 +106,41 @@ const LOW = 100;
   )}
 
   <section class="panel">
+    <h2>Recommended build</h2>
+    {buildItems.length ? (
+      <>
+        <p class="muted small sub">Items {champ.name} finished games with, best average placement first (3+ games each).</p>
+        <ol class="build">
+          {[...buildItems, ...buildBoots].map((x) => (
+            <li>
+              <img src={img.item(version, `${x.id}.png`)} alt="" data-item={x.id} width="44" height="44" loading="lazy" />
+              <span class="bt"><strong>{x.name}</strong><span class="muted small"><span class={placeClass(x.p)}>{x.p.toFixed(2)}</span> avg place · {x.g} games</span></span>
+            </li>
+          ))}
+        </ol>
+      </>
+    ) : <p class="muted">Collecting: item builds show up after the next data update.</p>}
+  </section>
+
+  <section class="panel">
+    <h2>Stat running</h2>
+    {runGames >= 5 ? (
+      <div class="srun">
+        <div class="st"><strong>{pct((run?.[0] ?? 0) / runGames)}</strong><span class="muted small">of {champ.name} players stat run (finish with the Shardblade)</span></div>
+        {run && run[0] >= 3 && <div class="st"><strong class={placeClass(run[1])}>{run[1].toFixed(2)}</strong><span class="muted small">avg place when stat running · {run[0]} games</span></div>}
+        {no && no[0] >= 3 && <div class="st"><strong class={placeClass(no[1])}>{no[1].toFixed(2)}</strong><span class="muted small">avg place with normal items · {no[0]} games</span></div>}
+      </div>
+    ) : <p class="muted small">Collecting: how often {champ.name} stat runs shows up after the next data update.</p>}
+    <StatRunning />
+  </section>
+
+  <section class="panel">
+    <h2>Prismatic items</h2>
+    <p class="muted small sub">Every Prismatic item, ranked by {champ.name}'s average placement with it. Ones nobody has finished a game with on {champ.name} are listed last.</p>
+    <AugTiers sections={prisSection} statLabel="avg place" what="items" />
+  </section>
+
+  <section class="panel">
     <h2>Augments by tier</h2>
     <p class="muted small sub">Every augment, ranked by {champ.name}'s average placement with it (1 is best) compared with {champ.name}'s overall average{stat ? ` of ${champAvg.toFixed(2)}` : ''}. Augments with few games are pulled toward that average. Ones nobody has taken on {champ.name} yet are listed last.</p>
     <AugTiers sections={sections} statLabel="avg place" />
@@ -106,4 +167,9 @@ const LOW = 100;
   .t-S { color: #ff8f5a; } .t-A { color: #e0b050; } .t-B { color: #6fdc8c; } .t-C { color: #7fb4ff; } .t-D, .t-F { color: #a09b8c; }
   .good { color: #4ade80; } .bad { color: #f06b6b; }
   .lowss { color: #e0b050; font-weight: 800; margin-left: 0.1rem; cursor: help; }
+  .build { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.55rem; }
+  .build li { display: flex; gap: 0.6rem; align-items: center; padding: 0.4rem 0.55rem; background: #1b2030; border: 1px solid var(--border); border-radius: 8px; }
+  .build img { border-radius: 6px; border: 1px solid #785a28; }
+  .bt { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+  .srun { display: flex; gap: 2rem; flex-wrap: wrap; margin-bottom: 0.8rem; }
 </style>

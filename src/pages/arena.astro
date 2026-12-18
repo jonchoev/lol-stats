@@ -3,6 +3,7 @@ import Base from '../layouts/Base.astro';
 import { getChampions, latestVersion, img } from '../lib/ddragon';
 import AugCard from '../components/AugCard.astro';
 import ChampSelect from '../components/ChampSelect.astro';
+import StatRunning from '../components/StatRunning.astro';
 import { GUESTS } from '../data/guests';
 import { ARENA_PERKS } from '../data/arenaChamps';
 import { getArenaAugments, getPrismaticItems, arenaTiers, CHAMPION_AUGMENTS, SYNERGIES, isQuest, type ArenaFile } from '../lib/arena';
@@ -34,6 +35,12 @@ const catsOf = (id: number, name: string) =>
   [cursedIds.has(id) && 'cursed', champOnly.has(id) && 'champ', synergyIds.has(id) && 'synergy', isQuest(name) && 'quest', guestIds.has(id) && 'guest'].filter(Boolean).join(' ');
 
 const card = { sum, totalPicks, champ, version };
+// stat running: champions by share of games finished with the Shardblade
+const runners = Object.entries(sum?.champs ?? {}).map(([id, c]) => {
+  const r = c.stat?.run; const n = c.stat?.no; const g = (r?.[0] ?? 0) + (n?.[0] ?? 0);
+  return { id, g, rate: g ? (r?.[0] ?? 0) / g : 0, runPlace: r?.[1] ?? null, runGames: r?.[0] ?? 0, noPlace: n?.[1] ?? null };
+}).filter((x) => x.g >= 10 && x.runGames >= 3).sort((a, b) => b.rate - a.rate).slice(0, 20);
+const blade = sum?.blade ?? null;
 const rowBy = Object.fromEntries(rows.map((r) => [r.champ, r]));
 const allGames = sum?.champs ?? {};
 const csChamps = champions.map((c) => ({
@@ -52,6 +59,7 @@ const csChamps = champions.map((c) => ({
       <button class="tab" data-tab="items">Prismatic items</button>
       <button class="tab" data-tab="select">Champ select &amp; perks</button>
       <button class="tab" data-tab="guests">Guests of Honor</button>
+      <button class="tab" data-tab="statrun">Stat running</button>
     </div>
   </div>
 
@@ -242,6 +250,38 @@ const csChamps = champions.map((c) => ({
     ))}
   </section>
 
+  <section id="statrun" class="pane" hidden>
+    <StatRunning open />
+    {blade && (
+      <div class="panel srb">
+        <h2>Does it work?</h2>
+        <div class="srb-row">
+          {[['team', 'Whole team stat ran'], ['some', 'Some of the team stat ran'], ['none', 'Nobody stat ran']].filter(([k]) => blade[k]).map(([k, label]) => (
+            <div><strong class={blade[k]![1] <= 3 ? 'good' : blade[k]![1] >= 4 ? 'bad' : ''}>{blade[k]![1].toFixed(2)}</strong><span class="muted small">{label}: average team place · {blade[k]![0]} teams</span></div>
+          ))}
+        </div>
+      </div>
+    )}
+    <div class="panel">
+      <h2>Champions that stat run the most</h2>
+      {runners.length ? (
+        <table class="srt">
+          <thead><tr><th>Champion</th><th class="num">Stat run</th><th class="num">Avg place stat running</th><th class="num">With items</th></tr></thead>
+          <tbody>
+            {runners.map((x) => (
+              <tr>
+                <td><a class="champ" href={`/arena/${x.id}`}>{champ[x.id] && <img src={img.champion(version, champ[x.id].image.full)} alt="" width="28" height="28" loading="lazy" />}{champ[x.id]?.name ?? x.id}</a></td>
+                <td class="num">{pct(x.rate)}</td>
+                <td class={`num ${x.runPlace != null && x.runPlace <= 3 ? 'good' : x.runPlace != null && x.runPlace >= 4 ? 'bad' : ''}`}>{x.runPlace?.toFixed(2)} <span class="muted small">· {x.runGames}</span></td>
+                <td class="num">{x.noPlace?.toFixed(2) ?? '–'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : <p class="muted">Collecting: stat running numbers show up after the next data update.</p>}
+    </div>
+  </section>
+
   <section id="guests" class="pane" hidden>
     <p class="muted small">
       Each game has two votes, before the shop phases of rounds 2 and 8. The winning Guest of Honor changes the rules for the whole lobby.
@@ -321,6 +361,14 @@ const csChamps = champions.map((c) => ({
   .cat-note { margin: -0.4rem 0 0.8rem; }
   .syn-group h2 { font-size: 1rem; margin: 1.2rem 0 0.6rem; display: flex; gap: 0.6rem; align-items: baseline; flex-wrap: wrap; }
   .aug-grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 0.75rem; }
+  .srb-row { display: flex; gap: 2rem; flex-wrap: wrap; }
+  .srb-row div { display: flex; flex-direction: column; gap: 0.2rem; }
+  .srb-row strong { font-size: 1.5rem; }
+  #statrun .panel { margin-top: 1rem; }
+  .srt { width: 100%; border-collapse: collapse; }
+  .srt th, .srt td { padding: 0.4rem 0.5rem; text-align: left; border-bottom: 1px solid #ffffff10; }
+  .srt .num { text-align: right; }
+  .srt .champ { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--text); text-decoration: none; }
 </style>
 
 <script>
@@ -342,6 +390,7 @@ const csChamps = champions.map((c) => ({
   });
   if (location.hash === '#augments') (document.querySelector('[data-tab="augs"]') as HTMLElement)?.click();
   if (location.hash === '#tiers') (document.querySelector('[data-tab="champs"]') as HTMLElement)?.click();
+  if (location.hash === '#statrun') (document.querySelector('[data-tab="statrun"]') as HTMLElement)?.click();
   if (location.hash === '#guests') (document.querySelector('[data-tab="guests"]') as HTMLElement)?.click();
 
   const list = document.getElementById('augList');

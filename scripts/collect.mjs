@@ -497,8 +497,16 @@ const addPlace = (obj, key, place) => {
   if (place <= 3) e[3]++;
 };
 
-function addArena(arena, match, byKey) {
+function addArena(arena, match, byKey, items = {}) {
   arena.matches++;
+  // teams where every member stat ran (each Shardblade gets stronger) vs only some
+  const teams = {};
+  for (const p of match.info.participants) (teams[p.playerSubteamId] ??= []).push(p);
+  for (const t of Object.values(teams)) {
+    const n = t.filter((p) => [p.item0, p.item1, p.item2, p.item3, p.item4, p.item5].includes(220012)).length;
+    const place = t[0].subteamPlacement || t[0].placement;
+    if (place) addPlace((arena.blade ??= {}), n === 0 ? 'none' : n === t.length ? 'team' : 'some', place);
+  }
   for (const p of match.info.participants) {
     const champ = byKey[p.championId];
     const place = p.subteamPlacement || p.placement;
@@ -511,6 +519,19 @@ function addArena(arena, match, byKey) {
       addPlace(arena.augs, a, place);
       addPlace(c.augs, a, place);
     }
+    // final items: Prismatic (44xxxx) and regular finished items/boots, with placement
+    const inv = [p.item0, p.item1, p.item2, p.item3, p.item4, p.item5].filter((id) => id > 0).map(String);
+    for (const id of new Set(inv)) {
+      const it = items[id];
+      if (!it) continue;
+      const prism = id.startsWith('44');
+      if (id === '220012') continue;
+      if (prism) addPlace((c.pris ??= {}), id, place);
+      else if ((it.gold?.total ?? 0) >= 1000 || it.tags?.includes('Boots')) addPlace((c.items ??= {}), id, place);
+    }
+    // stat running: the Shardblade (220012) only appears after 10+ Stat Bonus buys and no other items
+    const blade = inv.includes('220012');
+    addPlace((c.stat ??= {}), blade ? 'run' : 'no', place);
   }
 }
 
@@ -528,6 +549,11 @@ function summariseArena(arena) {
         .slice(0, 6),
       // every augment taken on this champion: [id, games, average place], for the guide's full tier lists
       allAugs: Object.entries(c.augs).map(([id, e]) => [Number(id), e[0], +(e[1] / e[0]).toFixed(3)]),
+      // final items with placement: [id, games, avg place, firsts]
+      pris: Object.entries(c.pris ?? {}).map(([id, e]) => [id, e[0], +(e[1] / e[0]).toFixed(3), e[2]]),
+      items: Object.entries(c.items ?? {}).filter(([, e]) => e[0] >= 2).map(([id, e]) => [id, e[0], +(e[1] / e[0]).toFixed(3), e[2]]),
+      // stat running vs not: [games, avg place]
+      stat: c.stat ? Object.fromEntries(Object.entries(c.stat).map(([k, e]) => [k, [e[0], +(e[1] / e[0]).toFixed(3)]])) : null,
     };
   }
   // per augment: the champions it does best on (3+ games), for the augment cards
@@ -543,7 +569,8 @@ function summariseArena(arena) {
     // how many different champions picked it (a one-champion augment shows up as 1)
     pickedBy: Object.values(arena.champs).filter((c) => c.augs[id]).length,
   }]));
-  return { patch: arena.patch, matches: arena.matches, updated: new Date().toISOString(), champs, augs };
+  const blade = arena.blade ? Object.fromEntries(Object.entries(arena.blade).map(([k, e]) => [k, [e[0], +(e[1] / e[0]).toFixed(3), e[2]]])) : null;
+  return { patch: arena.patch, matches: arena.matches, updated: new Date().toISOString(), champs, augs, blade };
 }
 
 // ---------- ARAM: Mayhem ----------
@@ -774,11 +801,11 @@ async function main() {
         arenaSeen.add(id);
         const m = await riot(REGION, `/lol/match/v5/matches/${id}`);
         const v = m?.info?.gameVersion?.split('.').slice(0, 2).join('.');
-        if (v === patch) addArena(arena, m, ctx.byKey);
+        if (v === patch) addArena(arena, m, ctx.byKey, ctx.items);
         // early in a patch (or if Arena is out of rotation), keep last patch's games as a fallback
         else if (v && arena.matches < 300 && !arena.previous) {
           arena.older ??= { patch: v, matches: 0, champs: {}, augs: {} };
-          if (arena.older.patch === v) addArena(arena.older, m, ctx.byKey);
+          if (arena.older.patch === v) addArena(arena.older, m, ctx.byKey, ctx.items);
         }
       }
     }

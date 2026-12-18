@@ -2,8 +2,8 @@
 // Every augment of each rarity, ranked by tier, with a search box per rarity.
 // Used by the Arena and ARAM: Mayhem champion guides.
 export interface AugRow { id: number; name: string; desc: string; icon: string; tier: string | null; score: number; stat: string; statClass?: string; games: number; low?: boolean }
-interface Props { sections: { rarity: string; rows: AugRow[] }[]; statLabel: string }
-const { sections, statLabel } = Astro.props;
+interface Props { sections: { rarity: string; title?: string; rows: AugRow[] }[]; statLabel: string; what?: string }
+const { sections, statLabel, what = 'augments' } = Astro.props;
 const ORDER = ['S', 'A', 'B', 'C', 'D'];
 const sorted = (rows: AugRow[]) => [...rows].sort((a, b) =>
   (a.tier ? ORDER.indexOf(a.tier) : 9) - (b.tier ? ORDER.indexOf(b.tier) : 9) || b.score - a.score || a.name.localeCompare(b.name));
@@ -13,8 +13,8 @@ const sorted = (rows: AugRow[]) => [...rows].sort((a, b) =>
   {sections.map((s) => (
     <section class={`at-sec r-${s.rarity}`} data-at>
       <div class="at-head">
-        <h3>{s.rarity} <span class="muted">· {s.rows.length}</span></h3>
-        <input type="search" placeholder={`Search ${s.rarity} augments…`} aria-label={`Search ${s.rarity} augments`} data-at-q autocomplete="off" />
+        <h3>{s.title ?? s.rarity} <span class="muted">· {s.rows.length}</span></h3>
+        <input type="search" placeholder={`Search ${s.title ?? `${s.rarity} ${what}`}…`} aria-label={`Search ${s.title ?? `${s.rarity} ${what}`}`} data-at-q autocomplete="off" />
       </div>
       <ol class="at-list">
         {sorted(s.rows).map((r) => (
@@ -29,7 +29,7 @@ const sorted = (rows: AugRow[]) => [...rows].sort((a, b) =>
           </li>
         ))}
       </ol>
-      <p class="muted small at-none" hidden>No {s.rarity} augments match.</p>
+      <p class="muted small at-none" hidden>Nothing matches.</p>
     </section>
   ))}
 </div>

@@ -4,7 +4,9 @@ import { parseItemText } from './ddragon';
 export interface ArenaStat { games: number; avgPlace: number; firstRate: number; top3Rate: number }
 export interface ArenaSummary {
   patch: string; matches: number; updated: string;
-  champs: Record<string, ArenaStat & { augs: (ArenaStat & { id: number })[]; allAugs?: [number, number, number][] }>;
+  champs: Record<string, ArenaStat & { augs: (ArenaStat & { id: number })[]; allAugs?: [number, number, number][];
+    pris?: [string, number, number, number][]; items?: [string, number, number, number][]; stat?: Record<string, [number, number]> | null }>;
+  blade?: Record<string, [number, number, number]> | null;
   augs: Record<string, ArenaStat & { champs?: (ArenaStat & { champ: string })[]; pickedBy?: number }>;
 }
 export interface ArenaFile { region: string; current: ArenaSummary; previous: ArenaSummary | null }

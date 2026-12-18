@@ -1,0 +1,27 @@
+---
+// What "stat running" is in Arena (source: League of Legends Wiki, "Stat Bonus (Arena)").
+interface Props { open?: boolean }
+const { open = false } = Astro.props;
+---
+
+<details class="sr-explain" open={open}>
+  <summary>What is stat running and the Shardblade?</summary>
+  <div class="sr-body">
+    <p><strong>Stat Bonus anvils.</strong> In the shop you can buy a Stat Bonus for 750 gold instead of items. Each one lets you pick a permanent stat shard (Silver, Gold or Prismatic tier), such as +35 Attack Damage, +375 Health or 25% Omnivamp. Every player also gets a Prismatic stat pick in the shop of rounds 7 and 10.</p>
+    <p><strong>Stat running</strong> means skipping items entirely and spending all your gold on Stat Bonus anvils.</p>
+    <p><strong>The Shardblade.</strong> After 10 Stat Bonus buys with no other shop purchases (potions are fine), the Shardholder Value Shard can show up. It's guaranteed after 25 buys. Taking it gives you the Shardblade, which makes all your current and future stat shards stronger by a random amount. You can reroll that amount before you take it. From then on you can't buy items.</p>
+    <p><strong>Honing your Shardblade.</strong> Once you have it, the Shardblade keeps growing. It gives you a free stat anvil every round, and each Prismatic shard you take raises its effectiveness by another 8–25%.</p>
+    <p><strong>Stat running as a team.</strong> If every player on your team gets a Shardblade, each Shardblade gets stronger by the value of the last teammate's Shardholder Value Shard. That's why duos sometimes stat run together.</p>
+    <p><strong>When it's good.</strong> It works best on champions whose kits scale with raw stats rather than item passives, and it's slow to come online. The stat running numbers on each champion's Arena page show how it actually does.</p>
+    <p class="src">Source: <a href="https://wiki.leagueoflegends.com/en-us/Stat_Bonus_(Arena)">League of Legends Wiki, Stat Bonus (Arena)</a>. Arena rules change often.</p>
+  </div>
+</details>
+
+<style>
+  .sr-explain { border: 1px solid #785a28; border-radius: 8px; background: rgba(200, 170, 110, 0.05); }
+  .sr-explain summary { cursor: pointer; padding: 0.6rem 0.8rem; color: #e0c48a; font-weight: 600; }
+  .sr-body { padding: 0 0.9rem 0.6rem; }
+  .sr-body p { margin: 0 0 0.6rem; line-height: 1.5; font-size: 0.9rem; }
+  .sr-body .src { font-size: 0.78rem; color: var(--muted); }
+  .sr-body a { color: var(--accent); }
+</style>

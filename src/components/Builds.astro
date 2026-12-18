@@ -7,7 +7,7 @@ interface Stat { key: string; games: number; winRate: number }
 interface RoleBuild {
   role: string; games: number; winRate: number;
   core: Stat[]; slot4?: Stat[]; slot5?: Stat[]; slot6?: Stat[]; full?: Stat[]; vs?: Pair[]; with?: Pair[]; starting: Stat[]; boots: Stat[]; runes: Stat[]; shards: Stat[]; skills: Stat[]; spells?: Stat[];
-  dur?: Record<string, [number, number]>; jgStart?: Record<string, [number, number]> | null; jgGank?: Record<string, [number, number]> | null; jgT?: number | null; jgPath?: Stat[] | null;
+  dur?: Record<string, [number, number]>; jgStart?: Record<string, [number, number]> | null; jgGank?: Record<string, [number, number]> | null; jgT?: number | null; jgPath?: Stat[] | null; jgRoute?: Stat[] | null;
 }
 interface BuildsFile {
   patch: string; matches: number; updated: string; region: string; tiers: string[];
@@ -474,6 +474,55 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                           <p class="muted small">Collecting games for this. Check back after the next data update.</p>
                         ) : (
                           <>
+                            {(() => {
+                              const routes = jgPaths(r.jgRoute);
+                              const paths = jgPaths(r.jgPath);
+                              if (!routes.length && !paths.length) return null;
+                              const grid = (list: typeof paths, camps: boolean) => (
+                                <div class="jg-pgrid">
+                                  {list.map((pth, i) => (
+                                    <div class="jg-path">
+                                      <div class="jg-pt"><strong>{i === 0 ? 'Ideal' : 'Alternative'}</strong><span class={`wr ${wrClass(pth.winRate)}`}>{pct(pth.winRate)}{pth.games < LOW && <span class="lowss">*</span>}</span><span class="muted small">{Math.round(pth.share * 100)}% of games · {pth.games}</span></div>
+                                      <div class="side-blue" set:html={pathSvg(pth.key, false)} />
+                                      <div class="side-red" set:html={pathSvg(pth.key, true)} />
+                                      {camps ? (
+                                        <p class="jg-chain">{pth.key.split('>').map((n, j) => <>{j > 0 && <span class="muted"> › </span>}<span>{n}</span></>)}<span class="muted small"> · {pth.key.split('>').length === 6 ? 'full clear' : `${pth.key.split('>').length} camps`}</span></p>
+                                      ) : (
+                                        <>
+                                          <ol class="jg-steps side-blue">{pth.key.split('>').map((n) => <li>{n}</li>)}</ol>
+                                          <ol class="jg-steps side-red">{pth.key.split('>').map((n) => <li>{flipName(n)}</li>)}</ol>
+                                        </>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              );
+                              return (
+                                <div class="jg-paths" data-side="blue">
+                                  <div class="jg-ph">
+                                    <p class="jg-sub">First clear <span class="muted">· camps in the order {name} takes them</span></p>
+                                    <span class="jg-sides" role="group" aria-label="Map side">
+                                      <button type="button" class="jg-sbtn on" data-jgside="blue">Blue side</button>
+                                      <button type="button" class="jg-sbtn" data-jgside="red">Red side</button>
+                                    </span>
+                                  </div>
+                                  {routes.length ? (
+                                    <>
+                                      {grid(routes, true)}
+                                      <p class="muted small">Riot's match data has no camp-by-camp record, so the order is worked out from each jungler's first camp, their jungle CS and position at 2:00 and 3:00, and the shortest walk that fits.</p>
+                                    </>
+                                  ) : (
+                                    <p class="muted small">Collecting games for this. Camp order starts with the next data update.</p>
+                                  )}
+                                  {paths.length > 0 && (
+                                    <details class="jg-more" open={!routes.length}>
+                                      <summary>Where {name} is each minute <span class="muted small">· 1:00 to 4:00</span></summary>
+                                      {grid(paths, false)}
+                                    </details>
+                                  )}
+                                </div>
+                              );
+                            })()}
                             <div class="jg-start">
                               {(['top', 'bot'] as const).map((side) => { const [g, w] = st[side] ?? [0, 0]; return (
                                 <div class={`jg-side ${g >= stTot / 2 ? 'main' : ''}`}>
@@ -496,33 +545,6 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
                                 ); })}
                               </>
                             )}
-                            {(() => {
-                              const paths = jgPaths(r.jgPath);
-                              if (!paths.length) return null;
-                              return (
-                                <div class="jg-paths" data-side="blue">
-                                  <div class="jg-ph">
-                                    <p class="jg-sub">Jungle paths <span class="muted">· where {name} is at 1:00, 2:00, 3:00 and 4:00</span></p>
-                                    <span class="jg-sides" role="group" aria-label="Map side">
-                                      <button type="button" class="jg-sbtn on" data-jgside="blue">Blue side</button>
-                                      <button type="button" class="jg-sbtn" data-jgside="red">Red side</button>
-                                    </span>
-                                  </div>
-                                  <div class="jg-pgrid">
-                                    {paths.map((pth, i) => (
-                                      <div class="jg-path">
-                                        <div class="jg-pt"><strong>{i === 0 ? 'Ideal' : 'Alternative'}</strong><span class={`wr ${wrClass(pth.winRate)}`}>{pct(pth.winRate)}{pth.games < LOW && <span class="lowss">*</span>}</span><span class="muted small">{Math.round(pth.share * 100)}% of games · {pth.games}</span></div>
-                                        <div class="side-blue" set:html={pathSvg(pth.key, false)} />
-                                        <div class="side-red" set:html={pathSvg(pth.key, true)} />
-                                        <ol class="jg-steps side-blue">{pth.key.split('>').map((n) => <li>{n}</li>)}</ol>
-                                        <ol class="jg-steps side-red">{pth.key.split('>').map((n) => <li>{flipName(n)}</li>)}</ol>
-                                      </div>
-                                    ))}
-                                  </div>
-                                  <p class="muted small">Riot's match data only records each player's position once a minute, so this shows where junglers are at each minute rather than every camp they take.</p>
-                                </div>
-                              );
-                            })()}
                           </>
                         )}
                       </div>
@@ -573,7 +595,7 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
   .sl { font-size: 0.78rem; text-align: center; }
   .sg { font-size: 0.7rem; }
 
-  .jg-paths { margin-top: 0.9rem; padding-top: 0.7rem; border-top: 1px solid #ffffff10; }
+  .jg-paths { margin-bottom: 0.9rem; padding-bottom: 0.8rem; border-bottom: 1px solid #ffffff10; }
   .jg-ph { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
   .jg-sides { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
   .jg-sbtn { font: inherit; font-size: 0.75rem; background: none; border: 0; color: var(--muted); padding: 0.15rem 0.6rem; cursor: pointer; }
@@ -586,6 +608,9 @@ const updated = data ? new Date(data.updated).toLocaleDateString('en-US', { mont
   .jg-path :global(.jg-lines line) { stroke: #f0d9a0; stroke-width: 2; }
   .jg-path :global(.jg-dots circle) { fill: #0b0e14; stroke: #c8aa6e; stroke-width: 1.5; }
   .jg-path :global(.jg-dots text) { fill: #f0d9a0; font-size: 9px; font-weight: 700; text-anchor: middle; }
+  .jg-chain { margin: 0; font-size: 0.85rem; line-height: 1.5; }
+  .jg-more { margin-top: 0.6rem; }
+  .jg-more summary { cursor: pointer; font-size: 0.8rem; color: var(--muted); }
   .jg-steps { margin: 0; padding-left: 1.2rem; font-size: 0.82rem; display: flex; flex-direction: column; gap: 0.1rem; }
   /* jungle opening */
   .jg-start { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.8rem; }

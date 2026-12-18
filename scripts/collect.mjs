@@ -286,12 +286,13 @@ function extract(match, timeline, ctx) {
       ch.killParticipation ?? 0,
       (p.goldEarned ?? 0) / minutes,
     ];
-    let jgStart = null, jgGank = null, jgT = null, jgPath = null;
+    let jgStart = null, jgGank = null, jgT = null, jgPath = null, jgRt = null;
     if (p.teamPosition === 'JUNGLE') {
       const pos = timeline.info.frames[2]?.participantFrames?.[p.participantId]?.position;
       if (pos) jgStart = pos.y > pos.x ? 'top' : 'bot';
       const steps = [1, 2, 3, 4].map((i) => jgSpot(timeline.info.frames[i]?.participantFrames?.[p.participantId]?.position, p.teamId));
       if (steps.every(Boolean)) jgPath = steps.filter((v, i) => v !== steps[i - 1]).join('>');
+      jgRt = jgRoute(timeline.info.frames, p.participantId, p.teamId);
       for (const frame of timeline.info.frames) {
         const ev = frame.events.find((e) => e.type === 'CHAMPION_KILL' &&
           (e.killerId === p.participantId || e.assistingParticipantIds?.includes(p.participantId)));
@@ -314,6 +315,7 @@ function extract(match, timeline, ctx) {
       jgStart,
       jgGank,
       jgPath,
+      jgRoute: jgRt,
       jgT,
       win: p.win,
       starting: starting.length ? starting.join(',') : null,
@@ -372,7 +374,56 @@ function jgSpot(pos, teamId) {
   return x + y < 14750 ? 'Own jungle' : 'Enemy jungle';
 }
 
-const FIELDS = ['dur', 'jgStart', 'jgGank', 'jgPath', 'starting', 'core', 'boots', 'runes', 'shards', 'skills', 'spells', 'slot4', 'slot5', 'slot6', 'full', 'vs'];
+// ---------- first clear in camp order (Riot timelines have no camp-kill events, so this is inferred) ----------
+const CAMPS = { Blue: [3820, 8000], Gromp: [2100, 8450], Wolves: [3800, 6500], Raptors: [6950, 5450], Red: [7770, 4050], Krugs: [8400, 2700] };
+const NAMES = Object.keys(CAMPS);
+const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+function segDist(p, a, b) {
+  const [ax, ay] = a, [bx, by] = b, dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+  const t = L ? Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - ay) * dy) / L)) : 0;
+  return Math.hypot(p[0] - ax - t * dx, p[1] - ay - t * dy);
+}
+function* perms(arr, n) {
+  if (n === 0) { yield []; return; }
+  for (let i = 0; i < arr.length; i++) for (const rest of perms(arr.filter((_, j) => j !== i), n - 1)) yield [arr[i], ...rest];
+}
+// First clear in camp order, from what the timeline has: the camp the jungler stands at 1:00 (first camp),
+// jungle CS + position at 2:00 (how far into the clear, and where), and jungle CS at 3:00 (camps in the clear).
+// Junglers take short routes, so among orders that fit those, the shortest walk wins.
+function jgRoute(frames, pid, teamId) {
+  const at = (i) => {
+    const f = frames[i]?.participantFrames?.[pid];
+    if (!f?.position) return null;
+    let { x, y } = f.position;
+    if (teamId === 200) { x = 14750 - x; y = 14750 - y; }
+    return { p: [x, y], cs: f.jungleMinionsKilled ?? 0 };
+  };
+  const f1 = at(1), f2 = at(2), f3 = at(3);
+  if (!f1 || !f2 || !f3) return null;
+  const near = (p) => { const c = NAMES.reduce((a, b) => (d(p, CAMPS[a]) <= d(p, CAMPS[b]) ? a : b)); return d(p, CAMPS[c]) < 1300 ? c : null; };
+  const first = near(f1.p);
+  if (!first) return null; // invade or level-1 fight: no normal clear
+  if (f2.p[0] + f2.p[1] > 15500) return null; // in the enemy half at 2:00
+  // standing at a camp at 3:00 means that camp is part of the clear (the last one, still being taken)
+  const last = near(f3.p);
+  const n = Math.max(2, Math.min(6, Math.round(f3.cs / 4) + (last ? 1 : 0)));
+  const k = Math.round(f2.cs / 4); // camps finished by 2:00
+  let best = null, bs = Infinity;
+  for (const rest of perms(NAMES.filter((x) => x !== first), n - 1)) {
+    const seq = [first, ...rest];
+    let walk = 0;
+    for (let i = 1; i < seq.length; i++) walk += d(CAMPS[seq[i - 1]], CAMPS[seq[i]]);
+    let fit = 0;
+    if (k >= 1 && k < seq.length) fit = segDist(f2.p, CAMPS[seq[k - 1]], CAMPS[seq[k]]);
+    else if (k >= seq.length) fit = d(f2.p, CAMPS[seq[seq.length - 1]]) * 0.5;
+    if (last && n > 1) fit += d(f3.p, CAMPS[seq[seq.length - 1]]);
+    const s = walk + 3 * fit;
+    if (s < bs) { bs = s; best = seq; }
+  }
+  return best.join('>');
+}
+
+const FIELDS = ['dur', 'jgStart', 'jgGank', 'jgPath', 'jgRoute', 'starting', 'core', 'boots', 'runes', 'shards', 'skills', 'spells', 'slot4', 'slot5', 'slot6', 'full', 'vs'];
 const SCHEMA = 2; // bump when the extracted fields change, so old counts are reset
 
 // bans count per champion; banMatches = matches since ban tracking began
@@ -446,6 +497,7 @@ function summarise(state) {
         jgStart: r.jgStart ? Object.fromEntries(Object.entries(r.jgStart)) : null,
         jgGank: r.jgGank ? Object.fromEntries(Object.entries(r.jgGank)) : null,
         jgPath: r.jgPath ? top(r.jgPath, 6, 3) : null,
+        jgRoute: r.jgRoute ? top(r.jgRoute, 6, 3) : null,
         jgT: r.jgT ? Math.round(r.jgT[1] / r.jgT[0]) : null,
         // lane matchups: [opponent, games, wins], for counters and the tier list
         vs: Object.entries(r.vs ?? {})

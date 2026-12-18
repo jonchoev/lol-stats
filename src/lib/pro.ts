@@ -1,6 +1,6 @@
 // Pro builds data: pro play (Leaguepedia, scripts/pro-play.mjs) and pros' solo queue
 // (Riot API, scripts/pro-soloq.mjs). Both are optional at build time.
-import { getRuneTrees, getSummonerSpells, getChampions, runeIcon } from './ddragon';
+import { getRuneTrees, getSummonerSpells, getChampions, getTier3Boots, getAllItems, runeIcon } from './ddragon';
 
 export interface ProRow {
   kind: 'play' | 'soloq';
@@ -80,7 +80,7 @@ export const playerSlug = Object.fromEntries(PLAYERS.map((p) => [p.name, p.slug]
 
 /** Icons for runes, rune trees and summoner spells, plus champion names. */
 export async function proLookups() {
-  const [trees, spells, champs] = await Promise.all([getRuneTrees(), getSummonerSpells(), getChampions()]);
+  const [trees, spells, champs, t3, allItems] = await Promise.all([getRuneTrees(), getSummonerSpells(), getChampions(), getTier3Boots(), getAllItems()]);
   const rune: Record<number, { name: string; icon: string }> = {};
   const treeOf: Record<number, { name: string; icon: string }> = {};
   for (const t of trees) {
@@ -88,5 +88,8 @@ export async function proLookups() {
   }
   const spell = Object.fromEntries(spells.map((s) => [s.key, s]));
   const champ = Object.fromEntries(champs.map((c) => [c.id, c]));
-  return { rune, treeOf, spell, champ };
+  // for the role quest slot: tier 3 boots (mid lane reward) and any boots (bot lane reward)
+  const tier3Boots = new Set(t3.map(Number));
+  const boots = new Set(Object.entries(allItems).filter(([, i]) => i.tags?.includes('Boots')).map(([id]) => Number(id)));
+  return { rune, treeOf, spell, champ, tier3Boots, boots };
 }

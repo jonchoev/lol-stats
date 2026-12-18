@@ -10,6 +10,7 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { rawStats, scorePlayers } from '../worker/score.js';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const OUT = path.join(ROOT, 'src/data/pro/play.json');
@@ -90,6 +91,8 @@ export async function lookups() {
   return { v, norm, champ, item, rune, tree, spell };
 }
 
+const num = (v) => (v === '' || v == null || isNaN(Number(v)) ? null : Number(v));
+
 async function main() {
   const L = await lookups();
   const since = new Date(Date.now() - DAYS * 864e5).toISOString().slice(0, 10);
@@ -100,7 +103,7 @@ async function main() {
     fields: [
       'SP.Link=Player', 'SP.Team=Team', 'SP.Champion=Champion', 'SP.Role=Role', 'SP.Kills=K', 'SP.Deaths=D', 'SP.Assists=A',
       'SP.Items=Items', 'SP.Trinket=Trinket', 'SP.Runes=Runes', 'SP.SummonerSpells=Spells', 'SP.PlayerWin=Win',
-      'SP.GameId=Game', 'SP.DateTime_UTC=Date', 'SG.Patch=Patch', 'SG.Team1=Team1', 'SG.Team2=Team2', 'T.League=League', 'T.Name=Tournament',
+      'SP.GameId=Game', 'SP.DateTime_UTC=Date', 'SP.CS=CS', 'SP.DamageToChampions=Dmg', 'SP.VisionScore=Vis', 'SP.Gold=Gold', 'SG.Gamelength_Number=Len', 'SG.Patch=Patch', 'SG.Team1=Team1', 'SG.Team2=Team2', 'T.League=League', 'T.Name=Tournament',
     ].join(','),
     where: `T.League IN (${leagueList}) AND SP.DateTime_UTC >= '${since}'`,
     order_by: 'SP.DateTime_UTC DESC',
@@ -133,7 +136,27 @@ async function main() {
       c, r: ROLE[r.Role] ?? r.Role, k: Number(r.K) || 0, de: Number(r.D) || 0, a: Number(r.A) || 0, w: r.Win === 'Yes' ? 1 : 0,
       it: items, tr: look(L.item, r.Trinket, 'item'), ru, sh,
       sp: (r.Spells ?? '').split(',').map((s) => look(L.spell, s.trim(), 'spell')).filter(Boolean),
+      cs: num(r.CS), dmg: num(r.Dmg), vis: num(r.Vis), gold: num(r.Gold), len: Number(r.Len) || null,
     });
+  }
+  // kill participation, score and place within each game, the same way Player Lookup scores a match
+  const byGame = new Map();
+  for (const p of players) (byGame.get(p.g) ?? byGame.set(p.g, []).get(p.g)).push(p);
+  for (const ps of byGame.values()) {
+    const minutes = Math.max(1, ps[0].len ?? 30);
+    const teamKills = (tm) => ps.filter((x) => x.tm === tm).reduce((a, x) => a + x.k, 0);
+    const scored = ps.map((p) => {
+      const tk = teamKills(p.tm);
+      p.kp = tk ? Math.round(((p.k + p.a) / tk) * 100) / 100 : 0;
+      const raw = rawStats({ kills: p.k, deaths: p.de, assists: p.a, totalDamageDealtToChampions: p.dmg ?? 0, goldEarned: p.gold ?? 0,
+        totalMinionsKilled: p.cs ?? 0, neutralMinionsKilled: 0, visionScore: p.vis ?? 0, teamPosition: p.r, totalDamageTaken: 0, damageSelfMitigated: 0 }, p.kp, minutes);
+      return { p, win: !!p.w, raw };
+    });
+    if (ps.length === 10 && ps.every((p) => p.dmg != null)) {
+      scorePlayers(scored);
+      for (const x of scored) { x.p.sc = x.score; x.p.pc = x.place; if (x.badge) x.p.bd = x.badge; }
+    }
+    for (const p of ps) { p.dur = p.len ? Math.round(p.len * 60) : null; delete p.len; delete p.gold; }
   }
   if (missing.size) console.log(`Unmatched names (shown as text): ${[...missing].slice(0, 30).join(' | ')}`);
   await fs.mkdir(path.dirname(OUT), { recursive: true });

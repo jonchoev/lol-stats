@@ -10,6 +10,7 @@
 import { recordSnapshot, markViewed, lpChangesFor, checkTracked, fetchGamesSince, rankHistory } from './lp.js';
 import { rememberMatch, rememberPlayers, searchPlayers } from './players.js';
 import { saveTrimmed, syncSeason, seasonStats, queueGames, RANKED_QUEUES } from './season.js';
+import { scoreMatch, scorePlayers, rawStats } from './score.js';
 
 const PLATFORMS = {
   na1: 'americas', br1: 'americas', la1: 'americas', la2: 'americas',
@@ -360,60 +361,6 @@ async function playerLookup(env, riotId, platform, ctx, wantFresh = false) {
 // Score each player 0-10 from how they compare with the other 9 in the same game.
 // Every stat is divided by the best value in the lobby, then weighted.
 // Supports are judged on vision instead of CS, since farming isn't their job.
-const SCORE_WEIGHTS = {
-  kda: 0.25, // (kills + assists) / deaths
-  kp: 0.2, // share of team kills taken part in
-  damage: 0.2, // damage to champions
-  gold: 0.1,
-  cspm: 0.1, // CS per minute (vision per minute for supports)
-  vision: 0.1,
-  tanked: 0.05, // damage taken + mitigated, rewards frontline play
-};
-
-function rawStats(p, kp, minutes) {
-  const cs = p.totalMinionsKilled + p.neutralMinionsKilled;
-  return {
-    kda: (p.kills + p.assists) / Math.max(1, p.deaths),
-    kp,
-    damage: p.totalDamageDealtToChampions,
-    gold: p.goldEarned,
-    cspm: p.teamPosition === 'UTILITY' ? p.visionScore / minutes : cs / minutes,
-    vision: p.visionScore / minutes,
-    tanked: p.totalDamageTaken + p.damageSelfMitigated,
-  };
-}
-
-// score all 10 participants of a raw match, keyed by puuid
-function scoreMatch(info) {
-  const minutes = Math.max(1, info.gameDuration / 60);
-  const teamKills = { 100: 0, 200: 0 };
-  for (const p of info.participants) teamKills[p.teamId] += p.kills;
-  const players = info.participants.map((p) => ({
-    puuid: p.puuid,
-    win: p.win,
-    raw: rawStats(p, (p.kills + p.assists) / Math.max(1, teamKills[p.teamId]), minutes),
-  }));
-  scorePlayers(players);
-  return Object.fromEntries(players.map((p) => [p.puuid, p]));
-}
-
-function scorePlayers(players) {
-  const max = (k) => Math.max(...players.map((p) => p.raw[k]), 0.0001);
-  const best = Object.fromEntries(Object.keys(SCORE_WEIGHTS).map((k) => [k, max(k)]));
-  for (const p of players) {
-    let s = 0;
-    for (const [k, w] of Object.entries(SCORE_WEIGHTS)) s += w * (p.raw[k] / best[k]);
-    p.score = Math.round(s * 100) / 10; // 0-10, one decimal
-  }
-  [...players].sort((a, b) => b.score - a.score).forEach((p, i) => (p.place = i + 1));
-  const top = (win) => players.filter((p) => p.win === win).sort((a, b) => b.score - a.score)[0];
-  const mvp = top(true);
-  const ace = top(false);
-  if (mvp) mvp.badge = 'MVP';
-  if (ace) ace.badge = 'ACE';
-  for (const p of players) delete p.raw;
-}
-
 async function soloRank(env, platform, puuid) {
   return cached(`rank/${platform}/${puuid}`, 600, () =>
     riot(env, platform, `/lol/league/v4/entries/by-puuid/${puuid}`),

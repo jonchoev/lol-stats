@@ -14,7 +14,6 @@ const c = L.champ[row.champ];
 const vsChamp = row.kind === 'soloq' && row.vs ? L.champ[row.vs] : null;
 const key = row.runes[0] ? L.rune[row.runes[0]] : null;
 const sub = row.runes[4] ? L.treeOf[row.runes[4]] : null;
-const kda = row.d ? ((row.k + row.a) / row.d).toFixed(1) : 'Perfect';
 const day = new Date(row.date.replace(' ', 'T') + 'Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 // role quest reward, worked out the way Player Lookup shows it
 const nums = row.items.filter((i): i is number => typeof i === 'number');
@@ -30,6 +29,13 @@ const quest: { src: string; label: string; item?: number } | null =
   : row.role === 'JUNGLE' ? (smiteColor ? { src: `/smite/${smiteColor}.webp`, label: `Jungle quest: upgraded ${SMITE[smiteColor]}` } : smiteSpell ? { src: img.spell(version, smiteSpell.image.full), label: 'Jungle quest: upgraded Smite' } : null)
   : row.role === 'TOP' && tpSpell ? { src: img.spell(version, tpSpell.image.full), label: 'Top lane quest: Unleashed Teleport' }
   : null;
+const TIP: Record<string, string> = {
+  KDA: 'Kills / Deaths / Assists (ratio: kills + assists ÷ deaths)', KP: "Kill participation: share of the team's kills they took part in",
+  CS: 'Creep Score: minions and monsters killed', '/m': 'Per minute', dmg: 'Damage dealt to champions',
+  MVP: 'Most valuable player: best score on the winning team', ACE: 'Best score on the losing team',
+};
+const mins = row.dur ? row.dur / 60 : null;
+const ord = (n: number) => `${n}${['st', 'nd', 'rd'][n - 1] ?? 'th'}`;
 const ROLE: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mid', BOTTOM: 'Bot', UTILITY: 'Support' };
 ---
 
@@ -58,7 +64,20 @@ const ROLE: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mi
   </div>
   <div class="kda">
     <div class="big">{row.k} / <span class="dth">{row.d}</span> / {row.a}</div>
-    <div class="small muted">{kda}{row.d ? ' KDA' : ''}</div>
+    <div class="small muted">{row.d ? ((row.k + row.a) / row.d).toFixed(2) : 'Perfect'} <abbr data-tip={TIP.KDA}>KDA</abbr></div>
+    {row.kp != null && <div class="small muted">{Math.round(row.kp * 100)}% <abbr data-tip={TIP.KP}>KP</abbr></div>}
+    {row.sc != null && (
+      <div class="card-score small">
+        <span data-tip="Performance score out of 10, ranked 1st to 10th in this game">Score <b>{row.sc.toFixed(1)}</b></span>
+        {row.bd ? <span class={`badge ${row.bd.toLowerCase()}`} data-tip={TIP[row.bd]}>{row.bd}</span> : row.pc && <span class="place">{ord(row.pc)}</span>}
+      </div>
+    )}
+  </div>
+  <div class="stats small muted">
+    {row.cs != null && <div>{row.cs} <abbr data-tip={TIP.CS}>CS</abbr>{mins && <> ({(row.cs / mins).toFixed(1)}<abbr data-tip={TIP['/m']}>/m</abbr>)</>}</div>}
+    {row.dmg != null && <div>{row.dmg.toLocaleString('en-US')} <abbr data-tip={TIP.dmg}>dmg</abbr></div>}
+    {row.vis != null && <div>Vision {row.vis}</div>}
+    {mins && <div>{Math.floor(mins)}m {String(Math.round((mins % 1) * 60)).padStart(2, '0')}s</div>}
   </div>
   <div class="who">
     <p class="pl"><a href={`/pro-builds/player/${playerSlug[row.player]}`} title={`All of ${row.player}'s games`}>{row.player}</a> {row.role && <img src={`/roles/${row.role.toLowerCase()}.webp`} alt={ROLE[row.role] ?? row.role} title={ROLE[row.role] ?? row.role} width="14" height="14" />}</p>
@@ -86,7 +105,7 @@ const ROLE: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mi
 
 <style>
   .pg {
-    display: grid; grid-template-columns: 100px auto 110px minmax(0, 220px) auto; gap: 1rem; align-items: center;
+    display: grid; grid-template-columns: 100px auto 105px 120px minmax(0, 200px) auto; gap: 1rem; align-items: center;
     padding: 0.6rem 0.9rem; border-radius: 8px; border-left: 5px solid var(--border); background: var(--panel);
   }
   .pg { cursor: pointer; transition: filter 0.1s; }
@@ -106,6 +125,13 @@ const ROLE: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mi
   .col .rune { border-radius: 50%; background: #0008; }
   .kda .big { font-weight: 700; font-size: 1.05rem; white-space: nowrap; }
   .dth { color: #ff8a8a; }
+  .kda > div { white-space: nowrap; }
+  .stats { display: flex; flex-direction: column; gap: 0.05rem; white-space: nowrap; }
+  .card-score { display: flex; align-items: center; gap: 0.4rem; color: var(--muted); }
+  .card-score b { color: var(--text); }
+  .badge { display: inline-block; font-size: 0.7rem; font-weight: 800; padding: 0.05rem 0.45rem; border-radius: 4px; letter-spacing: 0.04em; }
+  .badge.mvp { background: var(--accent); color: var(--bg); }
+  .badge.ace { background: #8f7bd6; color: var(--bg); }
   .who { min-width: 0; }
   .pl { font-weight: 700; display: flex; align-items: center; gap: 0.3rem; }
   .pl img { opacity: 0.8; }
@@ -125,6 +151,7 @@ const ROLE: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mi
   @media (width <= 700px) {
     .pg { grid-template-columns: 84px auto minmax(0, 1fr); row-gap: 0.5rem; }
     .who { grid-column: 1 / 3; }
+    .stats { display: none; }
     .items { grid-column: 3; grid-row: 2; justify-self: end; }
   }
 </style>

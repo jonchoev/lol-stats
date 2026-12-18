@@ -17,6 +17,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { cargo, lookups, LEAGUES } from './pro-play.mjs';
+import { scoreMatch } from '../worker/score.js';
 
 const KEY = process.env.RIOT_API_KEY;
 if (!KEY) { console.error('RIOT_API_KEY is not set'); process.exit(1); }
@@ -28,6 +29,17 @@ const MAX_MS = Number(process.env.MAX_MINUTES ?? 40) * 60_000;
 const DAYS = Number(process.env.DAYS ?? 21);
 const PER_PLAYER = Number(process.env.PER_PLAYER ?? 20);
 const START = Date.now();
+
+// the same match line as Player Lookup: CS, damage, vision, kill participation, score and place
+function matchStats(info, me) {
+  const sc = scoreMatch(info)[me.puuid] ?? {};
+  const teamKills = info.participants.filter((x) => x.teamId === me.teamId).reduce((a, x) => a + x.kills, 0);
+  return {
+    cs: (me.totalMinionsKilled ?? 0) + (me.neutralMinionsKilled ?? 0), dmg: me.totalDamageDealtToChampions ?? 0, vis: me.visionScore ?? 0,
+    kp: teamKills ? Math.round(((me.kills + me.assists) / teamKills) * 100) / 100 : 0,
+    sc: sc.score ?? null, pc: sc.place ?? null, bd: sc.badge ?? null,
+  };
+}
 const timeUp = () => Date.now() - START > MAX_MS;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -140,6 +152,14 @@ async function main() {
         }
         if (!acct.puuid) continue;
         accounts++;
+        // older games of this account without match stats yet (CS, damage, vision, KP, score)
+        for (const g of games) {
+          if (g.pl !== pro.pl || g.s !== server || g.cs != null || (g.ns ?? 0) >= 2 || timeUp()) continue;
+          const match = await riot(sv.region, sv.share, `/lol/match/v5/matches/${g.m}`).catch(() => null);
+          const me = match?.info?.participants?.find((x) => x.puuid === acct.puuid);
+          if (me) Object.assign(g, matchStats(match.info, me));
+          else if (match?.info) g.ns = (g.ns ?? 0) + 1; // another of this pro's accounts played it
+        }
         // older games of this account without a build path yet
         for (const g of games) {
           if (g.pl !== pro.pl || g.s !== server || g.b || (g.nt ?? 0) >= 2 || timeUp()) continue;
@@ -169,6 +189,7 @@ async function main() {
             ru: perks.flatMap((st) => st.selections.map((x) => x.perk)),
             sh: [me.perks?.statPerks?.offense, me.perks?.statPerks?.flex, me.perks?.statPerks?.defense].filter(Boolean),
             sp: [me.summoner1Id, me.summoner2Id].map(String), dur: match.info.gameDuration,
+            ...matchStats(match.info, me),
             ...(path ?? {}),
           });
           added++;

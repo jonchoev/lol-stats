@@ -22,11 +22,13 @@ export interface ProRow {
   spells: string[];
   build?: [number, number][]; // [seconds, item id] purchases (solo queue only)
   skills?: string; // e.g. "QEWQQRQ..." (solo queue only)
-  dur?: number;
+  dur?: number | null;
+  // match line stats (from runs after Dec 18): CS, damage, vision, kill participation, score, place, MVP/ACE
+  cs?: number | null; dmg?: number | null; vis?: number | null; kp?: number | null; sc?: number | null; pc?: number | null; bd?: string | null;
 }
 
-type PlayFile = { updated: string; since: string; games: { d: string; p: string | null; l: string; t: string; a: string; b: string }[]; players: { g: number; pl: string; tm: string; c: string; r: string; k: number; de: number; a: number; w: number; it: (number | string)[]; tr: number | null; ru: number[]; sh: number[]; sp: string[] }[] };
-type SoloFile = { updated: string; days: number; pros: { pl: string; tm: string; r: string; l: string }[]; games: { t: number; s: string; pl: string; p: string | null; c: string; r: string | null; vs: string | null; k: number; de: number; a: number; w: number; it: number[]; tr: number | null; ru: number[]; sh: number[]; sp: string[]; b?: [number, number][]; sk?: string; dur?: number }[] };
+type PlayFile = { updated: string; since: string; games: { d: string; p: string | null; l: string; t: string; a: string; b: string }[]; players: { g: number; pl: string; tm: string; c: string; r: string; k: number; de: number; a: number; w: number; it: (number | string)[]; tr: number | null; ru: number[]; sh: number[]; sp: string[]; cs?: number | null; dmg?: number | null; vis?: number | null; kp?: number; sc?: number; pc?: number; bd?: string; dur?: number | null }[] };
+type SoloFile = { updated: string; days: number; pros: { pl: string; tm: string; r: string; l: string }[]; games: { t: number; s: string; pl: string; p: string | null; c: string; r: string | null; vs: string | null; k: number; de: number; a: number; w: number; it: number[]; tr: number | null; ru: number[]; sh: number[]; sp: string[]; b?: [number, number][]; sk?: string; dur?: number; cs?: number; dmg?: number; vis?: number; kp?: number; sc?: number; pc?: number; bd?: string }[] };
 
 const files = import.meta.glob<{ default: unknown }>('../data/pro/*.json', { eager: true });
 const play = files['../data/pro/play.json']?.default as PlayFile | undefined;
@@ -41,6 +43,7 @@ export const PLAY_ROWS: ProRow[] = (play?.players ?? []).map((p) => {
   return {
     kind: 'play', date: g.d, patch: g.p, league: g.l, event: g.t, player: p.pl.replace(/\s*\(.*\)$/, ''), team: p.tm, vs: p.tm === g.a ? g.b : g.a,
     champ: p.c, role: p.r, k: p.k, d: p.de, a: p.a, win: !!p.w, items: p.it, trinket: p.tr, runes: p.ru, shards: p.sh, spells: p.sp,
+    dur: p.dur, cs: p.cs, dmg: p.dmg, vis: p.vis, kp: p.kp, sc: p.sc, pc: p.pc, bd: p.bd,
   };
 });
 
@@ -51,6 +54,7 @@ export const SOLO_ROWS: ProRow[] = (solo?.games ?? []).map((g) => {
     kind: 'soloq', date: new Date(g.t).toISOString().slice(0, 16).replace('T', ' '), patch: g.p, league: p?.l ?? '', server: g.s,
     player: g.pl.replace(/\s*\(.*\)$/, ''), team: p?.tm ?? '', vs: g.vs, champ: g.c, role: g.r, k: g.k, d: g.de, a: g.a, win: !!g.w,
     items: g.it, trinket: g.tr, runes: g.ru, shards: g.sh, spells: g.sp, build: g.b, skills: g.sk, dur: g.dur,
+    cs: g.cs, dmg: g.dmg, vis: g.vis, kp: g.kp, sc: g.sc, pc: g.pc, bd: g.bd,
   };
 });
 

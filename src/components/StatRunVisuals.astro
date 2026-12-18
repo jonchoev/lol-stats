@@ -1,0 +1,97 @@
+---
+// Recreations of the Arena stat-anvil picks and the Shardblade tooltip, built from the game's own
+// icons and text (CommunityDragon). Not screenshots: values are examples.
+const pick = (icon: string, name: string, text: string, tier: string, hl = false) => ({ icon, name, text, tier, hl });
+const shardholder = [
+  pick('gold_ad', 'Attack Damage', '+35 Attack Damage', 'gold'),
+  pick('silver_pristine', 'Shardholder Value Shard', '+35% Effectiveness of all other Stat Shards (random amount, rerollable)', 'pristine', true),
+  pick('gold_hp', 'Health', '+375 Health', 'gold'),
+];
+const hone = [
+  pick('gold_as', 'Attack Speed', '+35% Attack Speed', 'gold'),
+  pick('220012_anvil_shardblade', 'Hone Shardblade', 'Hone your Shardblade, gain a Stat Anvil every round.', 'pristine', true),
+  pick('prismatic_vamp', 'Omnivamp', '+25% Omnivamp (melee) / +15% (ranged)', 'prismatic'),
+];
+const lines: [string, string, string][] = [
+  ['Ability Haste', '42', 'ah'], ['Move Speed', '6%', 'ms'], ['Attack Damage', '96', 'ad'], ['Ability Power', '35', 'ap'],
+  ['Armor', '61', 'ar'], ['Magic Resist', '61', 'mr'], ['Health', '1,090', 'hp'], ['Attack Speed', '49%', 'as'],
+  ['Crit Chance', '35%', 'crit'], ['Omnivamp', '36%', 'vamp'],
+];
+---
+
+<div class="srv">
+  <div class="srv-block">
+    <h3>1. Finding the Shardholder Value Shard</h3>
+    <p class="muted">After 10 Stat Bonus buys (and no items), one of the three options in a Stat Anvil can be the Shardholder Value Shard. Picking it gives you the Shardblade.</p>
+    <div class="picks">
+      {shardholder.map((p) => (
+        <div class={`pick t-${p.tier} ${p.hl ? 'hl' : ''}`}>
+          <img src={`/arena-stat/${p.icon}.webp`} alt="" width="72" height="72" />
+          <strong>{p.name}</strong>
+          <span>{p.text}</span>
+        </div>
+      ))}
+    </div>
+  </div>
+
+  <div class="srv-block">
+    <h3>2. Honing your Shardblade</h3>
+    <p class="muted">Once you hold the Shardblade, Hone Shardblade can show up as a Stat Anvil option. Taking it gives you a free Stat Anvil every round.</p>
+    <div class="picks">
+      {hone.map((p) => (
+        <div class={`pick t-${p.tier} ${p.hl ? 'hl' : ''}`}>
+          <img src={`/arena-stat/${p.icon}.webp`} alt="" width="72" height="72" />
+          <strong>{p.name}</strong>
+          <span>{p.text}</span>
+        </div>
+      ))}
+    </div>
+  </div>
+
+  <div class="srv-block">
+    <h3>3. The Shardblade and its tooltip</h3>
+    <p class="muted">The Shardblade sits in your inventory, and hovering it shows how strong your shards are and the stats you've collected.</p>
+    <div class="tt-wrap">
+      <img class="blade" src="/arena-stat/220012_anvil_shardblade.webp" alt="Shardblade" width="64" height="64" />
+      <div class="tt">
+        <div class="tt-top"><img src="/arena-stat/220012_anvil_shardblade.webp" alt="" width="40" height="40" /><div><strong>Shardblade</strong><span class="sub">Endless Potential</span></div></div>
+        <p>Your <b class="att">stat shards</b> are <b class="att">145%</b> effective.</p>
+        <ul>{lines.map(([n, v, c]) => <li class={`c-${c}`}><span>{n}</span><b>{v}</b></li>)}</ul>
+        <p class="flavor">"Bound to those with knowledge of the arcane." - Shardholder</p>
+      </div>
+    </div>
+  </div>
+  <p class="muted small">Recreated from the game's own icons and wording, not screenshots. The numbers are examples, and option order is random in game.</p>
+</div>
+
+<style>
+  .srv { display: flex; flex-direction: column; gap: 1.4rem; }
+  .srv h3 { margin: 0 0 0.3rem; font-size: 1rem; color: #f0e6d2; }
+  .srv-block > p { margin: 0 0 0.8rem; font-size: 0.88rem; }
+  .muted { color: var(--muted); } .small { font-size: 0.78rem; }
+  .picks { display: grid; grid-template-columns: repeat(3, minmax(0, 190px)); gap: 0.9rem; justify-content: center; padding: 1.2rem; background: radial-gradient(ellipse at center, rgba(30, 40, 60, 0.9), rgba(1, 10, 19, 0.95)); border: 1px solid #3a4356; border-radius: 10px; }
+  .pick { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.45rem; padding: 1rem 0.7rem 1.1rem; border-radius: 8px; border: 2px solid #4b5568; background: linear-gradient(180deg, #1a2233, #0d121c); }
+  .pick img { border-radius: 50%; }
+  .pick strong { color: #f0e6d2; font-size: 0.95rem; }
+  .pick span { font-size: 0.8rem; color: #b9c0cc; line-height: 1.35; }
+  .t-gold { border-color: #a3803c; } .t-gold strong { color: #e8c15a; }
+  .t-prismatic { border-color: #9a6bd1; } .t-prismatic strong { color: #d59cf5; }
+  .t-pristine { border-color: #7fd6e0; } .t-pristine strong { color: #a8f0f7; }
+  .pick.hl { box-shadow: 0 0 0 2px rgba(127, 214, 224, 0.35), 0 0 22px rgba(127, 214, 224, 0.35); transform: translateY(-4px); }
+  @media (width <= 640px) { .picks { grid-template-columns: 1fr; } }
+  .tt-wrap { display: flex; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+  .blade { border: 2px solid #7fd6e0; border-radius: 4px; box-shadow: 0 0 14px rgba(127, 214, 224, 0.4); }
+  .tt { width: min(340px, 100%); padding: 0.8rem 0.9rem; background: #010a13; border: 1px solid #785a28; box-shadow: 0 6px 24px #000a; font-size: 0.85rem; color: #c8cdd5; }
+  .tt-top { display: flex; gap: 0.6rem; align-items: center; margin-bottom: 0.6rem; }
+  .tt-top img { border: 1px solid #785a28; }
+  .tt-top strong { display: block; color: #f0e6d2; font-size: 1rem; }
+  .tt-top .sub { font-size: 0.75rem; color: #a09b8c; }
+  .tt p { margin: 0 0 0.5rem; }
+  .att { color: #f0e6d2; }
+  .tt ul { list-style: none; margin: 0 0 0.6rem; padding: 0; display: grid; gap: 0.15rem; }
+  .tt li { display: flex; justify-content: space-between; }
+  .c-ah span { color: #e3dc8b; } .c-ms span { color: #d8e0e6; } .c-ad span { color: #f09a4b; } .c-ap span { color: #9c8cff; }
+  .c-ar span { color: #e6b94a; } .c-mr span { color: #6db8f0; } .c-hp span { color: #5ad36f; } .c-as span { color: #f0c14b; }
+  .c-crit span { color: #ee6060; } .c-vamp span { color: #d85a5a; }
+  .flavor { font-style: italic; color: #8a8677; font-size: 0.78rem; margin: 0 !important; }
+</style>

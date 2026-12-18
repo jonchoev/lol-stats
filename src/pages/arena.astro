@@ -4,6 +4,7 @@ import { getChampions, latestVersion, img } from '../lib/ddragon';
 import AugCard from '../components/AugCard.astro';
 import ChampSelect from '../components/ChampSelect.astro';
 import StatRunning from '../components/StatRunning.astro';
+import StatRunVisuals from '../components/StatRunVisuals.astro';
 import { GUESTS } from '../data/guests';
 import { ARENA_PERKS } from '../data/arenaChamps';
 import { getArenaAugments, getPrismaticItems, arenaTiers, CHAMPION_AUGMENTS, SYNERGIES, isQuest, type ArenaFile } from '../lib/arena';
@@ -252,6 +253,7 @@ const csChamps = champions.map((c) => ({
 
   <section id="statrun" class="pane" hidden>
     <StatRunning open />
+    <div class="panel"><h2>What it looks like in game</h2><StatRunVisuals /></div>
     {blade && (
       <div class="panel srb">
         <h2>Does it work?</h2>

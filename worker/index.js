@@ -4,6 +4,8 @@
 // GET /api/player?riotId=Name%23TAG&platform=na1
 //   -> { account, summoner, ranked, matches[] } trimmed to what the page shows.
 //
+// POST /api/discord  -> Discord bot slash commands (worker/discord.js)
+//
 // GET /api/matches?puuid=...&platform=na1&filter=ranked | 420 | 450,2400 ...
 //   -> { matches[], lpChanges } for the match history filter tabs.
 
@@ -11,6 +13,7 @@ import { recordSnapshot, markViewed, lpChangesFor, checkTracked, fetchGamesSince
 import { rememberMatch, rememberPlayers, searchPlayers } from './players.js';
 import { saveTrimmed, syncSeason, seasonStats, queueGames, RANKED_QUEUES } from './season.js';
 import { scoreMatch, scorePlayers, rawStats } from './score.js';
+import { handleDiscord, registerCommands } from './discord.js';
 
 const PLATFORMS = {
   na1: 'americas', br1: 'americas', la1: 'americas', la2: 'americas',
@@ -556,6 +559,8 @@ const json = (body, status = 200, maxAge = 0) =>
 
 export default {
   async scheduled(event, env, ctx) {
+    // keep the Discord bot's slash commands registered (no-op unless they changed)
+    ctx.waitUntil(registerCommands(env).catch((e) => console.error('discord register failed', e)));
     if (!env.DB || !env.RIOT_API_KEY) return;
     ctx.waitUntil((async () => {
       await checkTracked(env, riot, (p) => PLATFORMS[p]);
@@ -579,6 +584,10 @@ export default {
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // Discord bot slash commands (see worker/discord.js)
+    if (url.pathname === '/api/discord') {
+      return handleDiscord(request, env, ctx, { playerLookup, searchPlayers });
+    }
     if (url.pathname === '/api/player') {
       if (!env.RIOT_API_KEY) return json({ error: 'Player lookup is not set up yet.' }, 503);
       try {

@@ -521,9 +521,9 @@ const lookup = {
 
       <div class="layout">
         <aside class="side">
+        ${d.season ? `<section class="panel season" id="season">${renderSeason(d.season)}</section>` : ''}
         <section class="panel" id="recent">${renderRecent(d.matches)}</section>
         <section class="panel coach" id="coach" hidden></section>
-        ${d.season ? `<section class="panel season" id="season">${renderSeason(d.season)}</section>` : ''}
         </aside>
 
         <div class="history">
@@ -586,8 +586,10 @@ const lookup = {
       const max = Math.max(r.you, r.bench) * 1.1 || 1;
       return `<div class="cbars"><span class="cb you ${r.gap > 0.1 ? 'worse' : r.gap < -0.1 ? 'better' : ''}" style="width:${(r.you / max) * 100}%"></span><span class="cb bench" style="width:${(r.bench / max) * 100}%"></span></div>`;
     };
-    box.innerHTML = `
-      <h2>Coaching</h2>
+    // collapsible; remembers open/closed between visits
+    const open = localStorage.getItem('lolstats.coachOpen') !== '0';
+    box.innerHTML = `<details class="cdet"${open ? ' open' : ''}>
+      <summary><h2>Coaching</h2><span class="cchev" aria-hidden="true">▾</span></summary>
       <p class="muted small">Your last ${games.length} Summoner's Rift games compared with ${data.collected ? 'Emerald+ players on the same champions and roles' : 'typical Emerald+ players in the same roles (rough averages until more games are collected)'}.</p>
       ${weak.length ? weak.map((r) => `
         <div class="ctip">
@@ -596,7 +598,8 @@ const lookup = {
           <p>${r.info.tip}</p>
         </div>`).join('') : '<p class="cgood">No big gaps: you\'re at or above the Emerald+ average in every area we track. Nice.</p>'}
       ${strong.map((r) => `<p class="cgood"><strong>Strength:</strong> ${r.info.good} (${r.info.fmt(r.you)} vs ${r.info.fmt(r.bench)})</p>`).join('')}
-      <p class="muted tiny"><span class="key you"></span> You <span class="key bench"></span> Emerald+ average</p>`;
+      <p class="muted tiny"><span class="key you"></span> You <span class="key bench"></span> Emerald+ average</p></details>`;
+    box.querySelector('details')!.addEventListener('toggle', (e) => localStorage.setItem('lolstats.coachOpen', (e.target as HTMLDetailsElement).open ? '1' : '0'));
     box.hidden = false;
   }
 
@@ -1687,7 +1690,12 @@ const lookup = {
     .stats, .players { display: none; }
   }
 
-  .coach h2 { margin: 0 0 0.3rem; }
+  .coach h2 { margin: 0; }
+  .coach summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; }
+  .coach summary::-webkit-details-marker { display: none; }
+  .coach .cchev { color: var(--muted); transition: transform 0.15s; }
+  .coach details:not([open]) .cchev { transform: rotate(-90deg); }
+  .coach details[open] summary { margin-bottom: 0.3rem; }
   .coach .small { font-size: 0.8rem; }
   .coach .tiny { font-size: 0.72rem; margin: 0.6rem 0 0; display: flex; align-items: center; gap: 0.35rem; }
   .coach .ctip { padding: 0.6rem 0; border-top: 1px solid #ffffff10; }

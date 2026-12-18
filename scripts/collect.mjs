@@ -68,7 +68,7 @@ const MAYHEM_STATE = (root) => path.join(root, `data/mayhem-${PLATFORM}.json`);
 const MAYHEM_OUT = (root) => path.join(root, `src/data/mayhem/${PLATFORM}.json`);
 // Optional: send every Riot ID we see to the site's search suggestions.
 // IMPORT_TOKEN must match the Cloudflare secret of the same name.
-const SITE_URL = process.env.SITE_URL ?? 'https://lol-stats.unniechoe.workers.dev';
+const SITE_URL = process.env.SITE_URL ?? 'https://stats.unniechoe.workers.dev';
 const IMPORT_TOKEN = process.env.IMPORT_TOKEN;
 let nameBuffer = [];
 let namesSent = 0;

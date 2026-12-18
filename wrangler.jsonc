@@ -1,7 +1,7 @@
 // Cloudflare deploy config: a Worker that serves the static site built into dist/
 // and answers /api/* requests (player lookup). Secret needed: RIOT_API_KEY.
 {
-  "name": "lol-stats",
+  "name": "stats",
   "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
   // keep variables set in the Cloudflare dashboard when a new version deploys

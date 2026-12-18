@@ -13,7 +13,7 @@ import { recordSnapshot, markViewed, lpChangesFor, checkTracked, fetchGamesSince
 import { rememberMatch, rememberPlayers, searchPlayers } from './players.js';
 import { saveTrimmed, syncSeason, seasonStats, queueGames, RANKED_QUEUES } from './season.js';
 import { scoreMatch, scorePlayers, rawStats } from './score.js';
-import { handleDiscord, registerCommands } from './discord.js';
+import { handleDiscord, registerCommands, syncEmojis } from './discord.js';
 
 const PLATFORMS = {
   na1: 'americas', br1: 'americas', la1: 'americas', la2: 'americas',
@@ -560,7 +560,13 @@ const json = (body, status = 200, maxAge = 0) =>
 export default {
   async scheduled(event, env, ctx) {
     // keep the Discord bot's slash commands registered (no-op unless they changed)
-    ctx.waitUntil(registerCommands(env).catch((e) => console.error('discord register failed', e)));
+    await registerCommands(env).catch((e) => console.error('discord register failed', e));
+    // Every other run, while the bot's icons are still being uploaded, spend this run on that instead
+    // (each run may only make 50 outgoing requests). Once all icons exist this is a no-op.
+    if (Math.floor(event.scheduledTime / 300_000) % 2 === 1) {
+      const busy = await syncEmojis(env).catch((e) => { console.error('discord emojis failed', e); return false; });
+      if (busy) return;
+    }
     if (!env.DB || !env.RIOT_API_KEY) return;
     ctx.waitUntil((async () => {
       await checkTracked(env, riot, (p) => PLATFORMS[p]);

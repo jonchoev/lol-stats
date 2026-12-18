@@ -8,6 +8,12 @@ interface Props {
 const { title, description = 'Fast, ad-free League of Legends champion info and builds.' } =
   Astro.props;
 const here = Astro.url.pathname.replace(/\/$/, '') || '/';
+const BUILD_TABS: [string, string][] = [
+  ['/', 'Champions'], ['/items', 'Items'], ['/pro-builds', 'Pro Builds'], ['/matchup', 'Matchup Planner'], ['/vs', 'How To Play Against'],
+];
+// the switch row only shows on the five Builds pages themselves (not on a champion's own page)
+const buildTab = BUILD_TABS.find(([h]) => here === h)?.[0];
+const inBuilds = here === '/' || here.startsWith('/champions') || here.startsWith('/items') || here.startsWith('/pro-builds') || here.startsWith('/matchup') || here.startsWith('/vs');
 const cur = (h: string) => (h === '/' ? here === '/' || here.startsWith('/champions') : here.startsWith(h)) ? 'page' : undefined;
 ---
 
@@ -31,16 +37,7 @@ const cur = (h: string) => (h === '/' ? here === '/' || here.startsWith('/champi
         <a class="ribbon" href="/patch-notes" aria-current={cur('/patch-notes')}>Patch notes</a>
       </div>
       <nav>
-        <div class="dd" data-on={cur('/') || cur('/items') || cur('/pro-builds') ? 'page' : undefined}>
-          <button type="button" class="dd-btn" aria-expanded="false" aria-haspopup="true">Builds <span aria-hidden="true">▾</span></button>
-          <div class="dd-menu">
-            <a href="/" aria-current={cur('/')}>Champions</a>
-            <a href="/items" aria-current={cur('/items')}>Items</a>
-            <a href="/pro-builds" aria-current={cur('/pro-builds')}>Pro builds</a>
-            <a href="/matchup" aria-current={cur('/matchup')}>Matchup planner</a>
-            <a href="/vs/" aria-current={cur('/vs')}>How to play against</a>
-          </div>
-        </div>
+        <a href="/" aria-current={inBuilds ? 'page' : undefined}>Builds</a>
         <a href="/tier-list" aria-current={cur('/tier-list')}>Tier list</a>
         <a href="/arena" aria-current={cur('/arena')}>Arena</a>
         <a href="/aram-mayhem" aria-current={cur('/aram-mayhem')}>ARAM: Mayhem</a>
@@ -48,6 +45,11 @@ const cur = (h: string) => (h === '/' ? here === '/' || here.startsWith('/champi
       </nav>
     </header>
     <main>
+      {buildTab && (
+        <nav class="build-tabs" aria-label="Builds pages">
+          {BUILD_TABS.map(([h, label]) => <a href={h === '/vs' ? '/vs/' : h} aria-current={h === buildTab ? 'page' : undefined}>{label}</a>)}
+        </nav>
+      )}
       <slot />
     </main>
     <footer>
@@ -61,13 +63,6 @@ const cur = (h: string) => (h === '/' ? here === '/' || here.startsWith('/champi
     <div id="tip" role="tooltip" hidden></div>
     <ul id="suggest" role="listbox" hidden data-version={ddVersion}></ul>
     <script>
-      // "Builds" dropdown: opens on hover/focus via CSS, and on tap for touch screens
-      for (const dd of document.querySelectorAll<HTMLElement>("nav .dd")) {
-        const b = dd.querySelector('button')!;
-        b.addEventListener('click', () => { const o = dd.classList.toggle('open'); b.setAttribute('aria-expanded', String(o)); });
-        document.addEventListener('click', (e) => { if (!dd.contains(e.target as Node)) { dd.classList.remove('open'); b.setAttribute('aria-expanded', 'false'); } });
-        dd.addEventListener('keydown', (e) => { if (e.key === 'Escape') { dd.classList.remove('open'); b.focus(); } });
-      }
     </script>
     <script>
       // Riot ID suggestions for every search box: players this site has seen, plus your recent searches
@@ -309,6 +304,18 @@ const cur = (h: string) => (h === '/' ? here === '/' || here.startsWith('/champi
     nav { gap: 0.3rem 1rem; font-size: 0.92rem; }
   }
   main { max-width: 1240px; margin: 0 auto; padding: 1.5rem; }
+  /* Builds switch: one pill per Builds page, the current one lit */
+  main nav.build-tabs { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 0.4rem; padding: 0; margin: -0.5rem 0 1rem; }
+  main nav.build-tabs a {
+    background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 999px;
+    padding: 0.3rem 0.85rem; font-size: 0.92rem; text-decoration: none;
+  }
+  main nav.build-tabs a:hover { border-color: #785a28; }
+  main nav.build-tabs a[aria-current='page'] { border-color: var(--accent); color: var(--accent); }
+  /* Headers in Title Case site-wide (Jonathan, Dec 18); hint text inside a heading stays as written */
+  h1, h2, h3, .tab, .tabs button, .ptabs button, nav a, .role-tabs button, summary { text-transform: capitalize; }
+  .no-cap, .no-cap * { text-transform: none !important; }
+  h1 .muted, h2 .muted, h3 .muted, h1 small, h2 small, h3 small, summary .muted, summary p, summary span.small { text-transform: none; }
   footer { max-width: 1240px; margin: 2rem auto; padding: 0 1.5rem; color: var(--muted); font-size: 0.75rem; }
   img { display: block; }
   .muted { color: var(--muted); }

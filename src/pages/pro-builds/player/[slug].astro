@@ -16,7 +16,7 @@ const ROLE: Record<string, string> = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mi
   <div class="ph">
     {p.role && <img src={`/roles/${p.role.toLowerCase()}.webp`} alt="" width="40" height="40" />}
     <div>
-      <h1>{p.name}</h1>
+      <h1 class="no-cap">{p.name}</h1>
       <p>{[p.team, p.league, p.role && ROLE[p.role]].filter(Boolean).join(' · ')} · <a href="/pro-builds">All pro builds</a></p>
     </div>
   </div>

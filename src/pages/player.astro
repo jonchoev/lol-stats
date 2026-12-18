@@ -502,7 +502,7 @@ const lookup = {
       <section class="panel profile">
         <img class="icon" src="${DD}/${L.version}/img/profileicon/${d.summoner.iconId}.png" alt="" width="72" height="72">
         <div>
-          <h2>${esc(d.account.gameName)} <span class="muted">#${esc(d.account.tagLine)}</span></h2>
+          <h2 class="no-cap">${esc(d.account.gameName)} <span class="muted">#${esc(d.account.tagLine)}</span></h2>
           <div class="muted">Level ${d.summoner.level} · ${esc(d.platform.toUpperCase())}</div>
         </div>
         <div class="ranks">${ranked}</div>

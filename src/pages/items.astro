@@ -451,7 +451,7 @@ const first = firsts.sr;
   .f.active { border-color: var(--teal); box-shadow: 0 0 8px rgba(60, 224, 208, 0.4); }
   .f.active img { opacity: 1; filter: none; }
   /* fit the whole shop in one screen (like the champion list); the grid scrolls inside */
-  .grid { padding: 0.3rem 0.9rem 1.2rem; height: max(360px, calc(100vh - 310px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #3b5157 transparent; }
+  .grid { padding: 0.3rem 0.9rem 1.2rem; height: max(360px, calc(100vh - 355px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #3b5157 transparent; }
   .sec[hidden], .items li[hidden] { display: none; }
   .grid :global(h2), #recBody :global(h2) {
     margin: 0.8rem 0 0.45rem; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #e0dccd;
@@ -465,7 +465,7 @@ const first = firsts.sr;
   .shop :global(.it:hover img) { border-color: #a8b8b4; }
   .shop :global(.it.sel) { border-color: var(--teal); background: rgba(15, 85, 96, 0.35); box-shadow: inset 0 0 0 1px rgba(60, 224, 208, 0.3); }
   .none { color: var(--ink); text-align: center; margin-top: 2rem; }
-  .detail { padding: 0 1.1rem 1.4rem; background: rgba(6, 16, 21, 0.5); max-height: max(495px, calc(100vh - 175px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #3b5157 transparent; }
+  .detail { padding: 0 1.1rem 1.4rem; background: rgba(6, 16, 21, 0.5); max-height: max(495px, calc(100vh - 220px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #3b5157 transparent; }
   .lbl { display: flex; align-items: center; height: 44px; margin: 0 -1.1rem 0.7rem; padding: 0 1.1rem; background: rgba(1, 10, 19, 0.55); border-bottom: 1px solid #2c4a52; font-family: system-ui, sans-serif; font-weight: 700; font-size: 0.8rem; letter-spacing: 0.1em; text-transform: uppercase; color: #f0e6d2; }
   .into-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.35rem; margin-bottom: 0.6rem; }
   .into-row > :global(*) { width: 100%; }

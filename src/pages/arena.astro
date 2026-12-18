@@ -204,7 +204,7 @@ const csChamps = champions.map((c) => ({
     <h2 class="umb">Champ select</h2>
     <ul class="guest-grid explain">
       <li class="guest">
-        <span class="gimg ph">?</span>
+        <img class="gimg csimg" src="/champselect/bravery-champion.webp" alt="Bravery" width="56" height="56" />
         <div>
           <p class="gname">Bravery</p>
           <p class="geff">Instead of picking a champion, you lock in Bravery and get a random one, in the skin you last used on it. You don't see who you got until the loading screen.</p>
@@ -218,7 +218,7 @@ const csChamps = champions.map((c) => ({
         </div>
       </li>
       <li class="guest">
-        <span class="gimg ph">★</span>
+        <span class="gimg csimg cf"><img src="/champselect/champ-crowd-favorite.webp" alt="Crowd Favorite" width="36" height="36" /></span>
         <div>
           <p class="gname">Crowd Favorites <span class="muted">(the “fan favorite” picks)</span></p>
           <p class="geff">In champ select each player is shown 2 to 5 suggested champions (more if you own more champions). These are your Crowd Favorites.</p>
@@ -349,6 +349,8 @@ const csChamps = champions.map((c) => ({
   .guest { display: flex; gap: 0.8rem; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 0.8rem; }
   .gimg { border-radius: 8px; border: 2px solid var(--accent); flex-shrink: 0; }
   .ph { width: 56px; height: 56px; display: grid; place-items: center; font-weight: 800; font-size: 1.4rem; color: var(--accent); background: #0008; }
+  .csimg { width: 56px; height: 56px; }
+  .cf { display: grid; place-items: center; background: radial-gradient(circle, #3a2c12, #0d0f14 75%); }
   .guest p { margin: 0 0 0.35rem; }
   .gname { font-weight: 700; }
   .geff { font-size: 0.9rem; line-height: 1.45; color: #cfd4dd; }

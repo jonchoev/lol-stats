@@ -24,6 +24,8 @@ const cur = (h: string) => (h === '/' ? here === '/' || here.startsWith('/champi
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
     <link rel="preconnect" href="https://ddragon.leagueoflegends.com" />
+    <!-- load the header font before the page draws, so headers don't flash the fallback font -->
+    <link rel="preload" href="/fonts/cinzel-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin />
     <title>{title} · LoL Stats</title>
   </head>
   <body class:list={{ 'has-bg': !here.startsWith('/player') }}>
@@ -242,8 +244,8 @@ const cur = (h: string) => (h === '/' ? here === '/' || here.startsWith('/champi
 
 <style is:global>
   /* League-style header font: Cinzel (free, SIL OFL), a stand-in for the client's Beaufort; self-hosted, no Google calls */
-  @font-face { font-family: 'Cinzel'; font-weight: 600; font-display: swap; src: url('/fonts/cinzel-latin-600-normal.woff2') format('woff2'); }
-  @font-face { font-family: 'Cinzel'; font-weight: 700; font-display: swap; src: url('/fonts/cinzel-latin-700-normal.woff2') format('woff2'); }
+  @font-face { font-family: 'Cinzel'; font-weight: 600; font-display: block; src: url('/fonts/cinzel-latin-600-normal.woff2') format('woff2'); }
+  @font-face { font-family: 'Cinzel'; font-weight: 700; font-display: block; src: url('/fonts/cinzel-latin-700-normal.woff2') format('woff2'); }
   h1, h2, h3 { font-family: 'Beaufort for LOL', 'Cinzel', Georgia, serif; font-weight: 700; letter-spacing: 0.02em; color: #f0e6d2; }
   h1 .muted, h2 .muted, h3 .muted, h1 small, h2 small, h3 small, h1 .small, h2 .small, h3 .small, .sec-note { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-weight: 400; letter-spacing: 0; }
   :root {

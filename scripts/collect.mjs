@@ -12,6 +12,8 @@
 //   MATCHES_PER_PLAYER  recent matches to look at per player (default 20)
 //   RATE_SHARE     fraction of the key's rate limit to use (default 0.7), leaving
 //                  the rest for player lookups on the website
+//   ACTIVE_SHARE   fraction to use while someone has looked a player up on the site in the
+//                  last 10 minutes (default 0.2), so lookups don't hit "busy" errors
 //   TIERS          comma list from challenger,grandmaster,master,diamond,emerald
 //                  (default: all of them, i.e. Emerald+)
 //
@@ -34,6 +36,7 @@ const REGION = process.env.REGION ?? 'americas';
 const MAX_MS = Number(process.env.MAX_MINUTES ?? 50) * 60_000;
 const MAX_MATCHES = Number(process.env.MAX_MATCHES ?? 100_000);
 const RATE_SHARE = Number(process.env.RATE_SHARE ?? 0.7);
+const ACTIVE_SHARE = Number(process.env.ACTIVE_SHARE ?? 0.2);
 const PER_PLAYER = Number(process.env.MATCHES_PER_PLAYER ?? 20);
 // In GitHub Actions: commit and push the data every N minutes so the site
 // updates during a long run instead of only at the end (0 = off).
@@ -116,14 +119,33 @@ function updateLimits(header) {
   }
 }
 
+// The website shares this key. While people are using player lookup, use much less of it.
+// /api/activity on the site says when the last lookup happened; ask at most every 30 seconds.
+let activity = { checked: 0, active: false };
+async function siteActive() {
+  if (Date.now() - activity.checked < 30_000) return activity.active;
+  activity.checked = Date.now();
+  try {
+    const res = await fetch(`${SITE_URL}/api/activity`, { signal: AbortSignal.timeout(5000) });
+    const { last = 0, now = Date.now() } = await res.json();
+    const active = now - last < 10 * 60_000;
+    if (active !== activity.active) console.log(active ? 'Site in use: slowing down.' : 'Site idle: back to full speed.');
+    activity.active = active;
+  } catch {
+    // can't tell: keep the last answer
+  }
+  return activity.active;
+}
+
 async function waitForSlot() {
   for (;;) {
+    const share = (await siteActive()) ? Math.min(ACTIVE_SHARE, RATE_SHARE) : RATE_SHARE;
     const now = Date.now();
     let wait = 0;
     for (const w of windows) {
       w.hits = w.hits.filter((t) => now - t < w.ms);
       // use only our share of the limit, leaving room for the website
-      const cap = Math.max(1, Math.floor(w.limit * RATE_SHARE));
+      const cap = Math.max(1, Math.floor(w.limit * share));
       if (w.hits.length >= cap) wait = Math.max(wait, w.ms - (now - w.hits[0]) + 50);
     }
     if (wait === 0) {

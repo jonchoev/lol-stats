@@ -285,7 +285,7 @@ const lookup = {
     document.getElementById('season')!.innerHTML = renderSeason(seasonData);
   });
 
-  // while season games are loading, refresh just that panel every 30 seconds
+  // while season games are loading, refresh just that panel every 15 seconds
   let seasonTimer: number | undefined;
   function pollSeason(riotId: string, plat: string) {
     clearTimeout(seasonTimer);
@@ -300,7 +300,7 @@ const lookup = {
         }
       } catch {}
       pollSeason(riotId, plat);
-    }, 30_000);
+    }, 15_000);
   }
 
   function renderRecent(matches: any[]) {

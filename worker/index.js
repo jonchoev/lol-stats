@@ -4,6 +4,8 @@
 // GET /api/player?riotId=Name%23TAG&platform=na1
 //   -> { account, summoner, ranked, matches[] } trimmed to what the page shows.
 //
+// GET /api/activity  -> { last } time of the last player lookup (the build collector slows down after one)
+//
 // POST /api/discord  -> Discord bot slash commands (worker/discord.js)
 //
 // GET /api/matches?puuid=...&platform=na1&filter=ranked | 420 | 450,2400 ...
@@ -158,22 +160,122 @@ function trimMatch(m, puuid, smite = null) {
   };
 }
 
-async function loadMatches(env, region, puuid, ids) {
-  const list = await Promise.all(ids.map((id) =>
+// Trimmed games are kept in D1 for good, so a player's history is only fetched from Riot once.
+// (The Cache API alone is per data center, so the same game used to be fetched again and again.)
+// Bump MATCH_FORMAT when trimMatch's output changes, so old rows get rebuilt.
+const MATCH_FORMAT = 1;
+let matchTableReady = false;
+async function matchTable(env) {
+  if (matchTableReady || !env.DB) return;
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS player_matches (
+    puuid TEXT NOT NULL, id TEXT NOT NULL, fmt INTEGER NOT NULL, start INTEGER, data TEXT NOT NULL,
+    PRIMARY KEY (puuid, id))`).run();
+  matchTableReady = true;
+}
+
+async function storedMatches(env, puuid, ids) {
+  const out = new Map();
+  if (!env.DB || !ids.length) return out;
+  try {
+    await matchTable(env);
+    const { results } = await env.DB
+      .prepare(`SELECT id, data FROM player_matches WHERE puuid = ? AND fmt = ? AND id IN (${ids.map(() => '?').join(',')})`)
+      .bind(puuid, MATCH_FORMAT, ...ids).all();
+    for (const r of results) out.set(r.id, JSON.parse(r.data));
+  } catch (e) {
+    console.error('stored matches read failed', e);
+  }
+  return out;
+}
+
+async function storeMatches(env, puuid, list) {
+  if (!env.DB || !list.length) return;
+  try {
+    await matchTable(env);
+    await env.DB.batch(list.map((m) => env.DB
+      .prepare('INSERT OR REPLACE INTO player_matches (puuid, id, fmt, start, data) VALUES (?, ?, ?, ?, ?)')
+      .bind(puuid, m.id, MATCH_FORMAT, m.start ?? 0, JSON.stringify(m))));
+  } catch (e) {
+    console.error('stored matches write failed', e);
+  }
+}
+
+async function loadMatches(env, region, puuid, ids, call = riot) {
+  const stored = await storedMatches(env, puuid, ids);
+  const fetched = [];
+  const list = await Promise.all(ids.map((id) => stored.get(id) ??
     cached(`match-v5/${id}/${puuid}`, MATCH_TTL, async () => {
-      const m = await riot(env, region, `/lol/match/v5/matches/${id}`);
+      const m = await call(env, region, `/lol/match/v5/matches/${id}`);
       if (!m) return null;
       // junglers: one extra call for the timeline, to see which Smite they picked
       const me = m.info.participants.find((p) => p.puuid === puuid);
       let smite = null;
       if (me?.teamPosition === 'JUNGLE' || me?.summoner1Id === 11 || me?.summoner2Id === 11) {
-        const tl = await riot(env, region, `/lol/match/v5/matches/${id}/timeline`).catch(() => null);
+        const tl = await call(env, region, `/lol/match/v5/matches/${id}/timeline`).catch(() => null);
         smite = smiteColors(tl)[me.participantId] ?? null;
       }
       await rememberMatch(env, m);
       return trimMatch(m, puuid, smite);
-    })));
+    }).then((t) => { if (t) fetched.push(t); return t; })));
+  await storeMatches(env, puuid, fetched);
   return list.filter(Boolean);
+}
+
+// ---------- site activity ----------
+// The build collector (GitHub Actions) shares the Riot key with the site. It asks /api/activity
+// and uses much less of the key while people are looking players up.
+let lastActivityWrite = 0;
+async function noteActivity(env) {
+  if (!env.DB || Date.now() - lastActivityWrite < 30_000) return;
+  lastActivityWrite = Date.now();
+  try {
+    await env.DB.prepare('CREATE TABLE IF NOT EXISTS site_meta (k TEXT PRIMARY KEY, v TEXT)').run();
+    await env.DB.prepare("INSERT INTO site_meta (k, v) VALUES ('last_lookup', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v")
+      .bind(String(Date.now())).run();
+  } catch (e) {
+    console.error('activity write failed', e);
+  }
+}
+async function lastActivity(env) {
+  try {
+    const row = await env.DB.prepare("SELECT v FROM site_meta WHERE k = 'last_lookup'").first();
+    return Number(row?.v ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
+// ---------- background refresh ----------
+// Keeps recently viewed players' latest games stored, so their next lookup needs almost no Riot calls.
+async function refreshViewed(env, budget) {
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS refreshed (puuid TEXT PRIMARY KEY, at INTEGER)').run();
+  const { results } = await env.DB.prepare(`SELECT t.puuid, t.platform FROM tracked t
+      LEFT JOIN refreshed r ON r.puuid = t.puuid
+      WHERE t.last_viewed > ? AND COALESCE(r.at, 0) < ?
+      ORDER BY COALESCE(r.at, 0) ASC LIMIT 5`)
+    .bind(Date.now() - 7 * 86400_000, Date.now() - 20 * 60_000).all();
+  const call = (e, host, path) => {
+    if (budget.left <= 0) throw new Error('budget');
+    budget.left--;
+    return backgroundRiot(e, host, path);
+  };
+  for (const t of results) {
+    if (budget.left < 3) break;
+    const region = PLATFORMS[t.platform];
+    if (!region) continue;
+    try {
+      const ids = (await call(env, region, `/lol/match/v5/matches/by-puuid/${t.puuid}/ids?count=${MATCH_COUNT}`)) ?? [];
+      const stored = await storedMatches(env, t.puuid, ids);
+      const missing = ids.filter((id) => !stored.has(id));
+      if (missing.length > budget.left) break; // finish this player on a later run
+      const games = await loadMatches(env, region, t.puuid, missing, call);
+      await saveTrimmed(env, t.puuid, games).catch(() => {});
+      await env.DB.prepare('INSERT INTO refreshed (puuid, at) VALUES (?, ?) ON CONFLICT(puuid) DO UPDATE SET at = excluded.at')
+        .bind(t.puuid, Date.now()).run();
+    } catch (e) {
+      break; // out of budget or rate limited: try again next run
+    }
+  }
 }
 
 // Queue groups for the match history filters. "ranked" uses Riot's type filter (one call);
@@ -561,17 +663,25 @@ export default {
   async scheduled(event, env, ctx) {
     // keep the Discord bot's slash commands registered (no-op unless they changed)
     await registerCommands(env).catch((e) => console.error('discord register failed', e));
-    // Every other run, while the bot's icons are still being uploaded, spend this run on that instead
-    // (each run may only make 50 outgoing requests). Once all icons exist this is a no-op.
-    if (Math.floor(event.scheduledTime / 300_000) % 2 === 1) {
+    // A run may make only 50 outgoing requests (free plan), so runs take turns:
+    // even runs check ranks for LP tracking, odd runs store viewed players' new games.
+    const odd = Math.floor(event.scheduledTime / 300_000) % 2 === 1;
+    if (odd) {
+      // while the Discord bot's icons are still being uploaded, that takes the odd run
       const busy = await syncEmojis(env).catch((e) => { console.error('discord emojis failed', e); return false; });
       if (busy) return;
     }
     if (!env.DB || !env.RIOT_API_KEY) return;
     ctx.waitUntil((async () => {
-      await checkTracked(env, riot, (p) => PLATFORMS[p]);
-      // then spend a small budget filling in season games for the most recently viewed players
       const budget = { left: 25 };
+      if (odd) {
+        budget.left = 20;
+        await refreshViewed(env, budget).catch((e) => console.error('refresh failed', e));
+        budget.left = Math.max(budget.left, 0) + 15;
+      } else {
+        await checkTracked(env, riot, (p) => PLATFORMS[p]);
+      }
+      // then spend what's left filling in season games for the most recently viewed players
       const { results } = await env.DB
         .prepare('SELECT puuid, platform FROM tracked WHERE last_viewed > ? ORDER BY last_viewed DESC LIMIT 5')
         .bind(Date.now() - 7 * 86400_000).all();
@@ -594,6 +704,10 @@ export default {
     if (url.pathname === '/api/discord') {
       return handleDiscord(request, env, ctx, { playerLookup, searchPlayers });
     }
+    if (url.pathname === '/api/activity') {
+      return json({ last: env.DB ? await lastActivity(env) : 0, now: Date.now() }, 200, 15);
+    }
+    if (['/api/player', '/api/matches', '/api/match', '/api/rank'].includes(url.pathname)) ctx.waitUntil(noteActivity(env));
     if (url.pathname === '/api/player') {
       if (!env.RIOT_API_KEY) return json({ error: 'Player lookup is not set up yet.' }, 503);
       try {
